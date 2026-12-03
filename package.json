@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
-    "build": "vite build",
+    "build": "node scripts/build-api.mjs && vite build",
     "preview": "vite preview",
-    "test": "tsx --test --test-force-exit server/*.test.ts src/engine/*.test.ts",
-    "lint": "tsc --noEmit"
+    "test": "node scripts/build-api.mjs --check && tsx --test --test-force-exit server/*.test.ts src/engine/*.test.ts src/data/*.test.ts",
+    "lint": "tsc --noEmit",
+    "build:api": "node scripts/build-api.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -31,7 +32,8 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "@types/express": "^4.17.21",
+    "esbuild": "^0.28.0"
   },
   "engines": {
     "node": ">=20"

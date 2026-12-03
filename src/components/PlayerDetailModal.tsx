@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PlayerCard, Position } from '../types/game';
 import { formatPlayerPositions } from '../data/positions';
+import { getPlayerFtPct } from '../data/freeThrows';
 import { PlayerAvatar } from './PlayerAvatar';
 import { X, Save } from 'lucide-react';
 
@@ -22,11 +23,12 @@ export function PlayerDetailModal({
   if (!player || !draft) return null;
 
   const updateRating = (
-    key: 'ovr' | 'inside' | 'shooting' | 'playmaking' | 'defense' | 'rebounding' | 'threePtTendency',
+    key: 'ovr' | 'inside' | 'shooting' | 'playmaking' | 'defense' | 'rebounding' | 'threePtTendency' | 'ftPct',
     value: number
   ) => {
     setDraft((prev) => (prev ? { ...prev, [key]: value } : null));
   };
+  const resolvedFtPct = getPlayerFtPct(draft);
 
   return (
     <div
@@ -95,6 +97,24 @@ export function PlayerDetailModal({
               />
             </div>
           ))}
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-300">Free Throw % (Season)</span>
+              <span className="font-mono font-bold text-white tabular-nums">
+                {resolvedFtPct}%
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="Free Throw % (Season)"
+              min={35}
+              max={96}
+              disabled={!canEdit}
+              value={resolvedFtPct}
+              onChange={(e) => updateRating('ftPct', Number(e.target.value))}
+              className="w-full accent-orange-500"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">

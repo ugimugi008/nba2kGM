@@ -1,7 +1,8 @@
+// Source for the Vercel function. Bundled to api/ by `npm run build:api` (do not edit api/*.js).
 // Vercel serverless function for the party API.
 // vercel.json rewrites /api/party/:code/:action → /api/party?code=:code&action=:action
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handlePartyRequest } from '../server/partyHandler.js';
+import { handlePartyRequest } from '../partyHandler.js';
 
 type VercelRequest = IncomingMessage & {
   query: Record<string, string | string[] | undefined>;

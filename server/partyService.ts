@@ -6,6 +6,7 @@ import {
   applyLineup,
   applyNextGame,
   applyPick,
+  applySimControl,
   applySpin,
   applyStart,
   buildNewRoom,
@@ -112,6 +113,8 @@ export function createPartyService(storage: RoomStorage) {
       mutate(code, (room) => applyLineup(room, token, lineup)),
     nextSeriesGame: (code: string, token: string, expectedGame: number, winner: 'A' | 'B') =>
       mutate(code, (room) => applyNextGame(room, token, expectedGame, winner)),
+    simControl: (code: string, token: string, payload: Parameters<typeof applySimControl>[2]) =>
+      mutate(code, (room) => applySimControl(room, token, payload)),
     finishRoom: (code: string, token: string) =>
       mutate(code, (room) => applyFinish(room, token)),
   };

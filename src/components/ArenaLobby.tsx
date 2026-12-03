@@ -10,6 +10,12 @@ interface ArenaLobbyProps {
   activeRoom: RoomState | null;
   draftMode: DraftMode;
   onChangeDraftMode: (mode: DraftMode) => void;
+  spiralMode: boolean;
+  onToggleSpiralMode: (val: boolean) => void;
+  ceiling85Mode: boolean;
+  onToggleCeiling85Mode: (val: boolean) => void;
+  ceiling80Mode: boolean;
+  onToggleCeiling80Mode: (val: boolean) => void;
   includeHistoric: boolean;
   onToggleHistoric: (val: boolean) => void;
   selectedYears: number[];
@@ -35,6 +41,12 @@ export function ArenaLobby({
   activeRoom,
   draftMode,
   onChangeDraftMode,
+  spiralMode,
+  onToggleSpiralMode,
+  ceiling85Mode,
+  onToggleCeiling85Mode,
+  ceiling80Mode,
+  onToggleCeiling80Mode,
   includeHistoric,
   onToggleHistoric,
   selectedYears,
@@ -288,7 +300,7 @@ export function ArenaLobby({
               Draft Pool & Match Rules
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Choose which NBA 2K editions (2015–2026) and historic legends enter the draft pool.
+              Choose which NBA 2K editions (2K9, 2K12–2K26) and historic legends enter the draft pool.
             </p>
           </div>
 
@@ -319,6 +331,51 @@ export function ArenaLobby({
                 Open Pool
               </button>
             </div>
+
+            {/* Spiral Mode ON / OFF */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={spiralMode}
+              onClick={() => onToggleSpiralMode(!spiralMode)}
+              className={`min-h-[44px] px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap ${
+                spiralMode
+                  ? 'bg-emerald-600/20 border-emerald-400/60 text-emerald-300'
+                  : 'bg-[#0B0F17] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>Spiral Mode: {spiralMode ? 'ON' : 'OFF'}</span>
+            </button>
+
+            {/* Ceiling 85 ON / OFF */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={ceiling85Mode}
+              onClick={() => onToggleCeiling85Mode(!ceiling85Mode)}
+              className={`min-h-[44px] px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap ${
+                ceiling85Mode
+                  ? 'bg-amber-600/20 border-amber-400/60 text-amber-300'
+                  : 'bg-[#0B0F17] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>Ceiling 85: {ceiling85Mode ? 'ON' : 'OFF'}</span>
+            </button>
+
+            {/* Ceiling 80 ON / OFF */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={ceiling80Mode}
+              onClick={() => onToggleCeiling80Mode(!ceiling80Mode)}
+              className={`min-h-[44px] px-4 py-2 rounded-lg border text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap ${
+                ceiling80Mode
+                  ? 'bg-sky-600/20 border-sky-400/60 text-sky-300'
+                  : 'bg-[#0B0F17] border-white/10 text-slate-400 hover:text-white'
+              }`}
+            >
+              <span>Ceiling 80: {ceiling80Mode ? 'ON' : 'OFF'}</span>
+            </button>
 
             {/* Historic Toggle ON / OFF */}
             <button
@@ -382,21 +439,54 @@ export function ArenaLobby({
           </div>
         </div>
 
-        {/* 2K15 - 2K26 Year Chips */}
+        {spiralMode && (
+          <div className="bg-[#0B0F17] border border-emerald-500/35 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-emerald-300">
+              Spiral Tier Caps Active (13-Man Roster):
+            </span>
+            <span className="font-mono text-slate-200 tabular-nums">
+              1 × 95+ · 2 × ≤94 · 2 × ≤89 · 4 × ≤85 · 4 × ≤79
+            </span>
+          </div>
+        )}
+
+        {ceiling85Mode && (
+          <div className="bg-[#0B0F17] border border-amber-500/35 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-amber-300">
+              Ceiling 85 Active (13-Man Roster):
+            </span>
+            <span className="font-mono text-slate-200 tabular-nums">
+              Only players rated 85 OVR &amp; under eligible
+            </span>
+          </div>
+        )}
+
+        {ceiling80Mode && (
+          <div className="bg-[#0B0F17] border border-sky-500/35 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-sky-300">
+              Ceiling 80 Active (13-Man Roster):
+            </span>
+            <span className="font-mono text-slate-200 tabular-nums">
+              Only players rated 80 OVR &amp; under eligible
+            </span>
+          </div>
+        )}
+
+        {/* 2K9, 2K12 - 2K26 Year Chips */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
-              Active 2K Editions ({selectedYears.length} of 12 selected)
+              Active 2K Editions ({selectedYears.length} of {AVAILABLE_2K_YEARS.length} selected)
             </span>
             <button
               type="button"
               onClick={onSelectAllYears}
               className="text-xs font-semibold text-orange-400 hover:text-orange-300 transition-colors"
             >
-              Select All 2015–2026
+              Select All 16 Editions
             </button>
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-2">
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
             {AVAILABLE_2K_YEARS.map((yr) => {
               const active = selectedYears.includes(yr);
               return (
@@ -411,7 +501,7 @@ export function ArenaLobby({
                       : 'bg-[#0B0F17] border-white/10 text-slate-500 hover:text-slate-300'
                   }`}
                 >
-                  2K{String(yr).slice(2)}
+                  2K{Number(String(yr).slice(2))}
                 </button>
               );
             })}

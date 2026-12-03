@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PlayerCard, Position } from '../types/game';
 import { canPlayPosition, formatPlayerPositions } from '../data/positions';
+import { getPlayerFtPct } from '../data/freeThrows';
+import { normalizePlayerName } from '../engine/spinDraft';
+import { canDraftInSpiral, getSpiralTierProgress } from '../engine/spiralDraft';
 import { PlayerAvatar } from './PlayerAvatar';
 import { Search, Sparkles, Zap, Info } from 'lucide-react';
 
@@ -15,6 +18,8 @@ interface DraftRoomProps {
   teamAName: string;
   teamBName: string;
   mySide: 'A' | 'B';
+  spiralMode: boolean;
+  maxOvrCap?: number;
   includeHistoric: boolean;
   isPracticeMode: boolean;
   onPickPlayer: (playerId: string) => void;
@@ -34,6 +39,8 @@ export function DraftRoom({
   teamAName,
   teamBName,
   mySide,
+  spiralMode,
+  maxOvrCap,
   includeHistoric,
   isPracticeMode,
   onPickPlayer,
@@ -53,19 +60,30 @@ export function DraftRoom({
     [teamARoster, teamBRoster]
   );
 
-  const myTeamPlayerNames = useMemo(() => {
-    const myIds = mySide === 'A' ? teamARoster : teamBRoster;
+  const allDraftedPlayerNames = useMemo(() => {
     return new Set(
-      myIds
+      [...teamARoster, ...teamBRoster]
         .map((id) => playersMap[id]?.name)
         .filter((n): n is string => Boolean(n))
+        .map(normalizePlayerName)
     );
-  }, [mySide, teamARoster, teamBRoster, playersMap]);
+  }, [teamARoster, teamBRoster, playersMap]);
+
+  const myRosterIds = mySide === 'A' ? teamARoster : teamBRoster;
+  const myRosterOvrs = useMemo(
+    () => myRosterIds.map((id) => playersMap[id]?.ovr).filter((v): v is number => typeof v === 'number'),
+    [myRosterIds, playersMap]
+  );
+  const spiralProgress = useMemo(
+    () => getSpiralTierProgress(myRosterOvrs),
+    [myRosterOvrs]
+  );
 
   const availablePlayers = useMemo(() => {
     return poolPlayers
       .filter((p) => !pickedSet.has(p.id))
-      .filter((p) => !myTeamPlayerNames.has(p.name))
+      .filter((p) => !allDraftedPlayerNames.has(normalizePlayerName(p.name)))
+      .filter((p) => (typeof maxOvrCap !== 'number' ? true : p.ovr <= maxOvrCap))
       .filter((p) => (posFilter === 'ALL' ? true : canPlayPosition(p, posFilter)))
       .filter((p) => {
         if (eraFilter === 'CURRENT') return !p.isHistoric;
@@ -82,7 +100,7 @@ export function DraftRoom({
         );
       })
       .sort((a, b) => b[sortBy] - a[sortBy] || b.ovr - a.ovr);
-  }, [poolPlayers, pickedSet, myTeamPlayerNames, posFilter, eraFilter, searchQuery, sortBy]);
+  }, [poolPlayers, pickedSet, allDraftedPlayerNames, maxOvrCap, posFilter, eraFilter, searchQuery, sortBy]);
 
   const roundNum = Math.floor(pickIndex / 2) + 1;
 
@@ -97,6 +115,20 @@ export function DraftRoom({
             </span>
             <span aria-hidden="true">·</span>
             <span>Round {Math.min(roundNum, 13)} of 13</span>
+            {spiralMode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-300 font-semibold">Spiral Caps</span>
+              </>
+            )}
+            {typeof maxOvrCap === 'number' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className={maxOvrCap <= 80 ? 'text-sky-300 font-semibold' : 'text-amber-300 font-semibold'}>
+                  Ceiling {maxOvrCap} (≤{maxOvrCap} OVR)
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>Historic Legends: {includeHistoric ? 'ON' : 'OFF'}</span>
           </div>
@@ -122,6 +154,50 @@ export function DraftRoom({
           )}
         </div>
       </section>
+
+      {spiralMode && (
+        <section
+          aria-label="Spiral tier slots"
+          className="bg-[#131A26] border border-emerald-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="text-xs font-semibold text-emerald-300">
+            Your Spiral Slots Remaining:
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {spiralProgress.map((tier) => {
+              const full = tier.used >= tier.capacity;
+              return (
+                <div
+                  key={tier.id}
+                  className={`px-2.5 py-1 rounded-md border font-mono text-xs tabular-nums ${
+                    full
+                      ? 'bg-[#0B0F17] border-white/10 text-slate-500'
+                      : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                  }`}
+                >
+                  {tier.label}: {tier.used}/{tier.capacity}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {typeof maxOvrCap === 'number' && (
+        <section
+          aria-label={`Ceiling ${maxOvrCap} rule`}
+          className={`bg-[#131A26] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border ${
+            maxOvrCap <= 80 ? 'border-sky-500/35' : 'border-amber-500/35'
+          }`}
+        >
+          <span className={`text-xs font-semibold ${maxOvrCap <= 80 ? 'text-sky-300' : 'text-amber-300'}`}>
+            Ceiling {maxOvrCap} Mode Active:
+          </span>
+          <span className="font-mono text-xs text-slate-200 tabular-nums">
+            Showing players rated {maxOvrCap} OVR &amp; under only
+          </span>
+        </section>
+      )}
 
       {/* Mobile Pool / Rosters Switcher */}
       <div className="grid grid-cols-2 gap-2 lg:hidden">
@@ -223,7 +299,7 @@ export function DraftRoom({
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      {era === 'ALL' ? 'All Eras' : era === 'CURRENT' ? '2K15–26' : 'Historic'}
+                      {era === 'ALL' ? 'All Eras' : era === 'CURRENT' ? '2K9–26' : 'Historic'}
                     </button>
                   ))}
                 </div>
@@ -234,7 +310,11 @@ export function DraftRoom({
           {/* Draft Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[680px] overflow-y-auto pr-1">
             <AnimatePresence mode="popLayout">
-              {availablePlayers.map((player) => (
+              {availablePlayers.map((player) => {
+                const ceilingBlocked = typeof maxOvrCap === 'number' && player.ovr > maxOvrCap;
+                const spiralBlocked = spiralMode && !canDraftInSpiral(myRosterOvrs, player.ovr);
+                const isBlocked = ceilingBlocked || spiralBlocked;
+                return (
                 <motion.div
                   key={player.id}
                   layoutId={`player-card-${player.id}`}
@@ -242,7 +322,11 @@ export function DraftRoom({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.85 }}
                   transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                  className="bg-[#131A26] border border-white/10 hover:border-white/25 rounded-xl p-3.5 flex flex-col gap-3"
+                  className={`bg-[#131A26] border rounded-xl p-3.5 flex flex-col gap-3 ${
+                    isBlocked
+                      ? 'border-white/5 opacity-60'
+                      : 'border-white/10 hover:border-white/25'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -259,6 +343,8 @@ export function DraftRoom({
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>{player.teamAbbr}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{getPlayerFtPct(player)}% FT</span>
                         </div>
                       </div>
                     </div>
@@ -292,11 +378,17 @@ export function DraftRoom({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={!isMyTurn}
+                      disabled={!isMyTurn || isBlocked}
                       onClick={() => onPickPlayer(player.id)}
                       className="flex-1 min-h-[40px] py-2 px-3 bg-orange-600 hover:bg-orange-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold rounded-lg transition-colors"
                     >
-                      {isMyTurn ? `Draft ${player.name.split(' ').slice(-1)[0]}` : 'Opponent Pick'}
+                      {ceilingBlocked
+                        ? `Over ${maxOvrCap} OVR Cap`
+                        : spiralBlocked
+                          ? 'Spiral Tier Full'
+                          : isMyTurn
+                            ? `Draft ${player.name.split(' ').slice(-1)[0]}`
+                            : 'Opponent Pick'}
                     </button>
                     <button
                       type="button"
@@ -308,7 +400,8 @@ export function DraftRoom({
                     </button>
                   </div>
                 </motion.div>
-              ))}
+                );
+              })}
             </AnimatePresence>
           </div>
         </section>

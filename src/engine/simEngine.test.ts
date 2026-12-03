@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE_PLAYERS } from '../data/players';
-import { canPlayPosition, formatPlayerPositions } from '../data/positions';
+import {
+  canPlayPosition,
+  formatPlayerPositions,
+  getEffectiveOvr,
+  getPositionMismatchPenalty,
+} from '../data/positions';
 import { PlayerCard, TeamLineup } from '../types/game';
 import {
   buildDefaultLineup,
@@ -226,8 +231,201 @@ test('secondary positions support versatile stars across LineupLab & Chemistry',
   const lineup = buildDefaultLineup(noNaturalPgIds, playersMap);
   const chem = computeTeamChemistry(lineup, playersMap);
   assert.equal(
-    chem.modifiers.some((m) => m.label === 'Out-of-Position Friction'),
+    chem.modifiers.some((m) => m.label === 'Out-of-Position Penalty'),
     false,
-    'Versatile LeBron/Jordan/Bird/Dirk/Russell lineup should not trigger Out-of-Position Friction'
+    'Versatile LeBron/Jordan/Bird/Dirk/Russell lineup should not trigger Out-of-Position Penalty'
   );
 });
+
+test('out-of-position starters drop -3 OVR (1 slot off) or -4 OVR (2+ slots off) and reduce team ratings', () => {
+  const curry = playersMap['curry_2k16'];
+  const shaq = playersMap['shaq_01'];
+
+  // Curry is PG / SG -> 0 at PG/SG, -3 at SF, -4 at PF/C
+  assert.equal(getPositionMismatchPenalty(curry, 'PG'), 0);
+  assert.equal(getPositionMismatchPenalty(curry, 'SG'), 0);
+  assert.equal(getPositionMismatchPenalty(curry, 'SF'), 3);
+  assert.equal(getPositionMismatchPenalty(curry, 'PF'), 4);
+  assert.equal(getPositionMismatchPenalty(curry, 'C'), 4);
+  assert.equal(getEffectiveOvr(curry, 'C'), curry.ovr - 4);
+
+  // Shaq is C -> 0 at C, -3 at PF, -4 at SF/SG/PG
+  assert.equal(getPositionMismatchPenalty(shaq, 'C'), 0);
+  assert.equal(getPositionMismatchPenalty(shaq, 'PF'), 3);
+  assert.equal(getPositionMismatchPenalty(shaq, 'PG'), 4);
+  assert.equal(getEffectiveOvr(shaq, 'PF'), shaq.ovr - 3);
+
+  const naturalIds = [
+    'curry_2k16', // PG
+    'klay_2k16',  // SG
+    'kawhi_2k19', // SF
+    'duncan_03',  // PF
+    'shaq_01',    // C
+    ...BASE_PLAYERS.slice(15, 23).map((p) => p.id),
+  ];
+  const naturalLineup = buildDefaultLineup(naturalIds, playersMap);
+  const naturalChem = computeTeamChemistry(naturalLineup, playersMap);
+
+  // Swap Curry (PG -> C, -4) and Shaq (C -> PG, -4)
+  const swappedLineup: TeamLineup = {
+    ...naturalLineup,
+    starters: ['shaq_01', 'klay_2k16', 'kawhi_2k19', 'duncan_03', 'curry_2k16'],
+  };
+  const swappedChem = computeTeamChemistry(swappedLineup, playersMap);
+
+  assert.ok(
+    swappedChem.modifiers.some((m) => m.label === 'Out-of-Position Penalty' && m.detail.includes('-4')),
+    'Out-of-Position Penalty modifier should list -4 OVR drop'
+  );
+  assert.ok(
+    swappedChem.offenseRating < naturalChem.offenseRating,
+    `Expected swapped offense (${swappedChem.offenseRating}) < natural (${naturalChem.offenseRating})`
+  );
+  assert.ok(
+    swappedChem.chemistryScore < naturalChem.chemistryScore,
+    `Expected swapped chemistry (${swappedChem.chemistryScore}) < natural (${naturalChem.chemistryScore})`
+  );
+});
+
+test('realistic NBA stats: PF/C starters grab strong rebounds and high-scoring stars score 24+ PPG', () => {
+  const teamA = [
+    'curry_2k16',
+    'klay_2k16',
+    'kawhi_2k19',
+    'duncan_03',
+    'shaq_01',
+    'cp3_2k15',
+    'iguodala_2k16',
+    'aldridge_2k16',
+    'bogut_2k16',
+    'livingston_2k16',
+    'barnes_2k16',
+    'looney_2k22',
+    'patton_15' in playersMap ? 'patton_15' : 'garnett_04',
+  ];
+  const teamB = [
+    'luka_2k25',
+    'kyrie_2k24',
+    'durant_2k18',
+    'giannis_2k25',
+    'jokic_2k25',
+    'brunson_2k24',
+    'dwhite_2k25',
+    'tatum_2k25',
+    'banchero_2k25',
+    'ad_2k24',
+    'jrue_2k21',
+    'kcp_2k20' in playersMap ? 'kcp_2k20' : 'div_kcp_lal_2018',
+    'div_zubac_lal_2018',
+  ];
+
+  const lineupA = buildDefaultLineup(teamA, playersMap);
+  const lineupB = buildDefaultLineup(teamB, playersMap);
+
+  let shaqReb = 0;
+  let jokicReb = 0;
+  let duncanReb = 0;
+  let maxScorerSum = 0;
+  const games = 6;
+
+  for (let i = 1; i <= games; i++) {
+    const res = simulateMatchup(teamA, lineupA, teamB, lineupB, playersMap, 5000 + i * 77);
+    shaqReb += res.finalBoxScores.find((b) => b.playerId === 'shaq_01')?.reb ?? 0;
+    jokicReb += res.finalBoxScores.find((b) => b.playerId === 'jokic_2k25')?.reb ?? 0;
+    duncanReb += res.finalBoxScores.find((b) => b.playerId === 'duncan_03')?.reb ?? 0;
+    maxScorerSum += Math.max(...res.finalBoxScores.map((b) => b.pts));
+  }
+
+  const avgShaqReb = shaqReb / games;
+  const avgJokicReb = jokicReb / games;
+  const avgDuncanReb = duncanReb / games;
+  const avgTopScorerPts = maxScorerSum / games;
+
+  assert.ok(avgShaqReb >= 9, `Expected Shaq avg REB >= 9, got ${avgShaqReb.toFixed(1)}`);
+  assert.ok(avgJokicReb >= 9, `Expected Jokic avg REB >= 9, got ${avgJokicReb.toFixed(1)}`);
+  assert.ok(avgDuncanReb >= 8, `Expected Duncan avg REB >= 8, got ${avgDuncanReb.toFixed(1)}`);
+  assert.ok(
+    avgTopScorerPts >= 24,
+    `Expected leading scorer avg PTS >= 24, got ${avgTopScorerPts.toFixed(1)}`
+  );
+});
+
+test('realistic NBA assists and real-world season free throws shape box scores', () => {
+  const teamA = [
+    'curry_2k16', // 91% FT
+    'klay_2k16',
+    'kawhi_2k19',
+    'duncan_03',
+    'shaq_01',    // 51% FT
+    'cp3_2k15',   // elite passer
+    'iguodala_2k16',
+    'aldridge_2k16',
+    'bogut_2k16',
+    'livingston_2k16',
+    'barnes_2k16',
+    'looney_2k22',
+    'garnett_04',
+  ];
+  const teamB = [
+    'luka_2k25',
+    'kyrie_2k24',
+    'durant_2k18',
+    'giannis_2k25',
+    'jokic_2k25',
+    'brunson_2k24',
+    'dwhite_2k25',
+    'tatum_2k25',
+    'banchero_2k25',
+    'ad_2k24',
+    'jrue_2k21',
+    'div_kcp_lal_2018',
+    'div_zubac_lal_2018',
+  ];
+
+  const lineupA = buildDefaultLineup(teamA, playersMap);
+  const lineupB = buildDefaultLineup(teamB, playersMap);
+
+  let teamAAstTotal = 0;
+  let teamBAstTotal = 0;
+  let teamAFtaTotal = 0;
+  let teamBFtaTotal = 0;
+  let curryFtm = 0;
+  let curryFta = 0;
+  let shaqFtm = 0;
+  let shaqFta = 0;
+  let ftEventCount = 0;
+  const games = 12;
+
+  for (let i = 1; i <= games; i++) {
+    const res = simulateMatchup(teamA, lineupA, teamB, lineupB, playersMap, 9000 + i * 131);
+    const boxesA = res.finalBoxScores.filter((b) => b.team === 'A');
+    const boxesB = res.finalBoxScores.filter((b) => b.team === 'B');
+    teamAAstTotal += boxesA.reduce((s, b) => s + b.ast, 0);
+    teamBAstTotal += boxesB.reduce((s, b) => s + b.ast, 0);
+    teamAFtaTotal += boxesA.reduce((s, b) => s + b.fta, 0);
+    teamBFtaTotal += boxesB.reduce((s, b) => s + b.fta, 0);
+
+    const curry = boxesA.find((b) => b.playerId === 'curry_2k16');
+    const shaq = boxesA.find((b) => b.playerId === 'shaq_01');
+    curryFtm += curry?.ftm ?? 0;
+    curryFta += curry?.fta ?? 0;
+    shaqFtm += shaq?.ftm ?? 0;
+    shaqFta += shaq?.fta ?? 0;
+    ftEventCount += res.events.filter((e) => e.headline.includes('FT') || e.subtext.includes('season FT')).length;
+  }
+
+  const avgTeamAst = (teamAAstTotal + teamBAstTotal) / (games * 2);
+  const avgTeamFta = (teamAFtaTotal + teamBFtaTotal) / (games * 2);
+  const curryPct = curryFta > 0 ? curryFtm / curryFta : 0;
+  const shaqPct = shaqFta > 0 ? shaqFtm / shaqFta : 0;
+
+  assert.ok(avgTeamAst >= 22 && avgTeamAst <= 38, `Expected realistic team APG (22-38), got ${avgTeamAst.toFixed(1)}`);
+  assert.ok(avgTeamFta >= 14, `Expected realistic team FTA (>=14), got ${avgTeamFta.toFixed(1)}`);
+  assert.ok(ftEventCount >= games, 'Expected play-by-play free throw events in simulated games');
+  assert.ok(curryFta >= 25 && shaqFta >= 30, `Expected high sample FTs (Curry ${curryFta}, Shaq ${shaqFta})`);
+  assert.ok(
+    curryPct > shaqPct + 0.25,
+    `Expected Curry season FT% (${(curryPct * 100).toFixed(1)}%) well above Shaq (${(shaqPct * 100).toFixed(1)}%)`
+  );
+});
+

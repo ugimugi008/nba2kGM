@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AVAILABLE_2K_YEARS } from '../data/players';
 import { canPlayPosition, formatPlayerPositions } from '../data/positions';
+import { getPlayerFtPct } from '../data/freeThrows';
 import { PlayerCard, Position } from '../types/game';
 import { PlayerAvatar } from './PlayerAvatar';
 import { Plus, Search, SlidersHorizontal } from 'lucide-react';
@@ -76,7 +77,7 @@ export function PlayerVault({
       pos: newPos,
       secondaryPositions: newSecondaryPos.filter((p) => p !== newPos),
       year: newYear,
-      editionLabel: `2K${String(newYear).slice(2)}`,
+      editionLabel: `2K${Number(String(newYear).slice(2))}`,
       isHistoric: false,
       teamAbbr: newTeam.trim().toUpperCase() || 'NBA',
       ovr: newOvr,
@@ -100,7 +101,7 @@ export function PlayerVault({
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold text-white">
-            2K15–2K26 Player Vault
+            2K9, 2K12–2K26 Player Vault
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
             Inspect year-by-year 2K editions, customize sub-ratings, or add custom players.
@@ -190,7 +191,7 @@ export function PlayerVault({
                 >
                   {AVAILABLE_2K_YEARS.map((y) => (
                     <option key={y} value={y}>
-                      {y}
+                      2K{Number(String(y).slice(2))} ({y})
                     </option>
                   ))}
                 </select>
@@ -310,7 +311,7 @@ export function PlayerVault({
             {includeHistoric && <option value="HISTORIC">Historic Legends</option>}
             {AVAILABLE_2K_YEARS.map((y) => (
               <option key={y} value={y}>
-                NBA 2K{String(y).slice(2)} ({y})
+                NBA 2K{Number(String(y).slice(2))} ({y})
               </option>
             ))}
           </select>
@@ -386,7 +387,7 @@ export function PlayerVault({
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-[11px] text-slate-400 tabular-nums">
-                3PT Tendency: {player.threePtTendency}
+                3PT Tendency: {player.threePtTendency} · FT: {getPlayerFtPct(player)}%
               </span>
               <button
                 type="button"

@@ -1,5 +1,19 @@
 import { PlayerCard, Position, SpinSquad } from '../types/game';
 import { canPlayPosition } from '../data/positions';
+import { canDraftInSpiral } from './spiralDraft';
+
+export function getMaxOvrCap(flags: {
+  ceiling80Mode?: boolean;
+  ceiling85Mode?: boolean;
+}): number | undefined {
+  if (flags.ceiling80Mode) return 80;
+  if (flags.ceiling85Mode) return 85;
+  return undefined;
+}
+
+export function normalizePlayerName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
 
 /**
  * Groups player cards into (Team, Year) squads.
@@ -41,38 +55,67 @@ export function getEligibleSquads(
   includeHistoric: boolean,
   selectedYears: number[],
   pickedIds: Set<string>,
-  myRosterNames: Set<string>,
-  excludeKey?: string
+  blockedPlayerNames: Set<string>,
+  excludeKey?: string,
+  allowedRosterOvrsForSpiral?: number[],
+  maxOvr?: number
 ): SpinSquad[] {
   const allSquads = groupPlayerSquads(allPlayers, 2);
   const yearSet = new Set(selectedYears);
+  const blockedNormNames = new Set(
+    Array.from(blockedPlayerNames, (n) => normalizePlayerName(n)).filter(Boolean)
+  );
 
-  const hasAvailableCard = (sq: SpinSquad, playersMap: Record<string, PlayerCard>) =>
+  const hasAvailableCard = (
+    sq: SpinSquad,
+    playersMap: Record<string, PlayerCard>,
+    enforceSpiral: boolean,
+    enforceMaxOvr: boolean
+  ) =>
     sq.playerIds.some((id) => {
       const card = playersMap[id];
-      return Boolean(card) && !pickedIds.has(id) && !myRosterNames.has(card.name);
+      if (!card || pickedIds.has(id) || blockedNormNames.has(normalizePlayerName(card.name))) {
+        return false;
+      }
+      if (enforceMaxOvr && typeof maxOvr === 'number' && card.ovr > maxOvr) {
+        return false;
+      }
+      if (enforceSpiral && allowedRosterOvrsForSpiral) {
+        return canDraftInSpiral(allowedRosterOvrsForSpiral, card.ovr);
+      }
+      return true;
     });
 
   const playersMap = Object.fromEntries(allPlayers.map((p) => [p.id, p]));
+  const enforceSpiral = Array.isArray(allowedRosterOvrsForSpiral);
+  const enforceMaxOvr = typeof maxOvr === 'number';
 
-  // Primary filter: honors both Historic toggle and selectedYears
+  // Primary filter: honors Historic toggle, selectedYears, maxOvr ceiling, and Spiral tier capacity
   let eligible = allSquads.filter((sq) => {
     if (sq.isHistoric && !includeHistoric) return false;
     if (!sq.isHistoric && !yearSet.has(sq.year)) return false;
-    return hasAvailableCard(sq, playersMap);
+    return hasAvailableCard(sq, playersMap, enforceSpiral, enforceMaxOvr);
   });
 
-  // Safety fallback if a user picked only 1-2 years and depleted them mid-draft
+  // Fallback 1: relax selectedYears while still honoring Historic, maxOvr & Spiral
   if (eligible.length === 0) {
     eligible = allSquads.filter((sq) => {
       if (sq.isHistoric && !includeHistoric) return false;
-      return hasAvailableCard(sq, playersMap);
+      return hasAvailableCard(sq, playersMap, enforceSpiral, enforceMaxOvr);
     });
   }
 
-  // Last-resort fallback across any squad with available cards
+  // Fallback 2: relax Historic if depleted while still honoring maxOvr & Spiral
+  if (eligible.length === 0 && (enforceSpiral || enforceMaxOvr)) {
+    eligible = allSquads.filter((sq) => hasAvailableCard(sq, playersMap, enforceSpiral, enforceMaxOvr));
+  }
+
+  // Last-resort fallback across any squad with available cards (still honoring hard maxOvr if set)
   if (eligible.length === 0) {
-    eligible = allSquads.filter((sq) => hasAvailableCard(sq, playersMap));
+    eligible = allSquads.filter((sq) => hasAvailableCard(sq, playersMap, false, enforceMaxOvr));
+  }
+  if (eligible.length === 0) {
+    eligible = allSquads.filter((sq) => hasAvailableCard(sq, playersMap, false, false));
   }
 
   if (excludeKey && eligible.length > 1) {
@@ -101,19 +144,23 @@ export function spinTeamAndYear(
   includeHistoric: boolean,
   selectedYears: number[],
   pickedIds: Set<string>,
-  myRosterNames: Set<string>,
+  blockedPlayerNames: Set<string>,
   rng: () => number = Math.random,
   excludeKey?: string,
   recentTeams: string[] = [],
-  excludeTeamAbbr?: string
+  excludeTeamAbbr?: string,
+  allowedRosterOvrsForSpiral?: number[],
+  maxOvr?: number
 ): SpinOutcome | null {
   const eligible = getEligibleSquads(
     allPlayers,
     includeHistoric,
     selectedYears,
     pickedIds,
-    myRosterNames,
-    excludeKey
+    blockedPlayerNames,
+    excludeKey,
+    allowedRosterOvrsForSpiral,
+    maxOvr
   );
 
   if (eligible.length === 0) return null;
@@ -170,20 +217,35 @@ export function spinTeamAndYear(
 export function pickBestCandidateForCpu(
   candidateIds: string[],
   playersMap: Record<string, PlayerCard>,
-  cpuRosterIds: string[]
+  cpuRosterIds: string[],
+  allDraftedRosterIds: string[] = cpuRosterIds,
+  spiralMode = false,
+  maxOvr?: number
 ): PlayerCard | null {
-  const cpuNames = new Set(
-    cpuRosterIds.map((id) => playersMap[id]?.name).filter(Boolean)
+  const blockedNormNames = new Set(
+    allDraftedRosterIds
+      .map((id) => playersMap[id]?.name)
+      .filter((n): n is string => Boolean(n))
+      .map(normalizePlayerName)
   );
   const posCounts: Record<Position, number> = { PG: 0, SG: 0, SF: 0, PF: 0, C: 0 };
+  const cpuOvrs: number[] = [];
   for (const id of cpuRosterIds) {
     const card = playersMap[id];
-    if (card) posCounts[card.pos] += 1;
+    if (card) {
+      posCounts[card.pos] += 1;
+      cpuOvrs.push(card.ovr);
+    }
   }
 
   const valid = candidateIds
     .map((id) => playersMap[id])
-    .filter((p): p is PlayerCard => Boolean(p) && !cpuNames.has(p.name));
+    .filter((p): p is PlayerCard => {
+      if (!p || blockedNormNames.has(normalizePlayerName(p.name))) return false;
+      if (typeof maxOvr === 'number' && p.ovr > maxOvr) return false;
+      if (spiralMode && !canDraftInSpiral(cpuOvrs, p.ovr)) return false;
+      return true;
+    });
 
   if (valid.length === 0) return null;
 

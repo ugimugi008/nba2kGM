@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BASE_PLAYERS } from './players';
+import { canPlayPosition, formatPlayerPositions, getPlayerPositions } from './positions';
+
+test('Giannis, Harden, and Jimmy Butler match authentic NBA 2K combo positions across all cards', () => {
+  const giannisCards = BASE_PLAYERS.filter((p) => p.name === 'Giannis Antetokounmpo');
+  assert.ok(giannisCards.length > 0);
+  for (const g of giannisCards) {
+    assert.ok(canPlayPosition(g, 'PG'), `${g.id} should be able to play PG`);
+    assert.ok(canPlayPosition(g, 'SF'), `${g.id} should be able to play SF`);
+    assert.ok(canPlayPosition(g, 'PF'), `${g.id} should be able to play PF`);
+    assert.ok(canPlayPosition(g, 'C'), `${g.id} should be able to play C`);
+  }
+
+  const hardenCards = BASE_PLAYERS.filter((p) => p.name === 'James Harden');
+  assert.ok(hardenCards.length >= 4);
+  for (const h of hardenCards) {
+    assert.ok(canPlayPosition(h, 'PG'), `${h.id} should play PG`);
+    assert.ok(canPlayPosition(h, 'SG'), `${h.id} should play SG`);
+    assert.equal(canPlayPosition(h, 'SF'), false, `${h.id} should NOT be PG/SF`);
+  }
+
+  const butlerCards = BASE_PLAYERS.filter((p) => p.name === 'Jimmy Butler');
+  assert.ok(butlerCards.length >= 4);
+  for (const b of butlerCards) {
+    assert.ok(canPlayPosition(b, 'PF'), `${b.id} should be able to play PF`);
+    assert.ok(canPlayPosition(b, 'SF'), `${b.id} should play SF`);
+    assert.ok(canPlayPosition(b, 'SG'), `${b.id} should play SG`);
+  }
+});
+
+test('all multi-card combo players retain consistent dual-position eligibility regardless of primary pos', () => {
+  const checks: Array<[string, Array<'PG' | 'SG' | 'SF' | 'PF' | 'C'>]> = [
+    ['Kyrie Irving', ['PG', 'SG']],
+    ['Paul George', ['SF', 'PF', 'SG']],
+    ['Tracy McGrady', ['SG', 'SF', 'PG']],
+    ['Tyrese Maxey', ['PG', 'SG']],
+    ['Serge Ibaka', ['PF', 'C']],
+    ['Pau Gasol', ['PF', 'C']],
+    ['Domantas Sabonis', ['C', 'PF']],
+    ['Carmelo Anthony', ['SF', 'PF']],
+    ['Amar\'e Stoudemire', ['PF', 'C']],
+    ['Bradley Beal', ['SG', 'PG']],
+    ['Chauncey Billups', ['PG', 'SG']],
+    ['CJ McCollum', ['SG', 'PG']],
+    ['DeMar DeRozan', ['SG', 'SF', 'PF']],
+    ['Mikal Bridges', ['SF', 'SG', 'PF']],
+    ['Udonis Haslem', ['PF', 'C']],
+    ['Al Horford', ['C', 'PF']],
+    ['Devin Booker', ['SG', 'PG']],
+    ['Jaylen Brown', ['SG', 'SF', 'PF']],
+    ['Anthony Edwards', ['SG', 'SF']],
+    ['Ja Morant', ['PG', 'SG']],
+  ];
+
+  for (const [name, expected] of checks) {
+    const cards = BASE_PLAYERS.filter((p) => p.name === name);
+    assert.ok(cards.length > 0, `Expected cards for ${name}`);
+    for (const card of cards) {
+      for (const pos of expected) {
+        assert.ok(
+          canPlayPosition(card, pos),
+          `Expected ${card.id} (${name}, ${card.pos}) to play ${pos}, got ${formatPlayerPositions(card)}`
+        );
+      }
+    }
+  }
+
+  // Mike Dunleavy Sr. (1985 Bucks) vs Mike Dunleavy Jr. (2015 Bulls)
+  const dunleavySr = BASE_PLAYERS.find((p) => p.id === 'scr_dunleavy_mil_1985')!;
+  const dunleavyJr = BASE_PLAYERS.find((p) => p.id === 'k15_dunleavy_chi')!;
+  assert.equal(formatPlayerPositions(dunleavySr), 'PG / SG');
+  assert.equal(formatPlayerPositions(dunleavyJr), 'SF / SG');
+
+  // Every card has unique positions without repeating card.pos inside secondaryPositions
+  for (const card of BASE_PLAYERS) {
+    const positions = getPlayerPositions(card);
+    assert.equal(new Set(positions).size, positions.length, `Duplicate position on ${card.id}`);
+    assert.equal(
+      (card.secondaryPositions ?? []).includes(card.pos),
+      false,
+      `Primary pos duplicated inside secondaryPositions on ${card.id}`
+    );
+  }
+});

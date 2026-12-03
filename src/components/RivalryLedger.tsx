@@ -133,7 +133,8 @@ export function RivalryLedger({ matches, onStartQuickMatch }: RivalryLedgerProps
                           <th className="py-2 px-2 text-right font-medium">REB</th>
                           <th className="py-2 px-2 text-right font-medium">AST</th>
                           <th className="py-2 px-2 text-right font-medium">FG</th>
-                          <th className="py-2 pl-2 text-right font-medium">3PT</th>
+                          <th className="py-2 px-2 text-right font-medium">3PT</th>
+                          <th className="py-2 pl-2 text-right font-medium">FT</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
@@ -161,8 +162,11 @@ export function RivalryLedger({ matches, onStartQuickMatch }: RivalryLedgerProps
                               <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-300">
                                 {st.fgm}-{st.fga}
                               </td>
-                              <td className="py-2 pl-2 text-right font-mono tabular-nums text-slate-300">
+                              <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-300">
                                 {st.tpm}-{st.tpa}
+                              </td>
+                              <td className="py-2 pl-2 text-right font-mono tabular-nums text-slate-300">
+                                {st.ftm}-{st.fta}
                               </td>
                             </tr>
                           ))}

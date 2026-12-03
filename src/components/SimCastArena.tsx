@@ -5,6 +5,7 @@ import {
   PlayerCard,
   SeriesMode,
   SimGameResult,
+  SimSpeed,
 } from '../types/game';
 import { PlayerAvatar } from './PlayerAvatar';
 import {
@@ -26,6 +27,12 @@ interface SimCastArenaProps {
   teamAWins: number;
   teamBWins: number;
   gameNumber: number;
+  simSpeed: SimSpeed;
+  simPaused: boolean;
+  simJumpFinal: boolean;
+  onChangeSimSpeed: (speed: SimSpeed) => void;
+  onToggleSimPause: () => void;
+  onJumpSimFinal: () => void;
   onGameCompleteSaved?: (result: SimGameResult) => void;
   onNextSeriesGame?: () => void;
   onFinishToLobby: () => void;
@@ -46,16 +53,22 @@ export function SimCastArena({
   teamAWins,
   teamBWins,
   gameNumber,
+  simSpeed,
+  simPaused,
+  simJumpFinal,
+  onChangeSimSpeed,
+  onToggleSimPause,
+  onJumpSimFinal,
   onGameCompleteSaved,
   onNextSeriesGame,
   onFinishToLobby,
 }: SimCastArenaProps) {
   const [eventCursor, setEventCursor] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [speed, setSpeed] = useState<1 | 4 | 16>(4);
   const [boxTab, setBoxTab] = useState<'A' | 'B'>('A');
   const [hasNotifiedFinish, setHasNotifiedFinish] = useState(false);
 
+  const isPlaying = !simPaused;
+  const speed = simSpeed;
   const totalEvents = simResult.events.length;
   const currentEvent = simResult.events[Math.min(eventCursor, totalEvents - 1)];
   const isFinished = eventCursor >= totalEvents - 1;
@@ -63,9 +76,15 @@ export function SimCastArena({
   // Reset cursor when a new simulation seed arrives
   useEffect(() => {
     setEventCursor(0);
-    setIsPlaying(true);
     setHasNotifiedFinish(false);
   }, [simResult.seed]);
+
+  // Jump both connected screens straight to final buzzer when triggered
+  useEffect(() => {
+    if (simJumpFinal) {
+      setEventCursor(totalEvents - 1);
+    }
+  }, [simJumpFinal, totalEvents]);
 
   // Playback timer
   useEffect(() => {
@@ -246,7 +265,7 @@ export function SimCastArena({
                   <button
                     type="button"
                     aria-label={isPlaying ? 'Pause simulation' : 'Resume simulation'}
-                    onClick={() => setIsPlaying((p) => !p)}
+                    onClick={onToggleSimPause}
                     className="min-h-[40px] min-w-[40px] flex items-center justify-center bg-[#0B0F17] hover:bg-[#1D283B] border border-white/10 rounded-lg text-white transition-colors"
                   >
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -255,7 +274,7 @@ export function SimCastArena({
                     <button
                       key={s}
                       type="button"
-                      onClick={() => setSpeed(s)}
+                      onClick={() => onChangeSimSpeed(s)}
                       className={`min-h-[40px] px-2.5 text-xs font-mono font-bold rounded-lg border transition-colors ${
                         speed === s
                           ? 'bg-orange-600 border-orange-500 text-white'
@@ -267,10 +286,7 @@ export function SimCastArena({
                   ))}
                   <button
                     type="button"
-                    onClick={() => {
-                      setIsPlaying(false);
-                      setEventCursor(totalEvents - 1);
-                    }}
+                    onClick={onJumpSimFinal}
                     className="min-h-[40px] px-3 text-xs font-semibold bg-[#1C2536] hover:bg-[#263248] border border-white/10 text-white rounded-lg flex items-center gap-1 whitespace-nowrap transition-colors"
                   >
                     <FastForward className="w-3.5 h-3.5" />
@@ -303,7 +319,7 @@ export function SimCastArena({
               </div>
               <div className="font-mono text-xs text-slate-300 tabular-nums">
                 {simResult.mvp.pts} PTS · {simResult.mvp.reb} REB · {simResult.mvp.ast} AST ·{' '}
-                {simResult.mvp.fgm}/{simResult.mvp.fga} FG
+                {simResult.mvp.fgm}/{simResult.mvp.fga} FG · {simResult.mvp.ftm}/{simResult.mvp.fta} FT
               </div>
             </div>
           </div>
@@ -389,7 +405,7 @@ export function SimCastArena({
                           : card.name.split(' ').slice(-1)[0]}
                     </div>
                     <div className="font-mono text-[10px] text-slate-300 tabular-nums">
-                      {box?.pts ?? 0}p · {box?.ast ?? 0}a
+                      {box?.pts ?? 0}p · {box?.reb ?? 0}r · {box?.ast ?? 0}a
                     </div>
                     {/* Fatigue bar */}
                     <div className="w-full space-y-0.5">
@@ -503,6 +519,7 @@ export function SimCastArena({
                   <th className="py-2 px-2 text-right font-medium">TOV</th>
                   <th className="py-2 px-2 text-right font-medium">FG</th>
                   <th className="py-2 px-2 text-right font-medium">3PT</th>
+                  <th className="py-2 px-2 text-right font-medium">FT</th>
                   <th className="py-2 pl-2 text-right font-medium">+/-</th>
                 </tr>
               </thead>
@@ -541,6 +558,9 @@ export function SimCastArena({
                     </td>
                     <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
                       {row.tpm}-{row.tpa}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
+                      {row.ftm}-{row.fta}
                     </td>
                     <td
                       className={`py-2.5 pl-2 text-right font-mono tabular-nums font-semibold ${

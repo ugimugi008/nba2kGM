@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { TEAM_META } from '../data/players';
+import { AVAILABLE_2K_YEARS, TEAM_META } from '../data/players';
 import { formatPlayerPositions } from '../data/positions';
-import { PlayerCard } from '../types/game';
-import { SpinState } from '../types/game';
+import { getPlayerFtPct } from '../data/freeThrows';
+import { normalizePlayerName } from '../engine/spinDraft';
+import { canDraftInSpiral, getSpiralTierProgress } from '../engine/spiralDraft';
+import { PlayerCard, SpinState } from '../types/game';
 import { PlayerAvatar } from './PlayerAvatar';
 import {
   playPickConfirm,
@@ -31,6 +33,8 @@ interface SpinDraftRoomProps {
   teamAName: string;
   teamBName: string;
   mySide: 'A' | 'B';
+  spiralMode: boolean;
+  maxOvrCap?: number;
   includeHistoric: boolean;
   isPracticeMode: boolean;
   onSpinReels: (isReroll: boolean) => void;
@@ -42,14 +46,12 @@ interface SpinDraftRoomProps {
 const SPIN_TEAM_ABBRS = Object.keys(TEAM_META);
 
 const SPIN_YEARS_HISTORIC = [
-  1965, 1967, 1971, 1972, 1983, 1986, 1987, 1989, 1991, 1993, 1994, 1995, 1996, 1997, 1998,
-  1999, 2000, 2001, 2002, 2003, 2004, 2006, 2007, 2008, 2009, 2011, 2012, 2013, 2014, 2015,
+  1965, 1967, 1971, 1972, 1983, 1985, 1986, 1987, 1989, 1990, 1991, 1993, 1994, 1995, 1996, 1997, 1998,
+  1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012, 2013, 2014, 2015,
   2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026,
 ];
 
-const SPIN_YEARS_MODERN = [
-  2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026,
-];
+const SPIN_YEARS_MODERN = [...AVAILABLE_2K_YEARS];
 
 export function SpinDraftRoom({
   playersMap,
@@ -61,6 +63,8 @@ export function SpinDraftRoom({
   teamAName,
   teamBName,
   mySide,
+  spiralMode,
+  maxOvrCap,
   includeHistoric,
   isPracticeMode,
   onSpinReels,
@@ -151,8 +155,24 @@ export function SpinDraftRoom({
       myIds
         .map((id) => playersMap[id]?.name)
         .filter((n): n is string => Boolean(n))
+        .map(normalizePlayerName)
     );
   }, [mySide, teamARoster, teamBRoster, playersMap]);
+
+  const opponentPlayerNames = useMemo(() => {
+    const oppIds = mySide === 'A' ? teamBRoster : teamARoster;
+    return new Set(
+      oppIds
+        .map((id) => playersMap[id]?.name)
+        .filter((n): n is string => Boolean(n))
+        .map(normalizePlayerName)
+    );
+  }, [mySide, teamARoster, teamBRoster, playersMap]);
+
+  const allDraftedPlayerNames = useMemo(
+    () => new Set([...myTeamPlayerNames, ...opponentPlayerNames]),
+    [myTeamPlayerNames, opponentPlayerNames]
+  );
 
   const candidateCards = useMemo(() => {
     if (spinState.phase !== 'spun') return [];
@@ -161,9 +181,27 @@ export function SpinDraftRoom({
       .filter((p): p is PlayerCard => Boolean(p) && !pickedSet.has(p.id));
   }, [spinState.phase, spinState.candidateIds, playersMap, pickedSet]);
 
-  const hasAnyUniquePick = useMemo(
-    () => candidateCards.some((c) => !myTeamPlayerNames.has(c.name)),
-    [candidateCards, myTeamPlayerNames]
+  const myRosterOvrs = useMemo(() => {
+    const myIds = mySide === 'A' ? teamARoster : teamBRoster;
+    return myIds
+      .map((id) => playersMap[id]?.ovr)
+      .filter((v): v is number => typeof v === 'number');
+  }, [mySide, teamARoster, teamBRoster, playersMap]);
+
+  const spiralProgress = useMemo(
+    () => (spiralMode ? getSpiralTierProgress(myRosterOvrs) : []),
+    [spiralMode, myRosterOvrs]
+  );
+
+  const hasAnyValidPick = useMemo(
+    () =>
+      candidateCards.some(
+        (c) =>
+          !allDraftedPlayerNames.has(normalizePlayerName(c.name)) &&
+          (typeof maxOvrCap !== 'number' || c.ovr <= maxOvrCap) &&
+          (!spiralMode || canDraftInSpiral(myRosterOvrs, c.ovr))
+      ),
+    [candidateCards, allDraftedPlayerNames, maxOvrCap, spiralMode, myRosterOvrs]
   );
 
   // Determine what Team + Year appear inside the two drums right now
@@ -202,6 +240,20 @@ export function SpinDraftRoom({
             <span>Round {Math.min(roundNum, 13)} of 13</span>
             <span aria-hidden="true">·</span>
             <span>1-by-1 Spin Draft</span>
+            {spiralMode && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-300 font-semibold">Spiral Caps</span>
+              </>
+            )}
+            {typeof maxOvrCap === 'number' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className={maxOvrCap <= 80 ? 'text-sky-300 font-semibold' : 'text-amber-300 font-semibold'}>
+                  Ceiling {maxOvrCap} (≤{maxOvrCap} OVR)
+                </span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <span>Historic: {includeHistoric ? 'ON' : 'OFF'}</span>
           </div>
@@ -240,6 +292,50 @@ export function SpinDraftRoom({
           )}
         </div>
       </section>
+
+      {spiralMode && (
+        <section
+          aria-label="Spiral tier slots"
+          className="bg-[#131A26] border border-emerald-500/30 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <span className="text-xs font-semibold text-emerald-300">
+            Your Spiral Slots Remaining:
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {spiralProgress.map((tier) => {
+              const full = tier.used >= tier.capacity;
+              return (
+                <div
+                  key={tier.id}
+                  className={`px-2.5 py-1 rounded-md border font-mono text-xs tabular-nums ${
+                    full
+                      ? 'bg-[#0B0F17] border-white/10 text-slate-500'
+                      : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                  }`}
+                >
+                  {tier.label}: {tier.used}/{tier.capacity}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {typeof maxOvrCap === 'number' && (
+        <section
+          aria-label={`Ceiling ${maxOvrCap} rule`}
+          className={`bg-[#131A26] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border ${
+            maxOvrCap <= 80 ? 'border-sky-500/35' : 'border-amber-500/35'
+          }`}
+        >
+          <span className={`text-xs font-semibold ${maxOvrCap <= 80 ? 'text-sky-300' : 'text-amber-300'}`}>
+            Ceiling {maxOvrCap} Mode Active:
+          </span>
+          <span className="font-mono text-xs text-slate-200 tabular-nums">
+            Only players rated {maxOvrCap} OVR &amp; under may be drafted
+          </span>
+        </section>
+      )}
 
       {/* Mobile Switcher */}
       <div className="grid grid-cols-2 gap-2 lg:hidden">
@@ -371,73 +467,86 @@ export function SpinDraftRoom({
               </div>
 
               {/* Reel 2: Random Year */}
-              <div
-                data-testid="spin-year-reel"
-                className="relative overflow-hidden rounded-xl border border-white/15 bg-[#0B0F17] p-3.5 md:p-4 min-h-[126px] md:min-h-[156px] flex flex-col justify-between"
-                style={
-                  yearDrumLocked && spinState.year > 0
-                    ? {
-                        background:
-                          spinState.year < 2015
-                            ? 'linear-gradient(155deg, rgba(245, 158, 11, 0.22) 0%, #0B0F17 75%)'
-                            : 'linear-gradient(155deg, rgba(234, 88, 12, 0.22) 0%, #0B0F17 75%)',
-                        borderColor:
-                          spinState.year < 2015
-                            ? 'rgba(251, 191, 36, 0.45)'
-                            : 'rgba(249, 115, 22, 0.45)',
-                      }
-                    : undefined
-                }
-              >
-                <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-                  <span>Reel 2 · Year</span>
-                  {yearDrumLocked && shownYear > 0 && (
-                    <span className="text-emerald-400 font-semibold">Locked</span>
-                  )}
-                </div>
-
-                {shownYear > 0 ? (
-                  <motion.div
-                    key={
-                      yearDrumLocked
-                        ? `year-locked-${spinState.spinNonce}-${shownYear}`
-                        : 'year-spinning'
-                    }
-                    initial={
-                      yearDrumLocked && !prefersReducedMotion
-                        ? { y: -12, scale: 0.96, opacity: 0.6 }
-                        : false
-                    }
-                    animate={{ y: 0, scale: 1, opacity: 1 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-                    className="my-1.5 md:my-2 text-center space-y-1"
-                  >
-                    <div className="font-mono text-xs font-semibold text-amber-400">
-                      {shownYear < 2015
-                        ? `Classic '${String(shownYear).slice(2)}`
-                        : `NBA 2K${String(shownYear).slice(2)}`}
-                    </div>
-                    <div className="font-display text-3xl sm:text-5xl font-bold text-white tabular-nums leading-none">
-                      {shownYear}
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      {shownYear < 2015 ? 'Historic Era' : '2K Era Roster'}
-                    </div>
-                  </motion.div>
-                ) : (
-                  <div className="my-1.5 md:my-2 text-center space-y-1">
-                    <div className="font-display text-3xl sm:text-4xl font-bold text-slate-500 tabular-nums">
-                      ????
-                    </div>
-                    <div className="text-xs text-slate-500">Press Spin to roll year</div>
-                  </div>
-                )}
-
-                <div className="h-1 w-full rounded-full bg-white/5 overflow-hidden">
+              {(() => {
+                const lockedFirstCard =
+                  spinState.candidateIds.length > 0
+                    ? playersMap[spinState.candidateIds[0]]
+                    : undefined;
+                const modernYearsSet = new Set<number>(AVAILABLE_2K_YEARS);
+                const spunIsHistoric =
+                  yearDrumLocked && lockedFirstCard
+                    ? lockedFirstCard.isHistoric
+                    : !modernYearsSet.has(shownYear);
+                const lockedIsHistoric =
+                  yearDrumLocked && lockedFirstCard
+                    ? lockedFirstCard.isHistoric
+                    : !modernYearsSet.has(spinState.year);
+                return (
                   <div
-                    className={`h-full transition-all duration-300 ${
-                      shownYear > 0 && shownYear < 2015 ? 'bg-amber-400' : 'bg-orange-500'
-                    }`}
+                    data-testid="spin-year-reel"
+                    className="relative overflow-hidden rounded-xl border border-white/15 bg-[#0B0F17] p-3.5 md:p-4 min-h-[126px] md:min-h-[156px] flex flex-col justify-between"
+                    style={
+                      yearDrumLocked && spinState.year > 0
+                        ? {
+                            background: lockedIsHistoric
+                              ? 'linear-gradient(155deg, rgba(245, 158, 11, 0.22) 0%, #0B0F17 75%)'
+                              : 'linear-gradient(155deg, rgba(234, 88, 12, 0.22) 0%, #0B0F17 75%)',
+                            borderColor: lockedIsHistoric
+                              ? 'rgba(251, 191, 36, 0.45)'
+                              : 'rgba(249, 115, 22, 0.45)',
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+                      <span>Reel 2 · Year</span>
+                      {yearDrumLocked && shownYear > 0 && (
+                        <span className="text-emerald-400 font-semibold">Locked</span>
+                      )}
+                    </div>
+
+                    {shownYear > 0 ? (
+                      <motion.div
+                        key={
+                          yearDrumLocked
+                            ? `year-locked-${spinState.spinNonce}-${shownYear}`
+                            : 'year-spinning'
+                        }
+                        initial={
+                          yearDrumLocked && !prefersReducedMotion
+                            ? { y: -12, scale: 0.96, opacity: 0.6 }
+                            : false
+                        }
+                        animate={{ y: 0, scale: 1, opacity: 1 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                        className="my-1.5 md:my-2 text-center space-y-1"
+                      >
+                        <div className="font-mono text-xs font-semibold text-amber-400">
+                          {spunIsHistoric
+                            ? `Classic '${String(shownYear).slice(2)}`
+                            : `NBA 2K${Number(String(shownYear).slice(2))}`}
+                        </div>
+                        <div className="font-display text-3xl sm:text-5xl font-bold text-white tabular-nums leading-none">
+                          {shownYear}
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {spunIsHistoric ? 'Historic Era' : '2K Era Roster'}
+                        </div>
+                      </motion.div>
+                    ) : (
+                      <div className="my-1.5 md:my-2 text-center space-y-1">
+                        <div className="font-display text-3xl sm:text-4xl font-bold text-slate-500 tabular-nums">
+                          ????
+                        </div>
+                        <div className="text-xs text-slate-500">Press Spin to roll year</div>
+                      </div>
+                    )}
+
+                    <div className="h-1 w-full rounded-full bg-white/5 overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          shownYear > 0 && spunIsHistoric ? 'bg-amber-400' : 'bg-orange-500'
+                        }`}
                     style={{
                       width: yearDrumLocked
                         ? '100%'
@@ -450,6 +559,8 @@ export function SpinDraftRoom({
                   />
                 </div>
               </div>
+                );
+              })()}
             </div>
 
             {/* Spin Controls */}
@@ -493,16 +604,16 @@ export function SpinDraftRoom({
                       )}
                     </div>
 
-                    {isMyTurn && !isReelsSpinning && (myRerollsLeft > 0 || !hasAnyUniquePick) && (
+                    {isMyTurn && !isReelsSpinning && (myRerollsLeft > 0 || !hasAnyValidPick) && (
                       <button
                         type="button"
-                        onClick={() => onSpinReels(hasAnyUniquePick)}
+                        onClick={() => onSpinReels(hasAnyValidPick)}
                         className="min-h-[40px] px-4 py-2 bg-[#1C2536] hover:bg-[#253147] border border-amber-400/40 text-amber-300 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>
-                          {!hasAnyUniquePick
-                            ? 'Free Re-Spin (Duplicates)'
+                          {!hasAnyValidPick
+                            ? 'Free Re-Spin (Tier / Dupes)'
                             : `Re-Spin (${myRerollsLeft} left)`}
                         </span>
                       </button>
@@ -528,7 +639,12 @@ export function SpinDraftRoom({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <AnimatePresence mode="popLayout">
                   {candidateCards.map((player) => {
-                    const alreadyOnMyRoster = myTeamPlayerNames.has(player.name);
+                    const normName = normalizePlayerName(player.name);
+                    const alreadyOnMyRoster = myTeamPlayerNames.has(normName);
+                    const draftedByOpponent = opponentPlayerNames.has(normName);
+                    const ceilingBlocked = typeof maxOvrCap === 'number' && player.ovr > maxOvrCap;
+                    const spiralBlocked = spiralMode && !canDraftInSpiral(myRosterOvrs, player.ovr);
+                    const isBlocked = alreadyOnMyRoster || draftedByOpponent || ceilingBlocked || spiralBlocked;
                     return (
                       <motion.div
                         key={player.id}
@@ -537,7 +653,11 @@ export function SpinDraftRoom({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.9 }}
                         transition={{ type: 'spring', stiffness: 340, damping: 28 }}
-                        className="bg-[#131A26] border border-white/10 hover:border-white/25 rounded-xl p-3.5 flex flex-col gap-3"
+                        className={`bg-[#131A26] border rounded-xl p-3.5 flex flex-col gap-3 ${
+                          isBlocked
+                            ? 'border-white/5 opacity-60'
+                            : 'border-white/10 hover:border-white/25'
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
@@ -554,6 +674,8 @@ export function SpinDraftRoom({
                                 </span>
                                 <span aria-hidden="true">·</span>
                                 <span>{player.teamAbbr}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{getPlayerFtPct(player)}% FT</span>
                               </div>
                             </div>
                           </div>
@@ -587,7 +709,7 @@ export function SpinDraftRoom({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            disabled={!isMyTurn || alreadyOnMyRoster}
+                            disabled={!isMyTurn || isBlocked}
                             onClick={() => {
                               playPickConfirm(muted);
                               onPickPlayer(player.id);
@@ -596,9 +718,15 @@ export function SpinDraftRoom({
                           >
                             {alreadyOnMyRoster
                               ? 'Already on Roster'
-                              : isMyTurn
-                                ? `Draft ${player.name.split(' ').slice(-1)[0]}`
-                                : 'Opponent Pick'}
+                              : draftedByOpponent
+                                ? 'Drafted by Opponent'
+                                : ceilingBlocked
+                                  ? `Over ${maxOvrCap} OVR Cap`
+                                  : spiralBlocked
+                                    ? 'Spiral Tier Full'
+                                    : isMyTurn
+                                      ? `Draft ${player.name.split(' ').slice(-1)[0]}`
+                                      : 'Opponent Pick'}
                           </button>
                           <button
                             type="button"

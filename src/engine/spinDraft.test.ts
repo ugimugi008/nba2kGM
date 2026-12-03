@@ -159,3 +159,300 @@ test('spinTeamAndYear prevents recent team repeats on turns and re-spins', () =>
   assert.ok(cpuPick);
   assert.notEqual(cpuPick.name, 'Kobe Bryant');
 });
+
+test('6 screenshot squads (LAL 2015/2018, TOR 2020, ATL 2015, GSW 2007, DET 2004) are complete', () => {
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
+
+  assert.equal(byKey.get('LAL_2015')?.playerIds.length, 9);
+  assert.equal(byKey.get('LAL_2018')?.playerIds.length, 10);
+  assert.equal(byKey.get('TOR_2020')?.playerIds.length, 11);
+  assert.equal(byKey.get('ATL_2015')?.playerIds.length, 8);
+  assert.equal(byKey.get('GSW_2007')?.playerIds.length, 8);
+  assert.ok((byKey.get('DET_2004')?.playerIds.length ?? 0) >= 6);
+
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  assert.equal(playersMap['div_kobe_lal_2015']?.ovr, 89);
+  assert.equal(playersMap['div_ithomas_lal_2018']?.ovr, 89);
+  assert.equal(playersMap['div_siakam_tor_2020']?.ovr, 87);
+  assert.equal(playersMap['div_carroll_atl_2015']?.ovr, 75);
+  assert.equal(playersMap['div_bdavis_gsw_2007']?.ovr, 88);
+  assert.equal(playersMap['div_okur_det_2004']?.ovr, 76);
+});
+
+test('11 new screenshot squads and Prime Charles Barkley (PHX 1993 97 & PHI 1990 96) are present', () => {
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  // Prime Charles Barkley
+  assert.equal(playersMap['barkley_93']?.ovr, 97);
+  assert.equal(playersMap['barkley_93']?.teamAbbr, 'PHX');
+  assert.equal(playersMap['barkley_93']?.year, 1993);
+  assert.ok((byKey.get('PHX_1993')?.playerIds.length ?? 0) >= 8);
+
+  assert.equal(playersMap['scr_barkley_phi_1990']?.ovr, 96);
+  assert.equal(playersMap['scr_barkley_phi_1990']?.teamAbbr, 'PHI');
+  assert.equal(playersMap['scr_barkley_phi_1990']?.year, 1990);
+  assert.equal(byKey.get('PHI_1990')?.playerIds.length, 6);
+
+  // All 11 screenshot squads
+  assert.equal(byKey.get('PHX_2003')?.playerIds.length, 6);
+  assert.ok((byKey.get('POR_2000')?.playerIds.length ?? 0) >= 6);
+  assert.equal(byKey.get('MIL_1985')?.playerIds.length, 8);
+  assert.equal(byKey.get('CHA_1993')?.playerIds.length, 6);
+  assert.equal(byKey.get('LAL_1971')?.playerIds.length, 6);
+  assert.ok((byKey.get('NYK_1999')?.playerIds.length ?? 0) >= 5);
+  assert.equal(byKey.get('NYK_2012')?.playerIds.length, 7);
+  assert.equal(byKey.get('POR_1991')?.playerIds.length, 7);
+  assert.equal(byKey.get('WAS_2007')?.playerIds.length, 8);
+  assert.equal(byKey.get('CHI_2019')?.playerIds.length, 9);
+  assert.equal(byKey.get('DAL_2016')?.playerIds.length, 8);
+
+  assert.equal(playersMap['scr_marion_phx_2003']?.ovr, 86);
+  assert.equal(playersMap['scr_ssmith_por_2000']?.ovr, 82);
+  assert.equal(playersMap['scr_moncrief_mil_1985']?.ovr, 90);
+  assert.equal(playersMap['scr_mourning_cha_1993']?.ovr, 86);
+  assert.equal(playersMap['scr_west_lal_1971']?.ovr, 95);
+  assert.equal(playersMap['scr_kthomas_nyk_1999']?.ovr, 75);
+  assert.equal(playersMap['scr_carmelo_nyk_2012']?.ovr, 91);
+  assert.equal(playersMap['scr_drexler_por_1991']?.ovr, 90);
+  assert.equal(playersMap['scr_arenas_was_2007']?.ovr, 91);
+  assert.equal(playersMap['scr_markkanen_chi_2019']?.ovr, 82);
+  assert.equal(playersMap['scr_dirk_dal_2016']?.ovr, 84);
+});
+
+test('global player exclusivity blocks any version of an already drafted player for both teams', () => {
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  // Team A has Kevin Durant (OKC 2015). Team B is spun 2018 GSW where durant_2k18 is highest-rated.
+  const gsw18Ids = BASE_PLAYERS.filter((p) => p.teamAbbr === 'GSW' && p.year === 2018).map((p) => p.id);
+  const okcKd = playersMap['durant_2k15'];
+  assert.ok(okcKd, 'Expected durant_2k15 card');
+  assert.ok(gsw18Ids.includes('durant_2k18'), 'Expected durant_2k18 in GSW 2018');
+
+  const cpuPick = pickBestCandidateForCpu(gsw18Ids, playersMap, [], [okcKd.id]);
+  assert.ok(cpuPick);
+  assert.notEqual(cpuPick.name, 'Kevin Durant', 'CPU must not draft any KD if opponent already drafted KD');
+
+  // If every unpicked member of a 2-player squad is blocked by name globally, getEligibleSquads excludes that squad
+  const customPlayers = [
+    { ...okcKd, id: 'kd_a', teamAbbr: 'TST', year: 2020 },
+    { ...okcKd, id: 'kd_b', name: 'Kevin Durant', teamAbbr: 'TST', year: 2020 },
+    { ...playersMap['scr_moncrief_mil_1985'], id: 'moncrief_ok', teamAbbr: 'OKK', year: 1985 },
+    { ...playersMap['scr_cummings_mil_1985'], id: 'cummings_ok', teamAbbr: 'OKK', year: 1985 },
+  ];
+  const eligible = getEligibleSquads(
+    customPlayers,
+    true,
+    [2020],
+    new Set(),
+    new Set(['Kevin Durant'])
+  );
+  assert.equal(eligible.some((sq) => sq.teamAbbr === 'TST'), false);
+  assert.equal(eligible.some((sq) => sq.teamAbbr === 'OKK'), true);
+});
+
+test('NBA 2K14 option and all 14 newly added screenshot squads are present and eligible', () => {
+  assert.ok((AVAILABLE_2K_YEARS as readonly number[]).includes(2014));
+  assert.equal(AVAILABLE_2K_YEARS.length, 16);
+
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  assert.equal(byKey.get('DAL_2015')?.playerIds.length, 9);
+  assert.equal(byKey.get('BOS_2015')?.playerIds.length, 8);
+  assert.equal(byKey.get('CHI_2015')?.playerIds.length, 9);
+  assert.equal(byKey.get('BKN_2015')?.playerIds.length, 7);
+  assert.equal(byKey.get('CHA_2015')?.playerIds.length, 5);
+  assert.equal(byKey.get('CLE_2015')?.playerIds.length, 8);
+  assert.equal(byKey.get('DEN_2015')?.playerIds.length, 8);
+  assert.equal(byKey.get('HOU_2015')?.playerIds.length, 5);
+  assert.equal(byKey.get('LAC_2015')?.playerIds.length, 8);
+  assert.equal(byKey.get('MIN_2014')?.playerIds.length, 5);
+  assert.equal(byKey.get('IND_2014')?.playerIds.length, 8);
+  assert.equal(byKey.get('TOR_2014')?.playerIds.length, 5);
+  assert.equal(byKey.get('SAS_2005')?.playerIds.length, 6);
+  assert.equal(byKey.get('DET_1989')?.playerIds.length, 6);
+
+  assert.equal(playersMap['k15_lebron_cle']?.ovr, 98);
+  assert.equal(playersMap['k15_drose_chi']?.ovr, 88);
+  assert.equal(playersMap['k14_bynum_ind']?.ovr, 86);
+  assert.equal(playersMap['k14_klove_min']?.ovr, 88);
+  assert.equal(playersMap['k14_lowry_tor']?.ovr, 82);
+  assert.equal(playersMap['scr_duncan_sas_2005']?.ovr, 98);
+  assert.equal(playersMap['scr_aguirre_det_1989']?.ovr, 82);
+
+  // When Historic is OFF and only 2014 is selected, 2K14 squads (MIN, IND, TOR) are eligible and Historic SAS 2014 is excluded
+  const k14Only = getEligibleSquads(BASE_PLAYERS, false, [2014], new Set(), new Set());
+  assert.equal(k14Only.length, 3);
+  assert.deepEqual(
+    k14Only.map((s) => s.key).sort(),
+    ['IND_2014', 'MIN_2014', 'TOR_2014']
+  );
+});
+
+test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are present and eligible', () => {
+  for (const yr of [2009, 2012, 2013]) {
+    assert.ok((AVAILABLE_2K_YEARS as readonly number[]).includes(yr), `Expected ${yr} in AVAILABLE_2K_YEARS`);
+  }
+  assert.equal(AVAILABLE_2K_YEARS.length, 16);
+
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  // NBA 2K13 (8 teams)
+  assert.equal(byKey.get('DEN_2013')?.playerIds.length, 6);
+  assert.equal(byKey.get('GSW_2013')?.playerIds.length, 8);
+  assert.equal(byKey.get('HOU_2013')?.playerIds.length, 5);
+  assert.equal(byKey.get('LAC_2013')?.playerIds.length, 7);
+  assert.equal(byKey.get('MIN_2013')?.playerIds.length, 5);
+  assert.equal(byKey.get('NYK_2013')?.playerIds.length, 7);
+  assert.equal(byKey.get('ATL_2013')?.playerIds.length, 4);
+  assert.equal(byKey.get('PHX_2013')?.playerIds.length, 5);
+
+  // NBA 2K12 (1 team) & NBA 2K17 (1 team)
+  assert.equal(byKey.get('CHI_2012')?.playerIds.length, 6);
+  assert.equal(byKey.get('UTA_2017')?.playerIds.length, 8);
+
+  // NBA 2K9 (3 teams)
+  assert.equal(byKey.get('UTA_2009')?.playerIds.length, 6);
+  assert.equal(byKey.get('LAC_2009')?.playerIds.length, 5);
+  assert.equal(byKey.get('PHI_2009')?.playerIds.length, 5);
+
+  // Key spot-check ratings from screenshots
+  assert.equal(playersMap['k13_iguodala_den']?.ovr, 87);
+  assert.equal(playersMap['k13_curry_gsw']?.ovr, 82);
+  assert.equal(playersMap['k13_harden_hou']?.ovr, 81);
+  assert.equal(playersMap['k13_cp3_lac']?.ovr, 94);
+  assert.equal(playersMap['k13_klove_min']?.ovr, 89);
+  assert.equal(playersMap['carmelo_13']?.ovr, 92);
+  assert.equal(playersMap['k13_jkidd_nyk']?.ovr, 80);
+  assert.equal(playersMap['k13_jsmith_atl']?.ovr, 87);
+  assert.equal(playersMap['k13_gortat_phx']?.ovr, 80);
+  assert.equal(playersMap['k12_drose_chi']?.ovr, 92);
+  assert.equal(playersMap['k17_favors_uta']?.ovr, 85);
+  assert.equal(playersMap['k9_deron_uta']?.ovr, 94);
+  assert.equal(playersMap['k9_bdavis_lac']?.ovr, 89);
+  assert.equal(playersMap['k9_brand_phi']?.ovr, 92);
+
+  // Historic OFF filtering isolates non-historic 2K9/2K12/2K13 squads cleanly
+  const k9Only = getEligibleSquads(BASE_PLAYERS, false, [2009], new Set(), new Set());
+  assert.deepEqual(
+    k9Only.map((s) => s.key).sort(),
+    ['LAC_2009', 'PHI_2009', 'UTA_2009']
+  );
+
+  const k12Only = getEligibleSquads(BASE_PLAYERS, false, [2012], new Set(), new Set());
+  assert.deepEqual(
+    k12Only.map((s) => s.key).sort(),
+    ['CHI_2012']
+  );
+
+  const k13Only = getEligibleSquads(BASE_PLAYERS, false, [2013], new Set(), new Set());
+  assert.deepEqual(
+    k13Only.map((s) => s.key).sort(),
+    ['ATL_2013', 'DEN_2013', 'GSW_2013', 'HOU_2013', 'LAC_2013', 'MIN_2013', 'NYK_2013', 'PHX_2013']
+  );
+});
+
+test('Ceiling 85 mode restricts Spin & CPU drafting strictly to players rated 85 OVR and under', () => {
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  const pickedSet = new Set<string>();
+  const pickedNames = new Set<string>();
+  const rosterA: string[] = [];
+  const rosterB: string[] = [];
+
+  for (let pickIdx = 0; pickIdx < 26; pickIdx++) {
+    const turnRoster = pickIdx % 2 === 0 ? rosterA : rosterB;
+    const outcome = spinTeamAndYear(
+      BASE_PLAYERS,
+      false,
+      [...AVAILABLE_2K_YEARS],
+      pickedSet,
+      pickedNames,
+      () => ((pickIdx * 0.31 + 0.07) % 1),
+      undefined,
+      [],
+      undefined,
+      undefined,
+      85
+    );
+    assert.ok(outcome, `Ceiling 85 spin pick ${pickIdx + 1} should return an eligible squad`);
+    assert.ok(
+      outcome.candidateIds.some((id) => playersMap[id].ovr <= 85 && !pickedNames.has(playersMap[id].name)),
+      `Spun squad ${outcome.teamAbbr} ${outcome.year} must include at least one <= 85 OVR player`
+    );
+
+    const chosen = pickBestCandidateForCpu(
+      outcome.candidateIds,
+      playersMap,
+      turnRoster,
+      [...rosterA, ...rosterB],
+      false,
+      85
+    );
+    assert.ok(chosen, `CPU should always find a <= 85 OVR pick at turn ${pickIdx + 1}`);
+    assert.ok(chosen.ovr <= 85, `Picked ${chosen.name} (${chosen.ovr} OVR) exceeded Ceiling 85 cap`);
+    turnRoster.push(chosen.id);
+    pickedSet.add(chosen.id);
+    pickedNames.add(chosen.name);
+  }
+
+  assert.equal(rosterA.length, 13);
+  assert.equal(rosterB.length, 13);
+});
+
+test('Ceiling 80 mode restricts Spin & CPU drafting strictly to players rated 80 OVR and under', () => {
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  const pickedSet = new Set<string>();
+  const pickedNames = new Set<string>();
+  const rosterA: string[] = [];
+  const rosterB: string[] = [];
+
+  for (let pickIdx = 0; pickIdx < 26; pickIdx++) {
+    const turnRoster = pickIdx % 2 === 0 ? rosterA : rosterB;
+    const outcome = spinTeamAndYear(
+      BASE_PLAYERS,
+      false,
+      [...AVAILABLE_2K_YEARS],
+      pickedSet,
+      pickedNames,
+      () => ((pickIdx * 0.29 + 0.13) % 1),
+      undefined,
+      [],
+      undefined,
+      undefined,
+      80
+    );
+    assert.ok(outcome, `Ceiling 80 spin pick ${pickIdx + 1} should return an eligible squad`);
+    assert.ok(
+      outcome.candidateIds.some((id) => playersMap[id].ovr <= 80 && !pickedNames.has(playersMap[id].name)),
+      `Spun squad ${outcome.teamAbbr} ${outcome.year} must include at least one <= 80 OVR player`
+    );
+
+    const chosen = pickBestCandidateForCpu(
+      outcome.candidateIds,
+      playersMap,
+      turnRoster,
+      [...rosterA, ...rosterB],
+      false,
+      80
+    );
+    assert.ok(chosen, `CPU should always find a <= 80 OVR pick at turn ${pickIdx + 1}`);
+    assert.ok(chosen.ovr <= 80, `Picked ${chosen.name} (${chosen.ovr} OVR) exceeded Ceiling 80 cap`);
+    turnRoster.push(chosen.id);
+    pickedSet.add(chosen.id);
+    pickedNames.add(chosen.name);
+  }
+
+  assert.equal(rosterA.length, 13);
+  assert.equal(rosterB.length, 13);
+});
+
+
+
+
+

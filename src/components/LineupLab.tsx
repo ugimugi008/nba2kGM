@@ -6,7 +6,7 @@ import {
   computeTeamChemistry,
   normalizeMinutesTo240,
 } from '../engine/simEngine';
-import { canPlayPosition, formatPlayerPositions } from '../data/positions';
+import { formatPlayerPositions, getEffectiveOvr, getPositionMismatchPenalty } from '../data/positions';
 import { PlayerAvatar } from './PlayerAvatar';
 import { Lock, RotateCcw, ArrowLeftRight, CheckCircle2 } from 'lucide-react';
 
@@ -209,7 +209,8 @@ export function LineupLab({
                 const isSelected = selectedId === pid;
                 const mins = lineup.minutes[pid] ?? 32;
                 const slotPos = STARTER_SLOTS[idx];
-                const slotFits = slotPos ? canPlayPosition(card, slotPos) : true;
+                const mismatchPenalty = slotPos ? getPositionMismatchPenalty(card, slotPos) : 0;
+                const effectiveOvr = slotPos ? getEffectiveOvr(card, slotPos) : card.ovr;
 
                 return (
                   <motion.div
@@ -232,15 +233,29 @@ export function LineupLab({
                           <span className="font-mono text-[11px] font-bold text-orange-400">
                             {slotPos}
                           </span>
-                          {!slotFits && (
-                            <span className="text-[10px] font-semibold text-amber-400">
-                              Out of Pos
+                          {mismatchPenalty > 0 && (
+                            <span
+                              title={`Playing out of position lowers OVR by -${mismatchPenalty}`}
+                              className="text-[10px] font-semibold text-amber-400"
+                            >
+                              Out of Pos (-{mismatchPenalty})
                             </span>
                           )}
                         </div>
-                        <span className="font-mono text-sm font-bold text-white tabular-nums">
-                          {card.ovr}
-                        </span>
+                        <div className="flex items-baseline gap-1 font-mono tabular-nums">
+                          {mismatchPenalty > 0 && (
+                            <span className="text-[11px] text-slate-500 line-through">
+                              {card.ovr}
+                            </span>
+                          )}
+                          <span
+                            className={`text-sm font-bold ${
+                              mismatchPenalty > 0 ? 'text-amber-400' : 'text-white'
+                            }`}
+                          >
+                            {effectiveOvr}
+                          </span>
+                        </div>
                       </div>
                       <div className="flex sm:flex-col items-center sm:items-start gap-2.5 w-full min-w-0">
                         <PlayerAvatar player={card} size="md" />

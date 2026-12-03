@@ -23,8 +23,9 @@ To try the real storage locally, put `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or
 
 ## How Party Code sync works
 
-- `api/party.ts` (Vercel) and `server.ts` (local Express) both call `server/partyHandler.ts`.
-- The rules for joining, turn order, re-spin budget, picks, lineups and series all live in `server/partyLogic.ts`.
+- `server/vercel/*.ts` (Vercel functions) and `server.ts` (local Express) both call `server/partyHandler.ts`.
+- `api/*.js` is **generated** by `npm run build:api` (esbuild bundles the server plus the shared game data from `src/`). After changing anything under `server/` or the player data, run `npm run build:api` and commit the result. `npm test` fails if the bundle is out of date.
+- The rules for joining, turn order, re-spin budget, picks (including duplicate versions, Spiral tiers and the Ceiling 85/80 caps), lineups, shared SimCast playback and series all live in `server/partyLogic.ts`.
 - Rooms are stored in Redis with a revision number. Every write is an atomic compare-and-set, so two players acting at the same moment (for example both locking lineups) can't overwrite each other.
 - Clients poll `GET /api/party/:code?since=<rev>` about once a second. The server answers `204` when nothing has changed, which keeps Redis usage low. Polling slows down when the tab is in the background.
 - Rooms expire 6 hours after the last action. Refreshing the page resumes your match.

@@ -7,9 +7,16 @@ import type {
   DraftMode,
   RoomState,
   SeriesMode,
+  SimSpeed,
   SpinState,
   TeamLineup,
 } from '../src/types/game.js';
+import { AVAILABLE_2K_YEARS, BASE_PLAYERS } from '../src/data/players.js';
+import { getMaxOvrCap, normalizePlayerName } from '../src/engine/spinDraft.js';
+import { canDraftInSpiral } from '../src/engine/spiralDraft.js';
+
+const PLAYER_NORM_NAME_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, normalizePlayerName(p.name)]));
+const PLAYER_OVR_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p.ovr]));
 
 export interface ActionResult {
   error?: string;
@@ -20,7 +27,7 @@ export interface ActionResult {
 
 export const ROOM_TTL_SECONDS = 6 * 60 * 60;
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const DEFAULT_YEARS = [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026];
+const DEFAULT_YEARS: number[] = [...AVAILABLE_2K_YEARS];
 const MAX_ROSTER = 13;
 
 export function normalizeCode(raw: string | undefined | null): string {
@@ -91,7 +98,26 @@ function cleanLineup(raw: unknown): TeamLineup | null {
   return { starters, bench, minutes, locked: Boolean(l.locked) };
 }
 
-export interface CreateRoomParams {
+/** Draft rule toggles. Spiral and the OVR ceilings are mutually exclusive in the lobby. */
+export interface DraftRuleFlags {
+  spiralMode?: boolean;
+  ceiling85Mode?: boolean;
+  ceiling80Mode?: boolean;
+}
+
+function applyRuleFlags(room: RoomState, flags: DraftRuleFlags) {
+  room.spiralMode = Boolean(flags.spiralMode);
+  room.ceiling80Mode = Boolean(flags.ceiling80Mode);
+  room.ceiling85Mode = Boolean(flags.ceiling85Mode) && !room.ceiling80Mode;
+}
+
+function resetPlayback(room: RoomState) {
+  room.simSpeed = 1;
+  room.simPaused = false;
+  room.simJumpFinal = false;
+}
+
+export interface CreateRoomParams extends DraftRuleFlags {
   hostToken?: string;
   hostName?: string;
   draftMode?: DraftMode;
@@ -105,7 +131,7 @@ export function buildNewRoom(code: string, params: CreateRoomParams): RoomState 
   if (hostToken.length < 4 || hostToken.length > 128) {
     return { error: 'Missing player session token.', status: 400 };
   }
-  return {
+  const room: RoomState = {
     id: code,
     rev: 1,
     hostUid: hostToken,
@@ -130,7 +156,12 @@ export function buildNewRoom(code: string, params: CreateRoomParams): RoomState 
     gameNumber: 1,
     simSeed: 0,
     simStartedAt: 0,
+    simSpeed: 1,
+    simPaused: false,
+    simJumpFinal: false,
   };
+  applyRuleFlags(room, params);
+  return room;
 }
 
 function isMember(room: RoomState, token: string): boolean {
@@ -157,7 +188,7 @@ export function applyJoin(room: RoomState, guestToken: string, guestName?: strin
   return {};
 }
 
-export interface StartDraftPayload {
+export interface StartDraftPayload extends DraftRuleFlags {
   draftMode?: DraftMode;
   includeHistoric?: boolean;
   selectedYears?: number[];
@@ -185,6 +216,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
 
   room.status = 'drafting';
   room.draftMode = payload.draftMode === 'open' ? 'open' : 'spin';
+  applyRuleFlags(room, payload);
   room.includeHistoric = Boolean(payload.includeHistoric);
   room.selectedYears = cleanYears(payload.selectedYears);
   room.seriesMode = payload.seriesMode === 'bo7' ? 'bo7' : 'single';
@@ -265,6 +297,33 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
   }
 
   const turn = room.draftOrder[room.pickIndex];
+
+  // Same player in another 2K edition counts as already drafted (e.g. Durant 2K15 vs 2K18).
+  const candidateNorm = PLAYER_NORM_NAME_BY_ID.get(playerId);
+  if (candidateNorm) {
+    const drafted = [...room.teamARoster, ...room.teamBRoster].map((id) => PLAYER_NORM_NAME_BY_ID.get(id));
+    if (drafted.includes(candidateNorm)) {
+      return { error: 'This player (or another version of them) has already been drafted.', status: 409 };
+    }
+  }
+  const candidateOvr = PLAYER_OVR_BY_ID.get(playerId);
+  const maxOvrCap = getMaxOvrCap(room);
+  if (typeof maxOvrCap === 'number' && typeof candidateOvr === 'number' && candidateOvr > maxOvrCap) {
+    return {
+      error: `Ceiling ${maxOvrCap} mode only allows players rated ${maxOvrCap} OVR and under (${candidateOvr} OVR blocked).`,
+      status: 409,
+    };
+  }
+  if (room.spiralMode && typeof candidateOvr === 'number') {
+    const turnRoster = turn === 'A' ? room.teamARoster : room.teamBRoster;
+    const rosterOvrs = turnRoster
+      .map((id) => PLAYER_OVR_BY_ID.get(id))
+      .filter((v): v is number => typeof v === 'number');
+    if (!canDraftInSpiral(rosterOvrs, candidateOvr)) {
+      return { error: `Spiral tier cap reached for ${candidateOvr} OVR.`, status: 409 };
+    }
+  }
+
   if (turn === 'A') room.teamARoster.push(playerId);
   else room.teamBRoster.push(playerId);
 
@@ -301,6 +360,7 @@ export function applyLineup(room: RoomState, token: string, rawLineup: unknown):
     room.status = 'simulating';
     room.simSeed = Math.floor(Math.random() * 900_000_000) + 100_000;
     room.simStartedAt = Date.now();
+    resetPlayback(room);
   }
   return {};
 }
@@ -325,6 +385,31 @@ export function applyNextGame(
   room.simSeed = 0;
   room.teamALineup = { ...room.teamALineup, locked: false };
   room.teamBLineup = { ...room.teamBLineup, locked: false };
+  resetPlayback(room);
+  return {};
+}
+
+export interface SimControlPayload {
+  simSpeed?: SimSpeed;
+  simPaused?: boolean;
+  simJumpFinal?: boolean;
+}
+
+/** Either player can change SimCast speed / pause / jump-to-final for both screens. */
+export function applySimControl(room: RoomState, token: string, payload: SimControlPayload): ActionResult {
+  if (!isMember(room, token)) {
+    return { error: 'You are not part of this party room.', status: 403 };
+  }
+  if (room.status !== 'simulating') {
+    return { error: 'Simulation is not active.', status: 400 };
+  }
+  const speed = Number(payload.simSpeed);
+  if (speed === 1 || speed === 4 || speed === 16) room.simSpeed = speed;
+  if (typeof payload.simPaused === 'boolean') room.simPaused = payload.simPaused;
+  if (typeof payload.simJumpFinal === 'boolean') {
+    room.simJumpFinal = payload.simJumpFinal;
+    if (payload.simJumpFinal) room.simPaused = false;
+  }
   return {};
 }
 

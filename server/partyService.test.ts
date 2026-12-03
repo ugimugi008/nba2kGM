@@ -104,6 +104,18 @@ for (const backend of backends) {
     assert.ok(afterLock.teamALineup.locked && afterLock.teamBLineup.locked);
     assert.ok(afterLock.simSeed >= 100_000);
 
+    assert.equal(afterLock.simSpeed, 1);
+    assert.equal(afterLock.simPaused, false);
+    // Either player can change shared SimCast playback
+    assert.equal((await svc.simControl(code, GUEST, { simSpeed: 16 })).room?.simSpeed, 16);
+    const paused = (await svc.simControl(code, HOST, { simPaused: true })).room!;
+    assert.equal(paused.simPaused, true);
+    assert.equal(paused.simSpeed, 16);
+    const jumped = (await svc.simControl(code, GUEST, { simJumpFinal: true })).room!;
+    assert.equal(jumped.simJumpFinal, true);
+    assert.equal(jumped.simPaused, false, 'jump-to-final unpauses');
+    assert.equal((await svc.simControl(code, 'stranger', { simPaused: true })).status, 403);
+
     // Both click Next Game simultaneously — only one win is counted.
     const [g2a, g2b] = await Promise.all([
       svc.nextSeriesGame(code, HOST, 1, 'A'),
@@ -114,6 +126,8 @@ for (const backend of backends) {
     assert.equal(afterNext.teamAWins, 1);
     assert.equal(afterNext.gameNumber, 2);
     assert.equal(afterNext.status, 'lineup');
+    assert.equal(afterNext.simSpeed, 1, 'playback resets for the next game');
+    assert.equal(afterNext.simJumpFinal, false);
 
     // Polling: unchanged rev → 204, changed → room
     const rev = afterNext.rev!;
@@ -134,5 +148,66 @@ for (const backend of backends) {
     assert.equal((await svc.getRoom('no')).status, 400);
     const r = await handlePartyRequest({ method: 'GET', segments: ['ZZZZZZ'], body: null, query: { since: '3' } }, svc);
     assert.equal(r.status, 404);
+  });
+}
+
+// Draft-rule enforcement (ported from the AI Studio partyStore tests)
+async function openPoolRoom(
+  backend: (typeof backends)[number],
+  flags: { spiralMode?: boolean; ceiling85Mode?: boolean; ceiling80Mode?: boolean },
+  poolIds: string[],
+  draftOrder: ('A' | 'B')[]
+) {
+  const svc = createPartyService(await backend.make());
+  const code = (await svc.createRoom({ hostToken: HOST, draftMode: 'open', ...flags })).room!.id;
+  await svc.joinRoom(code, GUEST, 'Guest');
+  const started = await svc.startDraft(code, HOST, {
+    draftMode: 'open', ...flags, includeHistoric: true, seriesMode: 'single', poolIds, draftOrder,
+  });
+  assert.equal(started.room?.status, 'drafting');
+  return { svc, code, room: started.room! };
+}
+
+for (const backend of backends) {
+  test(`[${backend.name}] rejects another version of an already-drafted player`, async () => {
+    const { svc, code } = await openPoolRoom(backend, {}, ['durant_2k15', 'durant_2k18', 'curry_2k16'], ['A', 'B']);
+    assert.equal((await svc.pickPlayer(code, HOST, 'durant_2k15')).error, undefined);
+    assert.equal((await svc.pickPlayer(code, GUEST, 'durant_2k18')).status, 409);
+    assert.equal((await svc.pickPlayer(code, GUEST, 'curry_2k16')).room?.status, 'lineup');
+  });
+
+  test(`[${backend.name}] enforces Spiral tier limits`, async () => {
+    const { svc, code, room } = await openPoolRoom(
+      backend, { spiralMode: true },
+      ['curry_2k16', 'lebron_2k18', 'durant_2k18', 'klay_2k16'], ['A', 'B', 'A', 'B']
+    );
+    assert.equal(room.spiralMode, true);
+    assert.equal((await svc.pickPlayer(code, HOST, 'curry_2k16')).error, undefined);
+    assert.equal((await svc.pickPlayer(code, GUEST, 'lebron_2k18')).error, undefined);
+    assert.equal((await svc.pickPlayer(code, HOST, 'durant_2k18')).status, 409, 'second 95+ blocked');
+    assert.equal((await svc.pickPlayer(code, HOST, 'klay_2k16')).error, undefined);
+  });
+
+  test(`[${backend.name}] enforces Ceiling 85`, async () => {
+    const { svc, code, room } = await openPoolRoom(
+      backend, { ceiling85Mode: true }, ['curry_2k16', 'iguodala_2k16', 'bogut_2k16'], ['A', 'B']
+    );
+    assert.equal(room.ceiling85Mode, true);
+    assert.equal((await svc.pickPlayer(code, HOST, 'curry_2k16')).status, 409);
+    assert.equal((await svc.pickPlayer(code, HOST, 'iguodala_2k16')).room?.pickIndex, 1);
+    assert.equal((await svc.pickPlayer(code, GUEST, 'bogut_2k16')).room?.status, 'lineup');
+  });
+
+  test(`[${backend.name}] enforces Ceiling 80 (and it overrides Ceiling 85)`, async () => {
+    const { svc, code, room } = await openPoolRoom(
+      backend, { ceiling80Mode: true, ceiling85Mode: true },
+      ['iguodala_2k16', 'k13_harden_hou', 'k13_jkidd_nyk', 'k13_gortat_phx'], ['A', 'B']
+    );
+    assert.equal(room.ceiling80Mode, true);
+    assert.equal(room.ceiling85Mode, false);
+    assert.equal((await svc.pickPlayer(code, HOST, 'iguodala_2k16')).status, 409);
+    assert.equal((await svc.pickPlayer(code, HOST, 'k13_harden_hou')).status, 409);
+    assert.equal((await svc.pickPlayer(code, HOST, 'k13_jkidd_nyk')).room?.pickIndex, 1);
+    assert.equal((await svc.pickPlayer(code, GUEST, 'k13_gortat_phx')).room?.status, 'lineup');
   });
 }

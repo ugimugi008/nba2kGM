@@ -5,7 +5,7 @@ export interface PlayerCard {
   name: string;
   pos: Position;
   secondaryPositions?: Position[];
-  year: number; // 2015..2026 for 2K editions, or classic season year for historic
+  year: number; // 2009, 2012..2026 for 2K editions, or classic season year for historic
   editionLabel: string; // e.g., "2K16", "2K25", "Classic '96"
   isHistoric: boolean;
   teamAbbr: string;
@@ -16,6 +16,7 @@ export interface PlayerCard {
   defense: number;
   rebounding: number;
   threePtTendency: number; // 0..100 (controls 3PA share; classic non-shooters stay near 0-10)
+  ftPct?: number; // 0..100 real-world season FT% (e.g. 91 = 91%)
   nbaId: string; // NBA CDN personId for real headshot (empty/fallback if unavailable)
   jersey: string;
   isCustom?: boolean;
@@ -102,6 +103,7 @@ export interface SimGameResult {
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
 export type SeriesMode = 'single' | 'bo7';
 export type DraftMode = 'spin' | 'open';
+export type SimSpeed = 1 | 4 | 16;
 
 export interface SpinState {
   phase: 'ready' | 'spun';
@@ -132,6 +134,9 @@ export interface RoomState {
   guestName: string;
   status: RoomStatus;
   draftMode: DraftMode;
+  spiralMode?: boolean;
+  ceiling85Mode?: boolean;
+  ceiling80Mode?: boolean;
   includeHistoric: boolean;
   selectedYears: number[];
   poolIds: string[];
@@ -148,6 +153,9 @@ export interface RoomState {
   gameNumber: number;
   simSeed: number;
   simStartedAt: number;
+  simSpeed: SimSpeed;
+  simPaused: boolean;
+  simJumpFinal: boolean;
 }
 
 export interface MatchRecord {

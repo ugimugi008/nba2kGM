@@ -7,7 +7,35 @@ import {
   SimPlayEvent,
   TeamLineup,
 } from '../types/game';
-import { canPlayPosition } from '../data/positions';
+import { canPlayPosition, getPositionMismatchPenalty } from '../data/positions';
+import { getPlayerFtPct } from '../data/freeThrows';
+
+const STARTER_SLOTS_ORDER: Position[] = ['PG', 'SG', 'SF', 'PF', 'C'];
+
+function buildEffectivePlayerMap(
+  lineup: TeamLineup,
+  playersMap: Record<string, PlayerCard>
+): Record<string, PlayerCard> {
+  const effective: Record<string, PlayerCard> = { ...playersMap };
+  lineup.starters.forEach((pid, idx) => {
+    const card = playersMap[pid];
+    const slotPos = STARTER_SLOTS_ORDER[idx];
+    if (!card || !slotPos) return;
+    const penalty = getPositionMismatchPenalty(card, slotPos);
+    if (penalty > 0) {
+      effective[pid] = {
+        ...card,
+        ovr: Math.max(40, card.ovr - penalty),
+        inside: Math.max(35, card.inside - penalty),
+        shooting: Math.max(35, card.shooting - penalty),
+        playmaking: Math.max(35, card.playmaking - penalty),
+        defense: Math.max(35, card.defense - penalty),
+        rebounding: Math.max(35, card.rebounding - penalty),
+      };
+    }
+  });
+  return effective;
+}
 
 /**
  * Deterministic 32-bit PRNG (Mulberry32) so both connected devices
@@ -150,11 +178,12 @@ export function computeTeamChemistry(
   lineup: TeamLineup,
   playersMap: Record<string, PlayerCard>
 ): ChemistryReport {
+  const effectiveMap = buildEffectivePlayerMap(lineup, playersMap);
   const starterCards = lineup.starters
-    .map((id) => playersMap[id])
+    .map((id) => effectiveMap[id])
     .filter((c): c is PlayerCard => Boolean(c));
   const allCards = [...lineup.starters, ...lineup.bench]
-    .map((id) => playersMap[id])
+    .map((id) => effectiveMap[id])
     .filter((c): c is PlayerCard => Boolean(c));
 
   if (starterCards.length === 0) {
@@ -281,18 +310,22 @@ export function computeTeamChemistry(
     });
   }
 
-  // 6. Positional slot fit (respecting primary & secondary positions)
-  const starterSlots: Position[] = ['PG', 'SG', 'SF', 'PF', 'C'];
-  const outOfPosCount = starterCards.filter((card, idx) => {
-    const slotPos = starterSlots[idx];
-    return slotPos ? !canPlayPosition(card, slotPos) : false;
-  }).length;
-  if (outOfPosCount >= 2) {
-    chem -= 6;
+  // 6. Positional slot fit (-3 OVR for 1 pos off, -4 OVR for 2+ pos off)
+  const rawStarterPenalties = lineup.starters
+    .map((id, idx) => {
+      const rawCard = playersMap[id];
+      const slotPos = STARTER_SLOTS_ORDER[idx];
+      return rawCard && slotPos ? getPositionMismatchPenalty(rawCard, slotPos) : 0;
+    })
+    .filter((pen) => pen > 0);
+
+  if (rawStarterPenalties.length > 0) {
+    const totalDrop = rawStarterPenalties.reduce((a, b) => a + b, 0);
+    chem -= Math.min(14, totalDrop);
     modifiers.push({
-      label: 'Out-of-Position Friction',
+      label: 'Out-of-Position Penalty',
       impact: 'negative',
-      detail: `${outOfPosCount} starters are outside their primary or secondary positions.`,
+      detail: `${rawStarterPenalties.length} starter${rawStarterPenalties.length > 1 ? 's' : ''} penalized (${rawStarterPenalties.map((p) => `-${p}`).join(', ')} OVR).`,
     });
   }
 
@@ -406,6 +439,8 @@ export function simulateMatchup(
   seed: number
 ): SimGameResult {
   const rng = createSeededRng(seed);
+  const effectiveMapA = buildEffectivePlayerMap(teamALineup, playersMap);
+  const effectiveMapB = buildEffectivePlayerMap(teamBLineup, playersMap);
   const chemistryA = computeTeamChemistry(teamALineup, playersMap);
   const chemistryB = computeTeamChemistry(teamBLineup, playersMap);
 
@@ -414,7 +449,7 @@ export function simulateMatchup(
   const heatMap: Record<string, number> = {};
 
   for (const id of teamAIds) {
-    const card = playersMap[id];
+    const card = effectiveMapA[id];
     if (card) {
       boxMap[id] = createInitialBox(card, 'A');
       staminaMap[id] = 100;
@@ -422,7 +457,7 @@ export function simulateMatchup(
     }
   }
   for (const id of teamBIds) {
-    const card = playersMap[id];
+    const card = effectiveMapB[id];
     if (card) {
       boxMap[id] = createInitialBox(card, 'B');
       staminaMap[id] = 100;
@@ -482,9 +517,24 @@ export function simulateMatchup(
     `Chemistry Check: Team A (${chemistryA.chemistryScore}) vs Team B (${chemistryB.chemistryScore})`
   );
 
-  // 4 Quarters x 48 possessions (~24 per team per quarter = 192 possessions total)
-  const possessionsPerQuarter = 48;
-  const secondsPerPossession = 720 / possessionsPerQuarter; // 15s average
+  // 4 Quarters x 56 possessions (~28 per team per quarter = 224 possessions total -> realistic ~108-124 PPG)
+  const possessionsPerQuarter = 56;
+  const secondsPerPossession = 720 / possessionsPerQuarter;
+
+  const getRebWeight = (c: PlayerCard) => {
+    const base = Math.pow(Math.max(15, c.rebounding - 28), 1.95);
+    const posMult =
+      c.pos === 'C'
+        ? 1.5
+        : c.pos === 'PF'
+          ? 1.28
+          : c.pos === 'SF'
+            ? 0.96
+            : c.rebounding >= 80
+              ? 0.95
+              : 0.72;
+    return base * posMult;
+  };
 
   for (let quarter = 1; quarter <= 4; quarter++) {
     onCourtA = quarter === 1 ? teamALineup.starters.slice(0, 5) : selectActiveFive(teamALineup, boxMap, staminaMap, quarter, 720);
@@ -493,7 +543,7 @@ export function simulateMatchup(
     // Quarter break stamina recovery
     if (quarter > 1) {
       for (const id of Object.keys(staminaMap)) {
-        staminaMap[id] = Math.min(100, staminaMap[id] + (quarter === 3 ? 22 : 9));
+        staminaMap[id] = Math.min(100, staminaMap[id] + (quarter === 3 ? 22 : 10));
       }
       emitEvent(
         quarter,
@@ -510,40 +560,44 @@ export function simulateMatchup(
       const offTeam: 'A' | 'B' = p % 2 === (quarter % 2 === 1 ? 0 : 1) ? 'A' : 'B';
       const defTeam: 'A' | 'B' = offTeam === 'A' ? 'B' : 'A';
 
-      // Periodic substitutions every 8 possessions (~2 game minutes)
-      if (p > 0 && p % 8 === 0) {
+      // Periodic substitutions every 9 possessions (~2 game minutes)
+      if (p > 0 && p % 9 === 0) {
         onCourtA = selectActiveFive(teamALineup, boxMap, staminaMap, quarter, clockSeconds);
         onCourtB = selectActiveFive(teamBLineup, boxMap, staminaMap, quarter, clockSeconds);
       }
 
       const offCourtIds = offTeam === 'A' ? onCourtA : onCourtB;
       const defCourtIds = defTeam === 'A' ? onCourtA : onCourtB;
+      const offMap = offTeam === 'A' ? effectiveMapA : effectiveMapB;
+      const defMap = defTeam === 'A' ? effectiveMapA : effectiveMapB;
       const offChem = offTeam === 'A' ? chemistryA.chemistryScore : chemistryB.chemistryScore;
       const defChem = defTeam === 'A' ? chemistryA.chemistryScore : chemistryB.chemistryScore;
 
-      // Update played minutes & stamina for all players (0.25 min per possession)
+      // Update played minutes & stamina for all players (~0.214 min per possession -> 240 team min)
       const allActive = new Set([...onCourtA, ...onCourtB]);
       for (const id of Object.keys(boxMap)) {
         if (allActive.has(id)) {
-          boxMap[id].minutes = Number((boxMap[id].minutes + 0.25).toFixed(2));
-          // High-motor players drain slightly slower; intense defense drains slightly faster
-          staminaMap[id] = Math.max(18, staminaMap[id] - 1.55);
+          boxMap[id].minutes = Number((boxMap[id].minutes + 48 / 224).toFixed(2));
+          staminaMap[id] = Math.max(18, staminaMap[id] - 1.35);
         } else {
-          staminaMap[id] = Math.min(100, staminaMap[id] + 2.9);
+          staminaMap[id] = Math.min(100, staminaMap[id] + 2.55);
         }
       }
 
-      const offCards = offCourtIds.map((id) => playersMap[id]).filter(Boolean);
-      const defCards = defCourtIds.map((id) => playersMap[id]).filter(Boolean);
+      const offCards = offCourtIds.map((id) => offMap[id]).filter(Boolean);
+      const defCards = defCourtIds.map((id) => defMap[id]).filter(Boolean);
       if (offCards.length === 0 || defCards.length === 0) continue;
 
-      // Pick primary shooter weighted by OVR, heat, stamina, and offensive role
+      // Pick primary shooter weighted strongly by scoring skill + OVR + heat so alpha scorers take star volume
       const shooterWeights = offCards.map((c) => {
         const stam = staminaMap[c.id] ?? 100;
         const heat = heatMap[c.id] ?? 0;
+        const scoringSkill =
+          Math.max(c.inside, c.shooting) * 0.55 + ((c.inside + c.shooting) / 2) * 0.45;
+        const usageBase = Math.max(2, (c.ovr - 64) * 0.5 + (scoringSkill - 62) * 0.65);
         return (
-          Math.pow(Math.max(1, c.ovr - 62), 1.35) *
-          (1 + heat * 0.12) *
+          Math.pow(usageBase, 1.78) *
+          (1 + heat * 0.14) *
           (stam < 50 ? 0.8 : 1.0)
         );
       });
@@ -625,17 +679,28 @@ export function simulateMatchup(
         shooter.threePtTendency <= 3 ? 0 : Math.min(0.62, shooter.threePtTendency / 155);
       const isThree = rng() < threeShare;
 
-      // Shooting foul check (more common inside)
-      const foulProb = isThree ? 0.035 : 0.145 + (shooter.inside - 75) * 0.0015;
+      // Shooting foul check (more common inside & for high-OVR slashers)
+      const starFoulDraw = Math.max(0, shooter.ovr - 85) * 0.0022;
+      const foulProb = isThree
+        ? 0.032
+        : Math.min(0.22, 0.125 + (shooter.inside - 75) * 0.0016 + starFoulDraw);
       if (rng() < foulProb) {
         const numFT = isThree ? 3 : 2;
-        const ftPct = Math.max(0.5, Math.min(0.93, 0.56 + (shooter.shooting - 50) * 0.0075 - shooterFatiguePenalty));
+        const seasonFtPct = getPlayerFtPct(shooter);
+        const ftPct = Math.max(
+          0.35,
+          Math.min(0.96, seasonFtPct / 100 - shooterFatiguePenalty * 0.45)
+        );
         let madeFT = 0;
+        let lastFTMissed = false;
         for (let f = 0; f < numFT; f++) {
           boxMap[shooter.id].fta += 1;
           if (rng() < ftPct) {
             boxMap[shooter.id].ftm += 1;
             madeFT += 1;
+            lastFTMissed = false;
+          } else {
+            lastFTMissed = true;
           }
         }
         if (madeFT > 0) {
@@ -643,12 +708,38 @@ export function simulateMatchup(
           if (offTeam === 'A') {
             scoreA += madeFT;
             quarterScoresA[quarter - 1] += madeFT;
+            momentum = Math.min(100, momentum + madeFT * 2);
           } else {
             scoreB += madeFT;
             quarterScoresB[quarter - 1] += madeFT;
+            momentum = Math.max(-100, momentum - madeFT * 2);
           }
           for (const id of offCourtIds) boxMap[id].plusMinus += madeFT;
           for (const id of defCourtIds) boxMap[id].plusMinus -= madeFT;
+        }
+        // Missed final free throw enters live rebound battle
+        if (lastFTMissed) {
+          const isFtOffReb = rng() < 0.12;
+          const ftRebPool = isFtOffReb ? offCards : defCards;
+          const ftRebWeights = ftRebPool.map(getRebWeight);
+          const ftRebounder = ftRebPool[pickWeightedIndex(ftRebWeights, rng)];
+          boxMap[ftRebounder.id].reb += 1;
+        }
+        if (madeFT === numFT || rng() < 0.45) {
+          const ftHeadline =
+            madeFT === numFT
+              ? `${shooter.name} hits ${madeFT}/${numFT} FT`
+              : madeFT > 0
+                ? `${shooter.name} splits ${madeFT} of ${numFT} at the line`
+                : `${shooter.name} misses ${numFT === 2 ? 'both' : `all ${numFT}`} FTs`;
+          emitEvent(
+            quarter,
+            clockSeconds,
+            offTeam,
+            'score',
+            ftHeadline,
+            `Draws shooting foul on ${primaryDefender.name} · ${seasonFtPct}% season FT`
+          );
         }
         continue;
       }
@@ -699,15 +790,64 @@ export function simulateMatchup(
         for (const id of offCourtIds) boxMap[id].plusMinus += pts;
         for (const id of defCourtIds) boxMap[id].plusMinus -= pts;
 
-        // Assist chance scaled by team playmaking & chemistry
+        // Assist chance calibrated to NBA averages (~24-31 APG team, 8-13 APG elite floor generals)
         const teammates = offCards.filter((c) => c.id !== shooter.id);
-        const astChance = Math.min(0.76, 0.45 + (avgOffPlaymaking - 75) * 0.008 + (offChem - 70) * 0.003);
+        const astChance = Math.max(
+          0.52,
+          Math.min(
+            0.82,
+            0.6 + (avgOffPlaymaking - 76) * 0.0065 + (offChem - 72) * 0.0025 + (isThree ? 0.08 : 0)
+          )
+        );
         let passerName = '';
         if (teammates.length > 0 && rng() < astChance) {
-          const astWeights = teammates.map((t) => Math.pow(t.playmaking, 1.4));
+          const astWeights = teammates.map((t) => {
+            const base = Math.pow(Math.max(20, t.playmaking - 34), 2.55);
+            const roleMult =
+              t.pos === 'PG'
+                ? 1.5
+                : t.playmaking >= 88
+                  ? 1.3
+                  : t.pos === 'C' && t.playmaking < 74
+                    ? 0.65
+                    : 1.0;
+            return base * roleMult;
+          });
           const passer = teammates[pickWeightedIndex(astWeights, rng)];
           boxMap[passer.id].ast += 1;
           passerName = passer.name;
+        }
+
+        // And-1 bonus free throw opportunity (real season FT%)
+        const seasonFtPct = getPlayerFtPct(shooter);
+        const andOneProb = isThree ? 0.02 : 0.11 + Math.max(0, shooter.inside - 80) * 0.002;
+        let andOneLabel = '';
+        if (rng() < andOneProb) {
+          const ftPct = Math.max(
+            0.35,
+            Math.min(0.96, seasonFtPct / 100 - shooterFatiguePenalty * 0.45)
+          );
+          boxMap[shooter.id].fta += 1;
+          if (rng() < ftPct) {
+            boxMap[shooter.id].ftm += 1;
+            boxMap[shooter.id].pts += 1;
+            if (offTeam === 'A') {
+              scoreA += 1;
+              quarterScoresA[quarter - 1] += 1;
+            } else {
+              scoreB += 1;
+              quarterScoresB[quarter - 1] += 1;
+            }
+            for (const id of offCourtIds) boxMap[id].plusMinus += 1;
+            for (const id of defCourtIds) boxMap[id].plusMinus -= 1;
+            andOneLabel = ' + AND-1 FT!';
+          } else {
+            const isFtOffReb = rng() < 0.12;
+            const ftRebPool = isFtOffReb ? offCards : defCards;
+            const ftRebounder = ftRebPool[pickWeightedIndex(ftRebPool.map(getRebWeight), rng)];
+            boxMap[ftRebounder.id].reb += 1;
+            andOneLabel = ' (missed And-1 FT)';
+          }
         }
 
         // Update streak heat
@@ -721,7 +861,7 @@ export function simulateMatchup(
             clockSeconds,
             offTeam,
             'hot',
-            `${shooter.name} is HEATING UP!`,
+            `${shooter.name} is HEATING UP!${andOneLabel}`,
             `${shooter.editionLabel} catches fire${passerName ? ` off a feed from ${passerName}` : ''}.`
           );
         } else if (shooterStam < 42 && rng() < 0.35) {
@@ -731,15 +871,15 @@ export function simulateMatchup(
             offTeam,
             'fatigue',
             `${shooter.name} battles through fatigue (${Math.round(shooterStam)}%)`,
-            `Drains the ${isThree ? 'deep 3PT' : 'contested bucket'} despite heavy minutes.`
+            `Drains the ${isThree ? 'deep 3PT' : 'contested bucket'} despite heavy minutes${andOneLabel}.`
           );
-        } else if (isThree || rng() < 0.42) {
+        } else if (isThree || andOneLabel || rng() < 0.42) {
           emitEvent(
             quarter,
             clockSeconds,
             offTeam,
             'score',
-            `${shooter.name} ${isThree ? 'drills a 3-pointer' : 'finishes inside'} (+${pts})`,
+            `${shooter.name} ${isThree ? 'drills a 3-pointer' : 'finishes inside'} (+${pts})${andOneLabel}`,
             passerName
               ? `Assisted by ${passerName} · ${shooter.editionLabel}`
               : `${shooter.editionLabel} creates off the dribble.`
@@ -762,11 +902,11 @@ export function simulateMatchup(
           boxMap[blockedBy.id].blk += 1;
         }
 
-        // Rebound battle
-        const offRebProb = Math.max(0.16, Math.min(0.32, 0.23 + (avgOffReb - avgDefReb) * 0.003));
+        // Rebound battle (heavily weighted toward PF/C & strong glass cleaners)
+        const offRebProb = Math.max(0.18, Math.min(0.35, 0.25 + (avgOffReb - avgDefReb) * 0.0032));
         const isOffReb = rng() < offRebProb;
         const rebPool = isOffReb ? offCards : defCards;
-        const rebWeights = rebPool.map((c) => Math.pow(c.rebounding, 1.5));
+        const rebWeights = rebPool.map(getRebWeight);
         const rebounder = rebPool[pickWeightedIndex(rebWeights, rng)];
         boxMap[rebounder.id].reb += 1;
 

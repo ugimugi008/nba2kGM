@@ -1,16 +1,20 @@
 import { PlayerCard } from '../types/game';
 import { SPIN_SQUAD_PLAYERS, TEAM_META } from './spinSquads';
 import { EXTRA_SQUAD_PLAYERS } from './extraSquads';
+import { DIVERSITY_SQUAD_PLAYERS } from './diversitySquads';
+import { SCREENSHOT_SQUAD_PLAYERS } from './screenshotSquads';
+import { EXTRA_2K14_2K15_PLAYERS } from './extra2k14And2k15Squads';
+import { EXTRA_2K9_2K13_JAZZ_PLAYERS } from './extra2k9To2k13AndJazzSquads';
 import { withSecondaryPositions } from './positions';
 
 export { TEAM_META };
 
 export const AVAILABLE_2K_YEARS = [
-  2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026,
+  2009, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026,
 ] as const;
 
 /**
- * Curated NBA 2K15–2K26 & Historic Classic player database.
+ * Curated NBA 2K9, 2K12–2K26 & Historic Classic player database.
  * Each card models 2K overall rating + 5 core sub-ratings (Inside, Shooting,
  * Playmaking, Defense, Rebounding) and 3PT attempt tendency for era accuracy.
  */
@@ -1472,13 +1476,13 @@ const CORE_PLAYERS: PlayerCard[] = [
     editionLabel: "Classic '93",
     isHistoric: true,
     teamAbbr: 'PHX',
-    ovr: 95,
-    inside: 97,
-    shooting: 79,
-    playmaking: 80,
-    defense: 80,
+    ovr: 97,
+    inside: 98,
+    shooting: 81,
+    playmaking: 84,
+    defense: 85,
     rebounding: 96,
-    threePtTendency: 18,
+    threePtTendency: 22,
     nbaId: '787',
     jersey: '34',
   },
@@ -1668,6 +1672,10 @@ export const BASE_PLAYERS: PlayerCard[] = [
   ...CORE_PLAYERS,
   ...SPIN_SQUAD_PLAYERS,
   ...EXTRA_SQUAD_PLAYERS,
+  ...DIVERSITY_SQUAD_PLAYERS,
+  ...SCREENSHOT_SQUAD_PLAYERS,
+  ...EXTRA_2K14_2K15_PLAYERS,
+  ...EXTRA_2K9_2K13_JAZZ_PLAYERS,
 ].map(withSecondaryPositions);
 
 export function getNbaHeadshotUrl(nbaId: string): string | null {

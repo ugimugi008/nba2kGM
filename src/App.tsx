@@ -6,9 +6,12 @@ import {
   simulateMatchup,
 } from './engine/simEngine';
 import {
+  getMaxOvrCap,
+  normalizePlayerName,
   pickBestCandidateForCpu,
   spinTeamAndYear,
 } from './engine/spinDraft';
+import { canDraftInSpiral } from './engine/spiralDraft';
 import {
   AppView,
   DraftMode,
@@ -17,6 +20,7 @@ import {
   RoomState,
   SeriesMode,
   SimGameResult,
+  SimSpeed,
   SpinState,
   TeamLineup,
 } from './types/game';
@@ -137,6 +141,9 @@ export default function App() {
 
   // Pool & Match Config
   const [draftMode, setDraftMode] = useState<DraftMode>('spin');
+  const [spiralMode, setSpiralMode] = useState(false);
+  const [ceiling85Mode, setCeiling85Mode] = useState(false);
+  const [ceiling80Mode, setCeiling80Mode] = useState(false);
   const [includeHistoric, setIncludeHistoric] = useState(true);
   const [selectedYears, setSelectedYears] = useState<number[]>([...AVAILABLE_2K_YEARS]);
   const [seriesMode, setSeriesMode] = useState<SeriesMode>('single');
@@ -228,7 +235,8 @@ export default function App() {
       // Drop responses for a party we already left, or that arrive out of order.
       if (partyCodeRef.current && nextRoom.id !== partyCodeRef.current) return;
       const rev = nextRoom.rev ?? 0;
-      if (rev > 0 && rev < roomRevRef.current) return;
+      // Same revision = same server state; skipping it keeps optimistic UI from flickering.
+      if (rev > 0 && rev <= roomRevRef.current) return;
       if (nextRoom.hostUid !== playerToken && nextRoom.guestUid !== playerToken) {
         clearParty();
         setRoomError('You are not a member of that party anymore.');
@@ -362,10 +370,13 @@ export default function App() {
     }
   }, [activeSession?.status, activeSession?.gameNumber, mySide, playersMap]);
 
-  // Build draft pool respecting Historic toggle & selected 2K years (guarantee >= 30 unique names)
+  const lobbyMaxOvrCap = getMaxOvrCap({ ceiling80Mode, ceiling85Mode });
+
+  // Build draft pool respecting Historic toggle, OVR ceiling & selected 2K years (guarantee >= 30 unique names)
   const buildDraftPoolIds = useCallback(() => {
     const yearSet = new Set(selectedYears);
     let candidates = allPlayers.filter((p) => {
+      if (typeof lobbyMaxOvrCap === 'number' && p.ovr > lobbyMaxOvrCap) return false;
       if (p.isHistoric) return includeHistoric;
       return yearSet.has(p.year);
     });
@@ -374,7 +385,10 @@ export default function App() {
     if (uniqueNamesCount() < 30) {
       const existingIds = new Set(candidates.map((c) => c.id));
       const extras = allPlayers.filter(
-        (p) => !existingIds.has(p.id) && (includeHistoric || !p.isHistoric)
+        (p) =>
+          !existingIds.has(p.id) &&
+          (includeHistoric || !p.isHistoric) &&
+          (typeof lobbyMaxOvrCap !== 'number' || p.ovr <= lobbyMaxOvrCap)
       );
       candidates = [...candidates, ...extras];
     }
@@ -397,7 +411,7 @@ export default function App() {
     }
 
     return candidates.slice(0, 480).map((c) => c.id);
-  }, [allPlayers, includeHistoric, selectedYears, randomizePool]);
+  }, [allPlayers, lobbyMaxOvrCap, includeHistoric, selectedYears, randomizePool]);
 
   // Practice Mode: Start immediately (also triggered by ?autostart=1)
   const handleStartPracticeDraft = useCallback(() => {
@@ -413,6 +427,9 @@ export default function App() {
       guestName: 'CPU GM',
       status: 'drafting',
       draftMode,
+      spiralMode,
+      ceiling85Mode,
+      ceiling80Mode,
       includeHistoric,
       selectedYears,
       poolIds,
@@ -429,9 +446,12 @@ export default function App() {
       gameNumber: 1,
       simSeed: 0,
       simStartedAt: 0,
+      simSpeed: 1,
+      simPaused: false,
+      simJumpFinal: false,
     });
     setActiveView('draft');
-  }, [buildDraftPoolIds, clearParty, draftMode, includeHistoric, partyName, selectedYears, seriesMode]);
+  }, [buildDraftPoolIds, clearParty, draftMode, spiralMode, ceiling85Mode, ceiling80Mode, includeHistoric, partyName, selectedYears, seriesMode]);
 
   useEffect(() => {
     if (urlParams.get('autostart') === '1' && !practiceRoom && !partyRoom) {
@@ -450,23 +470,31 @@ export default function App() {
       if (practiceRoom.spinState.phase === 'ready') {
         const spinTimer = window.setTimeout(() => {
           const picked = new Set([...practiceRoom.teamARoster, ...practiceRoom.teamBRoster]);
-          const cpuNames = new Set(
-            practiceRoom.teamBRoster.map((id) => playersMap[id]?.name).filter(Boolean)
+          const draftedNames = new Set(
+            [...practiceRoom.teamARoster, ...practiceRoom.teamBRoster]
+              .map((id) => playersMap[id]?.name)
+              .filter((n): n is string => Boolean(n))
           );
           const recentTeams = getRecentTeamAbbrs(
             practiceRoom.teamARoster,
             practiceRoom.teamBRoster,
             playersMap
           );
+          const cpuOvrs = practiceRoom.teamBRoster
+            .map((id) => playersMap[id]?.ovr)
+            .filter((v): v is number => typeof v === 'number');
           const outcome = spinTeamAndYear(
             allPlayers,
             practiceRoom.includeHistoric,
             practiceRoom.selectedYears,
             picked,
-            cpuNames,
+            draftedNames,
             Math.random,
             undefined,
-            recentTeams
+            recentTeams,
+            undefined,
+            practiceRoom.spiralMode ? cpuOvrs : undefined,
+            getMaxOvrCap(practiceRoom)
           );
           if (!outcome) return;
 
@@ -490,10 +518,14 @@ export default function App() {
       }
 
       const pickTimer = window.setTimeout(() => {
+        const allDraftedIds = [...practiceRoom.teamARoster, ...practiceRoom.teamBRoster];
         const chosen = pickBestCandidateForCpu(
           practiceRoom.spinState.candidateIds,
           playersMap,
-          practiceRoom.teamBRoster
+          practiceRoom.teamBRoster,
+          allDraftedIds,
+          Boolean(practiceRoom.spiralMode),
+          getMaxOvrCap(practiceRoom)
         );
         if (!chosen) return;
         const nextPickIdx = practiceRoom.pickIndex + 1;
@@ -526,19 +558,29 @@ export default function App() {
 
     // Open Pool CPU Turn
     const timer = window.setTimeout(() => {
-      const picked = new Set([...practiceRoom.teamARoster, ...practiceRoom.teamBRoster]);
-      const cpuNames = new Set(
-        practiceRoom.teamBRoster.map((id) => playersMap[id]?.name).filter(Boolean)
+      const allDraftedIds = [...practiceRoom.teamARoster, ...practiceRoom.teamBRoster];
+      const picked = new Set(allDraftedIds);
+      const draftedNormNames = new Set(
+        allDraftedIds
+          .map((id) => playersMap[id]?.name)
+          .filter((n): n is string => Boolean(n))
+          .map(normalizePlayerName)
       );
       const avail = practiceRoom.poolIds
         .map((id) => playersMap[id])
-        .filter((p): p is PlayerCard => Boolean(p) && !picked.has(p.id) && !cpuNames.has(p.name));
+        .filter(
+          (p): p is PlayerCard =>
+            Boolean(p) && !picked.has(p.id) && !draftedNormNames.has(normalizePlayerName(p.name))
+        );
       if (avail.length === 0) return;
 
       const chosen = pickBestCandidateForCpu(
         avail.map((p) => p.id),
         playersMap,
-        practiceRoom.teamBRoster
+        practiceRoom.teamBRoster,
+        allDraftedIds,
+        Boolean(practiceRoom.spiralMode),
+        getMaxOvrCap(practiceRoom)
       );
       if (!chosen) return;
       const nextPickIdx = practiceRoom.pickIndex + 1;
@@ -571,6 +613,9 @@ export default function App() {
         hostToken: playerToken,
         hostName: partyName.trim() || 'Player 1',
         draftMode,
+        spiralMode,
+        ceiling85Mode,
+        ceiling80Mode,
         includeHistoric,
         selectedYears: selectedYears.length > 0 ? selectedYears : [...AVAILABLE_2K_YEARS],
         seriesMode,
@@ -619,6 +664,9 @@ export default function App() {
         {
           playerToken,
           draftMode,
+          spiralMode,
+          ceiling85Mode,
+          ceiling80Mode,
           includeHistoric,
           selectedYears: selectedYears.length > 0 ? selectedYears : [...AVAILABLE_2K_YEARS],
           seriesMode,
@@ -645,9 +693,13 @@ export default function App() {
       mySide === 'A' ? activeSession.spinState.rerollsLeftA : activeSession.spinState.rerollsLeftB;
     if (consumeReroll && myRerolls <= 0) return;
 
-    const picked = new Set([...activeSession.teamARoster, ...activeSession.teamBRoster]);
-    const myRoster = mySide === 'A' ? activeSession.teamARoster : activeSession.teamBRoster;
-    const myNames = new Set(myRoster.map((id) => playersMap[id]?.name).filter(Boolean));
+    const allDraftedIds = [...activeSession.teamARoster, ...activeSession.teamBRoster];
+    const picked = new Set(allDraftedIds);
+    const draftedNames = new Set(
+      allDraftedIds
+        .map((id) => playersMap[id]?.name)
+        .filter((n): n is string => Boolean(n))
+    );
     const excludeKey =
       activeSession.spinState.phase === 'spun' && activeSession.spinState.teamAbbr
         ? `${activeSession.spinState.teamAbbr}_${activeSession.spinState.year}`
@@ -662,16 +714,23 @@ export default function App() {
       playersMap
     );
 
+    const myRoster = mySide === 'A' ? activeSession.teamARoster : activeSession.teamBRoster;
+    const myOvrs = myRoster
+      .map((id) => playersMap[id]?.ovr)
+      .filter((v): v is number => typeof v === 'number');
+
     const outcome = spinTeamAndYear(
       allPlayers,
       activeSession.includeHistoric,
       activeSession.selectedYears,
       picked,
-      myNames,
+      draftedNames,
       Math.random,
       excludeKey,
       recentTeams,
-      excludeTeamAbbr
+      excludeTeamAbbr,
+      activeSession.spiralMode ? myOvrs : undefined,
+      getMaxOvrCap(activeSession)
     );
     if (!outcome) return;
 
@@ -705,6 +764,29 @@ export default function App() {
     if (!activeSession || activeSession.status !== 'drafting') return;
     const turn = activeSession.draftOrder[activeSession.pickIndex];
     if (turn !== mySide) return;
+
+    const targetCard = playersMap[playerId];
+    if (targetCard) {
+      const targetNorm = normalizePlayerName(targetCard.name);
+      const alreadyDraftedAnywhere = [...activeSession.teamARoster, ...activeSession.teamBRoster].some(
+        (id) => {
+          const c = playersMap[id];
+          return c ? normalizePlayerName(c.name) === targetNorm : false;
+        }
+      );
+      if (alreadyDraftedAnywhere) return;
+
+      const sessionMaxOvr = getMaxOvrCap(activeSession);
+      if (typeof sessionMaxOvr === 'number' && targetCard.ovr > sessionMaxOvr) return;
+
+      if (activeSession.spiralMode) {
+        const turnRoster = turn === 'A' ? activeSession.teamARoster : activeSession.teamBRoster;
+        const rosterOvrs = turnRoster
+          .map((id) => playersMap[id]?.ovr)
+          .filter((v): v is number => typeof v === 'number');
+        if (!canDraftInSpiral(rosterOvrs, targetCard.ovr)) return;
+      }
+    }
 
     const nextPickIndex = activeSession.pickIndex + 1;
     const nextARoster =
@@ -748,22 +830,30 @@ export default function App() {
     const picked = new Set([...practiceRoom.teamARoster, ...practiceRoom.teamBRoster]);
     const nextA = [...practiceRoom.teamARoster];
     const nextB = [...practiceRoom.teamBRoster];
-    const namesA = new Set(nextA.map((id) => playersMap[id]?.name).filter(Boolean));
-    const namesB = new Set(nextB.map((id) => playersMap[id]?.name).filter(Boolean));
+    const allDraftedNames = new Set(
+      [...nextA, ...nextB]
+        .map((id) => playersMap[id]?.name)
+        .filter((n): n is string => Boolean(n))
+        .map(normalizePlayerName)
+    );
     let idx = practiceRoom.pickIndex;
 
     if (practiceRoom.draftMode === 'spin') {
       while (idx < practiceRoom.draftOrder.length) {
         const turn = practiceRoom.draftOrder[idx];
         const teamRoster = turn === 'A' ? nextA : nextB;
-        const teamNames = turn === 'A' ? namesA : namesB;
+        const allDraftedIds = [...nextA, ...nextB];
 
         const useCurrentSpun =
           idx === practiceRoom.pickIndex &&
           practiceRoom.spinState.phase === 'spun' &&
           practiceRoom.spinState.candidateIds.length > 0;
 
+        const teamOvrs = teamRoster
+          .map((id) => playersMap[id]?.ovr)
+          .filter((v): v is number => typeof v === 'number');
         const recentTeams = getRecentTeamAbbrs(nextA, nextB, playersMap);
+        const sessionMaxOvr = getMaxOvrCap(practiceRoom);
         const candidates = useCurrentSpun
           ? practiceRoom.spinState.candidateIds.filter((id) => !picked.has(id))
           : (spinTeamAndYear(
@@ -771,20 +861,31 @@ export default function App() {
               practiceRoom.includeHistoric,
               practiceRoom.selectedYears,
               picked,
-              teamNames,
+              allDraftedNames,
               Math.random,
               undefined,
-              recentTeams
+              recentTeams,
+              undefined,
+              practiceRoom.spiralMode ? teamOvrs : undefined,
+              sessionMaxOvr
             )?.candidateIds ?? []);
 
-        const chosen = pickBestCandidateForCpu(candidates, playersMap, teamRoster);
+        const chosen = pickBestCandidateForCpu(
+          candidates,
+          playersMap,
+          teamRoster,
+          allDraftedIds,
+          Boolean(practiceRoom.spiralMode),
+          sessionMaxOvr
+        );
         if (!chosen) break;
         picked.add(chosen.id);
-        teamNames.add(chosen.name);
+        allDraftedNames.add(normalizePlayerName(chosen.name));
         teamRoster.push(chosen.id);
         idx += 1;
       }
     } else {
+      const sessionMaxOvr = getMaxOvrCap(practiceRoom);
       const avail = practiceRoom.poolIds
         .map((id) => playersMap[id])
         .filter((p): p is PlayerCard => Boolean(p) && !picked.has(p.id))
@@ -792,14 +893,21 @@ export default function App() {
 
       while (idx < practiceRoom.draftOrder.length) {
         const turn = practiceRoom.draftOrder[idx];
-        const teamNames = turn === 'A' ? namesA : namesB;
+        const teamRoster = turn === 'A' ? nextA : nextB;
+        const teamOvrs = teamRoster
+          .map((id) => playersMap[id]?.ovr)
+          .filter((v): v is number => typeof v === 'number');
         const chosenIdx = avail.findIndex(
-          (c) => !picked.has(c.id) && !teamNames.has(c.name)
+          (c) =>
+            !picked.has(c.id) &&
+            !allDraftedNames.has(normalizePlayerName(c.name)) &&
+            (typeof sessionMaxOvr !== 'number' || c.ovr <= sessionMaxOvr) &&
+            (!practiceRoom.spiralMode || canDraftInSpiral(teamOvrs, c.ovr))
         );
         if (chosenIdx === -1) break;
         const chosen = avail[chosenIdx];
         picked.add(chosen.id);
-        teamNames.add(chosen.name);
+        allDraftedNames.add(normalizePlayerName(chosen.name));
         if (turn === 'A') nextA.push(chosen.id);
         else nextB.push(chosen.id);
         idx += 1;
@@ -845,6 +953,9 @@ export default function App() {
               status: 'simulating',
               simSeed: seed,
               simStartedAt: Date.now(),
+              simSpeed: 1,
+              simPaused: false,
+              simJumpFinal: false,
             }
           : null
       );
@@ -921,6 +1032,9 @@ export default function App() {
               status: 'lineup',
               teamALineup: { ...prev.teamALineup, locked: false },
               teamBLineup: { ...prev.teamBLineup, locked: false },
+              simSpeed: 1,
+              simPaused: false,
+              simJumpFinal: false,
             }
           : null
       );
@@ -947,6 +1061,52 @@ export default function App() {
         applyPartyRoomUpdate(room);
       } catch (err) {
         setRoomError(err instanceof Error ? err.message : 'Unable to start next game.');
+      }
+    }
+  };
+
+  const handleSimPlaybackChange = async (update: {
+    simSpeed?: SimSpeed;
+    simPaused?: boolean;
+    simJumpFinal?: boolean;
+  }) => {
+    if (isPracticeMode) {
+      setPracticeRoom((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...(update.simSpeed !== undefined ? { simSpeed: update.simSpeed } : {}),
+              ...(update.simPaused !== undefined ? { simPaused: update.simPaused } : {}),
+              ...(update.simJumpFinal !== undefined
+                ? { simJumpFinal: update.simJumpFinal }
+                : {}),
+            }
+          : null
+      );
+      return;
+    }
+
+    if (partyRoom) {
+      setPartyRoom((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...(update.simSpeed !== undefined ? { simSpeed: update.simSpeed } : {}),
+              ...(update.simPaused !== undefined ? { simPaused: update.simPaused } : {}),
+              ...(update.simJumpFinal !== undefined
+                ? { simJumpFinal: update.simJumpFinal }
+                : {}),
+            }
+          : null
+      );
+      try {
+        const { room } = await postPartyApi<{ room: RoomState }>(
+          `/api/party/${encodeURIComponent(partyRoom.id)}/sim-control`,
+          { playerToken, ...update }
+        );
+        applyPartyRoomUpdate(room);
+      } catch (err) {
+        setRoomError(err instanceof Error ? err.message : 'Playback sync error.');
       }
     }
   };
@@ -1042,6 +1202,30 @@ export default function App() {
           activeRoom={partyRoom}
           draftMode={draftMode}
           onChangeDraftMode={setDraftMode}
+          spiralMode={spiralMode}
+          onToggleSpiralMode={(val) => {
+            setSpiralMode(val);
+            if (val) {
+              setCeiling85Mode(false);
+              setCeiling80Mode(false);
+            }
+          }}
+          ceiling85Mode={ceiling85Mode}
+          onToggleCeiling85Mode={(val) => {
+            setCeiling85Mode(val);
+            if (val) {
+              setSpiralMode(false);
+              setCeiling80Mode(false);
+            }
+          }}
+          ceiling80Mode={ceiling80Mode}
+          onToggleCeiling80Mode={(val) => {
+            setCeiling80Mode(val);
+            if (val) {
+              setSpiralMode(false);
+              setCeiling85Mode(false);
+            }
+          }}
           includeHistoric={includeHistoric}
           onToggleHistoric={setIncludeHistoric}
           selectedYears={selectedYears}
@@ -1073,6 +1257,8 @@ export default function App() {
           teamAName={activeSession.hostName}
           teamBName={activeSession.guestName || 'Challenger'}
           mySide={mySide}
+          spiralMode={Boolean(activeSession.spiralMode)}
+          maxOvrCap={getMaxOvrCap(activeSession)}
           includeHistoric={activeSession.includeHistoric}
           isPracticeMode={isPracticeMode}
           onSpinReels={handleSpinReels}
@@ -1093,6 +1279,8 @@ export default function App() {
           teamAName={activeSession.hostName}
           teamBName={activeSession.guestName || 'Challenger'}
           mySide={mySide}
+          spiralMode={Boolean(activeSession.spiralMode)}
+          maxOvrCap={getMaxOvrCap(activeSession)}
           includeHistoric={activeSession.includeHistoric}
           isPracticeMode={isPracticeMode}
           onPickPlayer={handlePickPlayer}
@@ -1129,6 +1317,14 @@ export default function App() {
           teamAWins={activeSession.teamAWins}
           teamBWins={activeSession.teamBWins}
           gameNumber={activeSession.gameNumber}
+          simSpeed={activeSession.simSpeed ?? 1}
+          simPaused={Boolean(activeSession.simPaused)}
+          simJumpFinal={Boolean(activeSession.simJumpFinal)}
+          onChangeSimSpeed={(s) => handleSimPlaybackChange({ simSpeed: s })}
+          onToggleSimPause={() =>
+            handleSimPlaybackChange({ simPaused: !activeSession.simPaused })
+          }
+          onJumpSimFinal={() => handleSimPlaybackChange({ simJumpFinal: true })}
           onGameCompleteSaved={handleSaveCompletedGame}
           onNextSeriesGame={handleNextSeriesGame}
           onFinishToLobby={handleLeaveOrFinish}

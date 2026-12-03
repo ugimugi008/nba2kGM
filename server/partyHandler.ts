@@ -77,6 +77,9 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
           hostToken: str(body.hostToken),
           hostName: str(body.hostName),
           draftMode: body.draftMode === 'open' ? 'open' : 'spin',
+          spiralMode: Boolean(body.spiralMode),
+          ceiling85Mode: Boolean(body.ceiling85Mode),
+          ceiling80Mode: Boolean(body.ceiling80Mode),
           includeHistoric: Boolean(body.includeHistoric),
           selectedYears: Array.isArray(body.selectedYears) ? (body.selectedYears as number[]) : undefined,
           seriesMode: body.seriesMode === 'bo7' ? 'bo7' : 'single',
@@ -121,6 +124,14 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
             Number(body.expectedGameNumber) || 1,
             body.winner === 'B' ? 'B' : 'A'
           )
+        );
+      case 'sim-control':
+        return out(
+          await svc.simControl(code, token, {
+            simSpeed: body.simSpeed as never,
+            simPaused: typeof body.simPaused === 'boolean' ? body.simPaused : undefined,
+            simJumpFinal: typeof body.simJumpFinal === 'boolean' ? body.simJumpFinal : undefined,
+          })
         );
       case 'finish':
         return out(await svc.finishRoom(code, token));
