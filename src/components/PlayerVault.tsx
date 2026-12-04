@@ -30,7 +30,7 @@ export function PlayerVault({
   const [newName, setNewName] = useState('');
   const [newPos, setNewPos] = useState<Position>('PG');
   const [newSecondaryPos, setNewSecondaryPos] = useState<Position[]>([]);
-  const [newYear, setNewYear] = useState(2026);
+  const [newYear, setNewYear] = useState(2027);
   const [newTeam, setNewTeam] = useState('LAL');
   const [newOvr, setNewOvr] = useState(90);
   const [newInside, setNewInside] = useState(85);
@@ -101,7 +101,7 @@ export function PlayerVault({
       <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold text-white">
-            2K9, 2K12–2K26 Player Vault
+            2K9, 2K12–2K27 Player Vault
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
             Inspect year-by-year 2K editions, customize sub-ratings, or add custom players.

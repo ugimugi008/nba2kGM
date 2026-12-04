@@ -300,7 +300,7 @@ export function ArenaLobby({
               Draft Pool & Match Rules
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Choose which NBA 2K editions (2K9, 2K12–2K26) and historic legends enter the draft pool.
+              Choose which NBA 2K editions (2K9, 2K12–2K27) and historic legends enter the draft pool.
             </p>
           </div>
 
@@ -472,7 +472,7 @@ export function ArenaLobby({
           </div>
         )}
 
-        {/* 2K9, 2K12 - 2K26 Year Chips */}
+        {/* 2K9, 2K12 - 2K27 Year Chips */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
@@ -483,10 +483,10 @@ export function ArenaLobby({
               onClick={onSelectAllYears}
               className="text-xs font-semibold text-orange-400 hover:text-orange-300 transition-colors"
             >
-              Select All 16 Editions
+              Select All {AVAILABLE_2K_YEARS.length} Editions
             </button>
           </div>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+          <div className="grid grid-cols-4 sm:grid-cols-9 gap-2">
             {AVAILABLE_2K_YEARS.map((yr) => {
               const active = selectedYears.includes(yr);
               return (

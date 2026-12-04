@@ -84,3 +84,27 @@ test('all multi-card combo players retain consistent dual-position eligibility r
     );
   }
 });
+
+test('NBA 2K27 players match authentic combo positions across all added squads', () => {
+  const checks2k27: Array<[string, string, Array<'PG' | 'SG' | 'SF' | 'PF' | 'C'>]> = [
+    ['k27_flagg_dal', 'Cooper Flagg', ['SF', 'PG']],
+    ['k27_giddey_chi', 'Josh Giddey', ['PG', 'SF']],
+    ['k27_vassell_sas', 'Devin Vassell', ['SF', 'PF', 'SG']],
+    ['k27_cwilson_chi', 'Caleb Wilson', ['PF', 'SF']],
+    ['k27_jjohnson_atl', 'Jalen Johnson', ['PF', 'SF']],
+    ['k27_harper_sas', 'Dylan Harper', ['PG', 'SG']],
+    ['k27_peterson_uta', 'Darryn Peterson', ['SG', 'PG']],
+  ];
+
+  for (const [id, name, expected] of checks2k27) {
+    const card = BASE_PLAYERS.find((p) => p.id === id);
+    assert.ok(card, `Expected 2K27 player ${id} (${name})`);
+    for (const pos of expected) {
+      assert.ok(
+        canPlayPosition(card, pos),
+        `Expected ${id} (${name}) to play ${pos}, got ${formatPlayerPositions(card)}`
+      );
+    }
+  }
+});
+

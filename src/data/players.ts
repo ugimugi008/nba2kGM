@@ -5,12 +5,13 @@ import { DIVERSITY_SQUAD_PLAYERS } from './diversitySquads';
 import { SCREENSHOT_SQUAD_PLAYERS } from './screenshotSquads';
 import { EXTRA_2K14_2K15_PLAYERS } from './extra2k14And2k15Squads';
 import { EXTRA_2K9_2K13_JAZZ_PLAYERS } from './extra2k9To2k13AndJazzSquads';
+import { EXTRA_2K27_PLAYERS } from './extra2k27Squads';
 import { withSecondaryPositions } from './positions';
 
 export { TEAM_META };
 
 export const AVAILABLE_2K_YEARS = [
-  2009, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026,
+  2009, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027,
 ] as const;
 
 /**
@@ -1676,6 +1677,7 @@ export const BASE_PLAYERS: PlayerCard[] = [
   ...SCREENSHOT_SQUAD_PLAYERS,
   ...EXTRA_2K14_2K15_PLAYERS,
   ...EXTRA_2K9_2K13_JAZZ_PLAYERS,
+  ...EXTRA_2K27_PLAYERS,
 ].map(withSecondaryPositions);
 
 export function getNbaHeadshotUrl(nbaId: string): string | null {

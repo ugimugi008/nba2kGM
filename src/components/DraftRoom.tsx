@@ -299,7 +299,7 @@ export function DraftRoom({
                           : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      {era === 'ALL' ? 'All Eras' : era === 'CURRENT' ? '2K9–26' : 'Historic'}
+                      {era === 'ALL' ? 'All Eras' : era === 'CURRENT' ? '2K9–27' : 'Historic'}
                     </button>
                   ))}
                 </div>

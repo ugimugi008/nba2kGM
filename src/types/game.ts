@@ -5,7 +5,7 @@ export interface PlayerCard {
   name: string;
   pos: Position;
   secondaryPositions?: Position[];
-  year: number; // 2009, 2012..2026 for 2K editions, or classic season year for historic
+  year: number; // 2009, 2012..2027 for 2K editions, or classic season year for historic
   editionLabel: string; // e.g., "2K16", "2K25", "Classic '96"
   isHistoric: boolean;
   teamAbbr: string;

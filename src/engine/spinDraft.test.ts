@@ -255,7 +255,7 @@ test('global player exclusivity blocks any version of an already drafted player 
 
 test('NBA 2K14 option and all 14 newly added screenshot squads are present and eligible', () => {
   assert.ok((AVAILABLE_2K_YEARS as readonly number[]).includes(2014));
-  assert.equal(AVAILABLE_2K_YEARS.length, 16);
+  assert.equal(AVAILABLE_2K_YEARS.length, 17);
 
   const squads = groupPlayerSquads(BASE_PLAYERS, 2);
   const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
@@ -294,10 +294,10 @@ test('NBA 2K14 option and all 14 newly added screenshot squads are present and e
 });
 
 test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are present and eligible', () => {
-  for (const yr of [2009, 2012, 2013]) {
+  for (const yr of [2009, 2012, 2013, 2027]) {
     assert.ok((AVAILABLE_2K_YEARS as readonly number[]).includes(yr), `Expected ${yr} in AVAILABLE_2K_YEARS`);
   }
-  assert.equal(AVAILABLE_2K_YEARS.length, 16);
+  assert.equal(AVAILABLE_2K_YEARS.length, 17);
 
   const squads = groupPlayerSquads(BASE_PLAYERS, 2);
   const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
@@ -451,6 +451,62 @@ test('Ceiling 80 mode restricts Spin & CPU drafting strictly to players rated 80
   assert.equal(rosterA.length, 13);
   assert.equal(rosterB.length, 13);
 });
+
+test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligible', () => {
+  assert.ok((AVAILABLE_2K_YEARS as readonly number[]).includes(2027));
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  assert.equal(byKey.get('ATL_2027')?.playerIds.length, 7);
+  assert.equal(byKey.get('BOS_2027')?.playerIds.length, 9);
+  assert.equal(byKey.get('DAL_2027')?.playerIds.length, 8);
+  assert.equal(byKey.get('CHA_2027')?.playerIds.length, 8);
+  assert.equal(byKey.get('CHI_2027')?.playerIds.length, 5);
+  assert.equal(byKey.get('CLE_2027')?.playerIds.length, 7);
+  assert.equal(byKey.get('HOU_2027')?.playerIds.length, 5);
+  assert.equal(byKey.get('MIN_2027')?.playerIds.length, 7);
+  assert.equal(byKey.get('NYK_2027')?.playerIds.length, 5);
+  assert.equal(byKey.get('SAS_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('UTA_2027')?.playerIds.length, 5);
+  assert.equal(byKey.get('LAL_2027')?.playerIds.length, 7);
+
+  // Spot-check ratings, combo positions & editions
+  assert.equal(playersMap['k27_jjohnson_atl']?.ovr, 86);
+  assert.equal(playersMap['k27_tatum_bos']?.ovr, 95);
+  assert.equal(playersMap['k27_flagg_dal']?.ovr, 90);
+  assert.equal(playersMap['k27_knueppel_cha']?.ovr, 84);
+  assert.equal(playersMap['k27_npowell_chi']?.ovr, 83);
+  assert.equal(playersMap['k27_mitchell_cle']?.ovr, 92);
+  assert.equal(playersMap['k27_durant_hou']?.ovr, 92);
+  assert.equal(playersMap['k27_edwards_min']?.ovr, 95);
+  assert.equal(playersMap['k27_brunson_nyk']?.ovr, 95);
+  assert.equal(playersMap['k27_wemby_sas']?.ovr, 97);
+  assert.equal(playersMap['k27_jjj_uta']?.ovr, 86);
+  assert.equal(playersMap['k27_doncic_lal']?.ovr, 97);
+  assert.equal(playersMap['k27_doncic_lal']?.editionLabel, '2K27');
+
+  // Filtering exclusively to 2027 with Historic OFF isolates all 12 NBA 2K27 squads cleanly
+  const k27Only = getEligibleSquads(BASE_PLAYERS, false, [2027], new Set(), new Set());
+  assert.deepEqual(
+    k27Only.map((s) => s.key).sort(),
+    [
+      'ATL_2027',
+      'BOS_2027',
+      'CHA_2027',
+      'CHI_2027',
+      'CLE_2027',
+      'DAL_2027',
+      'HOU_2027',
+      'LAL_2027',
+      'MIN_2027',
+      'NYK_2027',
+      'SAS_2027',
+      'UTA_2027',
+    ]
+  );
+});
+
 
 
 
