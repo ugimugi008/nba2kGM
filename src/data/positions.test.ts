@@ -108,3 +108,31 @@ test('NBA 2K27 players match authentic combo positions across all added squads',
   }
 });
 
+test('1958 St. Louis Hawks strict vs combo positions and classic additions match instructions', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  assert.equal(formatPlayerPositions(byId['stl_pettit_1958']), 'PF / C');
+  assert.equal(formatPlayerPositions(byId['stl_hagan_1958']), 'SF');
+  assert.equal(formatPlayerPositions(byId['stl_macauley_1958']), 'C');
+  assert.equal(formatPlayerPositions(byId['stl_martin_1958']), 'PG / SG');
+  assert.equal(formatPlayerPositions(byId['stl_mcmahon_1958']), 'SG');
+
+  assert.equal(formatPlayerPositions(byId['scr_wilt_lal_1971']), 'C / PF');
+  assert.equal(formatPlayerPositions(byId['scr_malone_lal_2004']), 'PF / C');
+  assert.equal(formatPlayerPositions(byId['k27_avdija_por']), 'SF / SG·PF');
+  assert.equal(formatPlayerPositions(byId['k27_dmitchell_mia']), 'PG');
+  assert.equal(formatPlayerPositions(byId['k27_clingan_por']), 'C');
+
+  // Turn-10 additions: strict vs combo positions
+  assert.equal(formatPlayerPositions(byId['scr_pjbrown_mia_1997']), 'C');
+  assert.equal(formatPlayerPositions(byId['scr_mourning_mia_1997']), 'C / PF');
+  assert.equal(formatPlayerPositions(byId['scr_cousy_bos_1957']), 'PG');
+  assert.equal(formatPlayerPositions(byId['scr_sharman_bos_1957']), 'SG');
+  assert.equal(formatPlayerPositions(byId['scr_loscutoff_bos_1957']), 'SF');
+  assert.equal(formatPlayerPositions(byId['scr_russell_bos_1957']), 'C');
+  assert.equal(formatPlayerPositions(byId['scr_mikan_mnl_1950']), 'C');
+  assert.equal(formatPlayerPositions(byId['scr_crobinson_phi_1989']), 'SF / PF');
+  assert.equal(formatPlayerPositions(byId['scr_frazier_nyk_1972']), 'PG / SG');
+  assert.equal(formatPlayerPositions(byId['scr_debusschere_nyk_1972']), 'PF / SF');
+});
+

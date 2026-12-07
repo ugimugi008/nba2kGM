@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BASE_PLAYERS } from './players';
+import {
+  CDN_SILHOUETTE_NBA_IDS,
+  CLASSIC_HEADSHOT_URLS_BY_NAME,
+  getClassicHeadshotUrl,
+  resolvePlayerHeadshotUrl,
+} from './classicHeadshots';
+
+test('classic headshot registry serves Wikimedia portraits when NBA CDN returns blank silhouette', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  // Players whose nbaId returns 4937-byte silhouette on cdn.nba.com must resolve to Wikimedia URLs
+  for (const [id, name] of [
+    ['scr_thardaway_mia_1997', 'Tim Hardaway'],
+    ['scr_mcginnis_phi_1977', 'George McGinnis'],
+    ['scr_dcollins_phi_1977', 'Doug Collins'],
+    ['scr_hbibby_phi_1977', 'Henry Bibby'],
+    ['scr_wbfree_phi_1977', 'World B. Free'],
+    ['scr_cheeks_phi_1989', 'Maurice Cheeks'],
+    ['scr_gminski_phi_1989', 'Mike Gminski'],
+    ['scr_sharman_bos_1957', 'Bill Sharman'],
+    ['scr_loscutoff_bos_1957', 'Jim Loscutoff'],
+    ['scr_heinsohn_bos_1957', 'Tom Heinsohn'],
+    ['scr_pollard_mnl_1950', 'Jim Pollard'],
+    ['scr_mikkelsen_mnl_1950', 'Vern Mikkelsen'],
+    ['scr_carlson_mnl_1950', 'Don Carlson'],
+    ['scr_ferrin_mnl_1950', 'Arnie Ferrin'],
+    ['scr_english_den_1985', 'Alex English'],
+    ['scr_lever_den_1985', 'Fat Lever'],
+    ['scr_lucas_nyk_1972', 'Jerry Lucas'],
+    ['scr_debusschere_nyk_1972', 'Dave DeBusschere'],
+    ['scr_bradley_nyk_1972', 'Bill Bradley'],
+    ['scr_monroe_nyk_1972', 'Earl Monroe'],
+    ['stl_hagan_1958', 'Cliff Hagan'],
+    ['stl_macauley_1958', 'Ed Macauley'],
+    ['stl_martin_1958', 'Slater Martin'],
+    ['scr_larusso_lal_1965', 'Rudy LaRusso'],
+    ['scr_barnett_lal_1965', 'Dick Barnett'],
+    ['scr_imhoff_lal_1965', 'Darrall Imhoff'],
+  ]) {
+    const card = byId[id];
+    assert.ok(card, `Expected player card ${id}`);
+    assert.equal(card.name, name);
+    assert.ok(CDN_SILHOUETTE_NBA_IDS.has(card.nbaId), `${id} (${card.nbaId}) should be marked as CDN silhouette`);
+    const resolved = resolvePlayerHeadshotUrl(card, true);
+    assert.ok(resolved?.startsWith('https://'), `Expected classic Wikimedia URL for ${name}`);
+    assert.equal(resolved, getClassicHeadshotUrl(name));
+  }
+
+  // Historic legends with real portraits hosted on cdn.nba.com keep CDN URL when CDN is available
+  for (const [id, expectedNbaId] of [
+    ['scr_cousy_bos_1957', '76462'],
+    ['scr_russell_bos_1957', '78049'],
+    ['scr_mikan_mnl_1950', '600012'],
+    ['scr_erving_phi_1977', '76681'],
+    ['scr_frazier_nyk_1972', '76750'],
+    ['scr_reed_nyk_1972', '77929'],
+    ['scr_mourning_mia_1997', '297'],
+    ['scr_pjbrown_mia_1997', '136'],
+    ['scr_hawkins_phi_1990', '248'],
+    ['scr_hawkins_phi_1989', '248'],
+  ]) {
+    const card = byId[id];
+    assert.ok(card, `Expected player card ${id}`);
+    assert.equal(card.nbaId, expectedNbaId);
+    assert.equal(CDN_SILHOUETTE_NBA_IDS.has(card.nbaId), false);
+    assert.equal(
+      resolvePlayerHeadshotUrl(card, true),
+      `https://cdn.nba.com/headshots/nba/latest/260x190/${expectedNbaId}.png`
+    );
+  }
+
+  // All Wikimedia fallback URLs must be HTTPS Wikimedia endpoints
+  for (const [name, url] of Object.entries(CLASSIC_HEADSHOT_URLS_BY_NAME)) {
+    assert.ok(
+      url.startsWith('https://thumb.wikimedia.org/') || url.startsWith('https://upload.wikimedia.org/'),
+      `Invalid classic headshot domain for ${name}: ${url}`
+    );
+  }
+});

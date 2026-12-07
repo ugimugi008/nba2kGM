@@ -55,7 +55,8 @@ export function PlayerVault({
         return (
           p.name.toLowerCase().includes(q) ||
           p.editionLabel.toLowerCase().includes(q) ||
-          p.teamAbbr.toLowerCase().includes(q)
+          p.teamAbbr.toLowerCase().includes(q) ||
+          String(p.year).includes(q)
         );
       })
       .sort((a, b) => b.ovr - a.ovr || b.year - a.year);

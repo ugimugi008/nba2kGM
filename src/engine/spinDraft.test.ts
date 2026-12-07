@@ -470,6 +470,10 @@ test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligi
   assert.equal(byKey.get('SAS_2027')?.playerIds.length, 6);
   assert.equal(byKey.get('UTA_2027')?.playerIds.length, 5);
   assert.equal(byKey.get('LAL_2027')?.playerIds.length, 7);
+  assert.equal(byKey.get('TOR_2027')?.playerIds.length, 5);
+  assert.equal(byKey.get('MIA_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('POR_2027')?.playerIds.length, 5);
+  assert.equal(byKey.get('PHI_2027')?.playerIds.length, 6);
 
   // Spot-check ratings, combo positions & editions
   assert.equal(playersMap['k27_jjohnson_atl']?.ovr, 86);
@@ -484,9 +488,13 @@ test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligi
   assert.equal(playersMap['k27_wemby_sas']?.ovr, 97);
   assert.equal(playersMap['k27_jjj_uta']?.ovr, 86);
   assert.equal(playersMap['k27_doncic_lal']?.ovr, 97);
+  assert.equal(playersMap['k27_kawhi_tor']?.ovr, 93);
+  assert.equal(playersMap['k27_giannis_mia']?.ovr, 97);
+  assert.equal(playersMap['k27_avdija_por']?.ovr, 89);
+  assert.equal(playersMap['k27_maxey_phi']?.ovr, 93);
   assert.equal(playersMap['k27_doncic_lal']?.editionLabel, '2K27');
 
-  // Filtering exclusively to 2027 with Historic OFF isolates all 12 NBA 2K27 squads cleanly
+  // Filtering exclusively to 2027 with Historic OFF isolates all 16 NBA 2K27 squads cleanly
   const k27Only = getEligibleSquads(BASE_PLAYERS, false, [2027], new Set(), new Set());
   assert.deepEqual(
     k27Only.map((s) => s.key).sort(),
@@ -499,16 +507,82 @@ test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligi
       'DAL_2027',
       'HOU_2027',
       'LAL_2027',
+      'MIA_2027',
       'MIN_2027',
       'NYK_2027',
+      'PHI_2027',
+      'POR_2027',
       'SAS_2027',
+      'TOR_2027',
       'UTA_2027',
     ]
   );
 });
 
+test('1958 St. Louis Hawks and 5 classic screenshot rosters are complete and properly rated', () => {
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
 
+  assert.equal(byKey.get('STL_1958')?.playerIds.length, 5);
+  assert.equal(byKey.get('LAL_1965')?.playerIds.length, 5);
+  assert.equal(byKey.get('LAL_1971')?.playerIds.length, 6);
+  assert.equal(byKey.get('LAL_2001')?.playerIds.length, 5);
+  assert.equal(byKey.get('LAL_2004')?.playerIds.length, 5);
+  assert.equal(byKey.get('ATL_1986')?.playerIds.length, 5);
+  assert.equal(byKey.get('CLE_1990')?.playerIds.length, 5);
+  assert.equal(byKey.get('CHI_1989')?.playerIds.length, 5);
 
+  // St. Louis Hawks 1958 checks
+  const pettit = playersMap['stl_pettit_1958'];
+  assert.equal(pettit?.ovr, 96);
+  assert.ok(pettit.playmaking < 70 && pettit.inside >= 94 && pettit.rebounding >= 95);
+  assert.equal(playersMap['stl_hagan_1958']?.ovr, 91);
+  assert.equal(playersMap['stl_macauley_1958']?.ovr, 80);
+  assert.equal(playersMap['stl_martin_1958']?.ovr, 76);
+  assert.equal(playersMap['stl_mcmahon_1958']?.ovr, 75);
 
+  // Classic screenshot spots
+  assert.equal(playersMap['scr_west_lal_1965']?.ovr, 93);
+  assert.equal(playersMap['scr_kobe_lal_2004']?.ovr, 96);
+  assert.equal(playersMap['kobe_01']?.ovr, 98);
+  assert.equal(playersMap['shaq_01']?.ovr, 97);
+  assert.equal(playersMap['hgrant_01']?.ovr, 80);
+  assert.equal(playersMap['scr_wilkins_atl_1986']?.ovr, 90);
+  assert.equal(playersMap['scr_price_cle_1990']?.ovr, 89);
+  assert.equal(playersMap['scr_jordan_chi_1989']?.ovr, 97);
+});
 
+test('all 9 Turn-10 classic and modern rosters (MIA 97, PHI 77/89, BOS 57, GSW 17, MNL 50, DEN 85, DAL 26, NYK 72) are complete', () => {
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
+  const playersMap = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
 
+  assert.equal(byKey.get('MIA_1997')?.playerIds.length, 5);
+  assert.equal(byKey.get('PHI_1977')?.playerIds.length, 5);
+  assert.equal(byKey.get('PHI_1989')?.playerIds.length, 5);
+  assert.equal(byKey.get('BOS_1957')?.playerIds.length, 5);
+  assert.equal(byKey.get('GSW_2017')?.playerIds.length, 6);
+  assert.equal(byKey.get('MNL_1950')?.playerIds.length, 5);
+  assert.equal(byKey.get('DEN_1985')?.playerIds.length, 5);
+  assert.equal(byKey.get('DAL_2026')?.playerIds.length, 5);
+  assert.equal(byKey.get('NYK_1972')?.playerIds.length, 6);
+
+  assert.equal(playersMap['scr_mourning_mia_1997']?.ovr, 93);
+  assert.equal(playersMap['scr_erving_phi_1977']?.ovr, 94);
+  assert.equal(playersMap['scr_barkley_phi_1989']?.ovr, 97);
+  assert.equal(playersMap['scr_cousy_bos_1957']?.ovr, 96);
+  assert.equal(playersMap['scr_russell_bos_1957']?.ovr, 94);
+  assert.equal(playersMap['scr_durant_gsw_2017']?.ovr, 98);
+  assert.equal(playersMap['scr_mikan_mnl_1950']?.ovr, 98);
+  assert.equal(playersMap['scr_english_den_1985']?.ovr, 95);
+  assert.equal(playersMap['scr_kyrie_dal_2026']?.ovr, 90);
+  assert.equal(playersMap['scr_flagg_dal_2026']?.ovr, 88);
+  assert.equal(playersMap['scr_frazier_nyk_1972']?.ovr, 92);
+
+  // Historic OFF includes 2017 GSW and 2026 DAL, while excluding classic squads
+  const eligible2017Modern = getEligibleSquads(BASE_PLAYERS, false, [2017], new Set(), new Set());
+  assert.ok(eligible2017Modern.some((s) => s.key === 'GSW_2017'));
+  const eligible2026Modern = getEligibleSquads(BASE_PLAYERS, false, [2026], new Set(), new Set());
+  assert.ok(eligible2026Modern.some((s) => s.key === 'DAL_2026'));
+});

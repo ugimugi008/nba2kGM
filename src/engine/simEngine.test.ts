@@ -239,7 +239,7 @@ test('secondary positions support versatile stars across LineupLab & Chemistry',
 
 test('out-of-position starters drop -3 OVR (1 slot off) or -4 OVR (2+ slots off) and reduce team ratings', () => {
   const curry = playersMap['curry_2k16'];
-  const shaq = playersMap['shaq_01'];
+  const gobert = playersMap['gobert_2k20'];
 
   // Curry is PG / SG -> 0 at PG/SG, -3 at SF, -4 at PF/C
   assert.equal(getPositionMismatchPenalty(curry, 'PG'), 0);
@@ -249,11 +249,11 @@ test('out-of-position starters drop -3 OVR (1 slot off) or -4 OVR (2+ slots off)
   assert.equal(getPositionMismatchPenalty(curry, 'C'), 4);
   assert.equal(getEffectiveOvr(curry, 'C'), curry.ovr - 4);
 
-  // Shaq is C -> 0 at C, -3 at PF, -4 at SF/SG/PG
-  assert.equal(getPositionMismatchPenalty(shaq, 'C'), 0);
-  assert.equal(getPositionMismatchPenalty(shaq, 'PF'), 3);
-  assert.equal(getPositionMismatchPenalty(shaq, 'PG'), 4);
-  assert.equal(getEffectiveOvr(shaq, 'PF'), shaq.ovr - 3);
+  // Gobert is pure C -> 0 at C, -3 at PF, -4 at SF/SG/PG
+  assert.equal(getPositionMismatchPenalty(gobert, 'C'), 0);
+  assert.equal(getPositionMismatchPenalty(gobert, 'PF'), 3);
+  assert.equal(getPositionMismatchPenalty(gobert, 'PG'), 4);
+  assert.equal(getEffectiveOvr(gobert, 'PF'), gobert.ovr - 3);
 
   const naturalIds = [
     'curry_2k16', // PG

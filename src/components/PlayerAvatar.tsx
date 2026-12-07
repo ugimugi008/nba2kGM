@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { getNbaHeadshotUrl, TEAM_COLORS } from '../data/players';
+import { useEffect, useState } from 'react';
+import { TEAM_COLORS } from '../data/players';
+import { getClassicHeadshotUrl, resolvePlayerHeadshotUrl } from '../data/classicHeadshots';
 import { PlayerCard } from '../types/game';
 import { useNbaCdnAvailable } from '../utils/headshotStatus';
 
@@ -16,10 +17,17 @@ const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
 };
 
 export function PlayerAvatar({ player, size = 'md' }: PlayerAvatarProps) {
-  const [imgFailed, setImgFailed] = useState(false);
   const cdnAvailable = useNbaCdnAvailable();
-  const url = cdnAvailable ? getNbaHeadshotUrl(player.nbaId) : null;
+  const primaryUrl = resolvePlayerHeadshotUrl(player, cdnAvailable);
+  const classicUrl = getClassicHeadshotUrl(player.name);
+  const [activeUrl, setActiveUrl] = useState<string | null>(primaryUrl);
+  const [imgFailed, setImgFailed] = useState(false);
   const palette = TEAM_COLORS[player.teamAbbr] ?? { bg: '#1E293B', accent: '#F97316' };
+
+  useEffect(() => {
+    setActiveUrl(primaryUrl);
+    setImgFailed(false);
+  }, [primaryUrl]);
 
   const initials = player.name
     .split(' ')
@@ -29,6 +37,14 @@ export function PlayerAvatar({ player, size = 'md' }: PlayerAvatarProps) {
     .join('')
     .toUpperCase();
 
+  const handleImgError = () => {
+    if (activeUrl !== classicUrl && classicUrl) {
+      setActiveUrl(classicUrl);
+      return;
+    }
+    setImgFailed(true);
+  };
+
   return (
     <div
       className={`relative shrink-0 rounded-lg overflow-hidden border border-white/15 flex items-end justify-center select-none ${SIZE_CLASSES[size]}`}
@@ -36,12 +52,13 @@ export function PlayerAvatar({ player, size = 'md' }: PlayerAvatarProps) {
         background: `linear-gradient(160deg, ${palette.bg} 0%, #0F172A 100%)`,
       }}
     >
-      {url && !imgFailed ? (
+      {activeUrl && !imgFailed ? (
         <img
-          src={url}
+          src={activeUrl}
           alt={player.name}
+          loading="lazy"
           referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
+          onError={handleImgError}
           className="w-full h-full object-cover object-top"
         />
       ) : (
