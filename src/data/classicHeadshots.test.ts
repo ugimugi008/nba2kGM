@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE_PLAYERS } from './players';
 import {
+  CDN_NON_PLAYER_NBA_IDS,
   CDN_SILHOUETTE_NBA_IDS,
   CLASSIC_HEADSHOT_URLS_BY_NAME,
   getClassicHeadshotUrl,
@@ -13,13 +14,9 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
 
   // Players whose nbaId returns 4937-byte silhouette on cdn.nba.com must resolve to Wikimedia URLs
   for (const [id, name] of [
-    ['scr_thardaway_mia_1997', 'Tim Hardaway'],
     ['scr_mcginnis_phi_1977', 'George McGinnis'],
-    ['scr_dcollins_phi_1977', 'Doug Collins'],
     ['scr_hbibby_phi_1977', 'Henry Bibby'],
     ['scr_wbfree_phi_1977', 'World B. Free'],
-    ['scr_cheeks_phi_1989', 'Maurice Cheeks'],
-    ['scr_gminski_phi_1989', 'Mike Gminski'],
     ['scr_sharman_bos_1957', 'Bill Sharman'],
     ['scr_loscutoff_bos_1957', 'Jim Loscutoff'],
     ['scr_heinsohn_bos_1957', 'Tom Heinsohn'],
@@ -27,7 +24,6 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_mikkelsen_mnl_1950', 'Vern Mikkelsen'],
     ['scr_carlson_mnl_1950', 'Don Carlson'],
     ['scr_ferrin_mnl_1950', 'Arnie Ferrin'],
-    ['scr_english_den_1985', 'Alex English'],
     ['scr_lever_den_1985', 'Fat Lever'],
     ['scr_lucas_nyk_1972', 'Jerry Lucas'],
     ['scr_debusschere_nyk_1972', 'Dave DeBusschere'],
@@ -79,4 +75,45 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
       `Invalid classic headshot domain for ${name}: ${url}`
     );
   }
+});
+
+test('only playing-era photos: post-career NBA headshots are replaced, no-photo players get the badge', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+
+  // Silhouette players with no free playing-era photo resolve to null (initials badge),
+  // never to a coaching / broadcasting / present-day picture.
+  for (const [id, name] of [
+    ['scr_thardaway_mia_1997', 'Tim Hardaway'],
+    ['scr_dcollins_phi_1977', 'Doug Collins'],
+    ['scr_cheeks_phi_1989', 'Maurice Cheeks'],
+    ['scr_gminski_phi_1989', 'Mike Gminski'],
+    ['scr_english_den_1985', 'Alex English'],
+  ]) {
+    const card = byId[id];
+    assert.equal(card?.name, name);
+    assert.equal(resolvePlayerHeadshotUrl(card, true), null, `${name} should show the initials badge`);
+  }
+
+  // Players whose NBA CDN headshot is a coach/staff/recent photo never use the CDN image.
+  const nonPlayerCards = BASE_PLAYERS.filter((p) => CDN_NON_PLAYER_NBA_IDS.has(p.nbaId));
+  assert.ok(nonPlayerCards.length >= 13);
+  for (const card of nonPlayerCards) {
+    const url = resolvePlayerHeadshotUrl(card, true);
+    assert.ok(url === null || !url.includes('cdn.nba.com'), `${card.name} must not use the post-career CDN headshot`);
+  }
+  assert.ok(resolvePlayerHeadshotUrl(nonPlayerCards.find((p) => p.name === 'Steve Nash')!, true)?.includes('wikimedia'));
+
+  // Corrected NBA IDs (they previously pointed at Chris Webber / Hersey Hawkins / Michael Cooper).
+  assert.equal(byId['ksmith_94']?.nbaId, '181');
+  assert.equal(byId['scr_augmon_por_2000']?.nbaId, '278');
+  assert.equal(BASE_PLAYERS.find((p) => p.name === 'Wayne Cooper')?.nbaId, '76441');
+  const sharedIds = new Map<string, Set<string>>();
+  for (const p of BASE_PLAYERS) {
+    if (!p.nbaId) continue;
+    const names = sharedIds.get(p.nbaId) ?? new Set<string>();
+    names.add(p.name);
+    sharedIds.set(p.nbaId, names);
+  }
+  const dupes = [...sharedIds.entries()].filter(([, n]) => n.size > 1).map(([id, n]) => `${id}: ${[...n].join(' / ')}`);
+  assert.deepEqual(dupes, [], 'Each NBA ID should belong to one player');
 });

@@ -292,7 +292,7 @@ var SPIN_SQUAD_PLAYERS = [
     defense: 72,
     rebounding: 48,
     threePtTendency: 48,
-    nbaId: "185",
+    nbaId: "181",
     jersey: "30"
   },
   {
@@ -8939,7 +8939,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     defense: 83,
     rebounding: 62,
     threePtTendency: 24,
-    nbaId: "248",
+    nbaId: "278",
     jersey: "2"
   },
   // --- 1984-85 MILWAUKEE BUCKS ---
@@ -11212,7 +11212,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     defense: 86,
     rebounding: 85,
     threePtTendency: 0,
-    nbaId: "76444",
+    nbaId: "76441",
     jersey: "42"
   },
   {

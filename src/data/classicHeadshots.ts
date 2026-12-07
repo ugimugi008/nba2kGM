@@ -2,150 +2,158 @@
  * Verified classic portrait URLs (Wikimedia Commons) and exact set of NBA IDs
  * for which cdn.nba.com returns HTTP 200 with a 4937-byte blank silhouette PNG.
  */
-export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","22","44","84","90","96","109","121","137","140","145","177","180","187","213","215","234","243","244","246","270","271","295","296","349","361","369","381","412","436","467","469","703","714","717","727","788","892","896","899","913","935","965","1454","1536","1712","1729","1733","1740","1885","1888","1890","1904","1905","1952","2041","2202","2217","2229","2246","2404","2430","2443","2501","2554","2557","76011","76015","76105","76168","76238","76253","76342","76359","76373","76385","76414","76444","76489","76508","76524","76533","76542","76618","76620","76649","76673","76674","76709","76753","76821","76838","76843","76912","76988","77030","77087","77141","77166","77174","77177","77185","77333","77346","77373","77394","77411","77419","77431","77474","77525","77535","77550","77554","77558","77593","77626","77630","77685","77692","77819","77867","77886","77974","77987","78014","78122","78350","78440","101115","101126","101154","200750","201175","202361"]);
+export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","22","44","84","90","96","109","121","137","140","145","177","180","187","213","215","234","243","244","246","270","271","295","296","349","361","369","381","412","436","467","469","703","714","717","727","788","892","896","899","913","935","965","1454","1536","1712","1729","1733","1740","1885","1888","1890","1904","1905","1952","2041","2202","2217","2229","2246","2404","2430","2443","2501","2554","2557","76011","76015","76105","76168","76238","76253","76342","76359","76373","76385","76414","76444","76489","76508","76524","76533","76542","76618","76620","76649","76673","76674","76709","76753","76821","76838","76843","76912","76988","77030","77087","77141","77166","77174","77177","77185","77333","77346","77373","77394","77411","77419","77431","77474","77525","77535","77550","77554","77558","77593","77626","77630","77685","77692","77819","77867","77886","77974","77987","78014","78122","78350","78440","101115","101126","101154","200750","201175","202361","181","278","76441"]);
 
+/**
+ * NBA IDs whose cdn.nba.com "latest" headshot shows the person after their
+ * playing career (coach / front-office / recent photo). For these we use the
+ * playing-era Wikimedia portrait below, or the initials badge if there is none.
+ */
+export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
+  "76003", // Kareem Abdul-Jabbar
+  "959", // Steve Nash
+  "1497", // Chauncey Billups
+  "1891", // Jason Terry
+  "2571", // Leandro Barbosa
+  "722", // Corliss Williamson
+  "757", // Damon Stoudamire
+  "17", // Clyde Drexler
+  "699", // Brent Barry
+  "200755", // JJ Redick
+  "202689", // Kemba Walker
+  "201960", // DeMarre Carroll
+  "201147", // Corey Brewer
+]);
+
+/**
+ * Playing-era portraits only (photo taken while the player was active, or a
+ * college/rookie photo for older legends). Players with no free playing-era
+ * photo on Wikimedia Commons are intentionally absent and show the initials badge.
+ */
 export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
-  "Aaron McKie": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/AaronMckie.RobertJosephCruz.RJCPictures.jpg/330px-AaronMckie.RobertJosephCruz.RJCPictures.jpg",
   "Al Harrington": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Al_Harrington_Nuggets.jpg/330px-Al_Harrington_Nuggets.jpg",
-  "Alex English": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Alex_English.jpg/330px-Alex_English.jpg",
+  "Alonzo Mourning": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Alonzo_Mourning.jpg/330px-Alonzo_Mourning.jpg",
   "Andray Blatche": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Andray_Blatche_Nets.jpg/330px-Andray_Blatche_Nets.jpg",
-  "Andrei Kirilenko": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Andrei_Kirilenko_in_2024.jpg/330px-Andrei_Kirilenko_in_2024.jpg",
+  "Andrei Kirilenko": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Kirilenko_%28cropped%29.jpg/330px-Kirilenko_%28cropped%29.jpg",
   "Andrew Bynum": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Andrew_Bynum_Mar-2012.jpg/330px-Andrew_Bynum_Mar-2012.jpg",
-  "Andrew Toney": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Andrew_Toney_Philly_HOF.jpg/330px-Andrew_Toney_Philly_HOF.jpg",
-  "Antawn Jamison": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/2019_Antawn_Jamison_%2848824316652%29_%28cropped%29.jpg/330px-2019_Antawn_Jamison_%2848824316652%29_%28cropped%29.jpg",
-  "Antonio Davis": "https://upload.wikimedia.org/wikipedia/commons/b/bb/AD33Cincy2009_%28cropped%29.jpg",
+  "Andrew Toney": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/AndrewToney1.png/330px-AndrewToney1.png",
+  "Antawn Jamison": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/33/Antawn_Jamison_Wizards_2006-07.jpg/330px-Antawn_Jamison_Wizards_2006-07.jpg",
   "Armon Gilliam": "https://upload.wikimedia.org/wikipedia/commons/f/fa/Armon_Gilliam_-_Phoenix_Suns.jpg",
   "Arnie Ferrin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Arnie_Ferrin.jpg/330px-Arnie_Ferrin.jpg",
   "Arvydas Sabonis": "https://upload.wikimedia.org/wikipedia/commons/3/38/Arvydas_Sabonis.jpg",
-  "Bill Bradley": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Sen._Bill_Bradley_%28NJ%29_%28cropped%29.jpg/330px-Sen._Bill_Bradley_%28NJ%29_%28cropped%29.jpg",
-  "Bill Cartwright": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/NBA_Champion_Bill_Cartwright_Celebrates_Launch_of_New_Book_at_College_of_DuPage_%2854292035685%29.jpg/330px-NBA_Champion_Bill_Cartwright_Celebrates_Launch_of_New_Book_at_College_of_DuPage_%2854292035685%29.jpg",
-  "Bill Laimbeer": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Bill_Laimbeer_2_%28cropped%29.jpg/330px-Bill_Laimbeer_2_%28cropped%29.jpg",
+  "Bill Bradley": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/1965%E2%80%9366_Simmenthal_Milano_-_Bill_Bradley.jpg/330px-1965%E2%80%9366_Simmenthal_Milano_-_Bill_Bradley.jpg",
+  "Bill Cartwright": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Bill_Cartwright_-_Chicago_Bulls%2C_March_28%2C_1991_%28cropped%29.jpg",
+  "Bill Russell": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Bill_russell_dribbling_%28cropped%29.jpg/330px-Bill_russell_dribbling_%28cropped%29.jpg",
   "Bill Sharman": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/SharmanatUSCjpeg.jpeg/330px-SharmanatUSCjpeg.jpeg",
+  "Bill Walton": "https://upload.wikimedia.org/wikipedia/commons/d/db/Walton_Lipofsky_%281_of_1%29.JPG",
   "Billy Cunningham": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Billy_Cunningham_65-72.JPG/330px-Billy_Cunningham_65-72.JPG",
+  "Bob Cousy": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Bob_Cousy_%281%29.jpeg/330px-Bob_Cousy_%281%29.jpeg",
+  "Bob Pettit": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Bob_Pettit_1961.jpeg/330px-Bob_Pettit_1961.jpeg",
   "Bobby Jones": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/BobbyJones2.jpg/330px-BobbyJones2.jpg",
-  "Brad Daugherty": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Brad_Daugherty_NASCAR_Photography_By_Darryl_Moran_%28cropped%29.jpg/330px-Brad_Daugherty_NASCAR_Photography_By_Darryl_Moran_%28cropped%29.jpg",
   "Brandon Roy": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Brandon_Roy_pregame_%28cropped%29.jpg/330px-Brandon_Roy_pregame_%28cropped%29.jpg",
   "Brendan Haywood": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/B_Haywood_-_Wizards_vs_Cavs_2009-04-02.jpg/330px-B_Haywood_-_Wizards_vs_Cavs_2009-04-02.jpg",
-  "Buck Williams": "https://upload.wikimedia.org/wikipedia/commons/5/53/Buck_Williams_-_Defense.gov_News_Photo_060406-N-0696M-015_%28cropped%29.jpg",
-  "Byron Scott": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Byron_Scott_%28cropped%29.jpg/330px-Byron_Scott_%28cropped%29.jpg",
+  "Brent Barry": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Brent_Barry.jpg",
+  "Byron Scott": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Byron_scott_91_camp_cropped.png/330px-Byron_scott_91_camp_cropped.png",
   "Carlos Boozer": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Carlos_Boozer.jpg/330px-Carlos_Boozer.jpg",
+  "Charles Barkley": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Barkley_Lipofsky.jpg",
   "Charlie Ward": "https://upload.wikimedia.org/wikipedia/commons/e/e2/Charlie_Ward_1991.jpg",
+  "Chauncey Billups": "https://upload.wikimedia.org/wikipedia/commons/d/da/Billups.jpg",
   "Chet Walker": "https://upload.wikimedia.org/wikipedia/commons/a/a8/Chet_Walker_1975.jpeg",
   "Chris Wilcox": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Chris_Wilcox.jpg/330px-Chris_Wilcox.jpg",
   "Cliff Hagan": "https://upload.wikimedia.org/wikipedia/commons/c/c2/Cliff_Hagan_1961.jpg",
+  "Corey Brewer": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/20140101_Corey_Brewer.JPG/330px-20140101_Corey_Brewer.JPG",
+  "Corliss Williamson": "https://upload.wikimedia.org/wikipedia/commons/9/90/Corliss_Williamson_Sixers_%28cropped%29.jpg",
   "Craig Ehlo": "https://upload.wikimedia.org/wikipedia/commons/3/38/87-88_Cle_Cavs_%28cropped%29.png",
   "Craig Hodges": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Craig_Hodges_at_the_White_House_%28cropped%29.jpg/330px-Craig_Hodges_at_the_White_House_%28cropped%29.jpg",
-  "Danny Ainge": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/Danny%2C_calm_as_always.jpg/330px-Danny%2C_calm_as_always.jpg",
   "Darius Songaila": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ec/Darius_Songaila_Wizards.jpg/330px-Darius_Songaila_Wizards.jpg",
   "Darrall Imhoff": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Darrall_Imhoff.png/330px-Darrall_Imhoff.png",
   "Darryn Peterson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/DARRYN_PETERSON_sets_up_for_a_shot_against_the_LA_Clippers%2C_November_17%2C_2026.jpg/330px-DARRYN_PETERSON_sets_up_for_a_shot_against_the_LA_Clippers%2C_November_17%2C_2026.jpg",
   "Dave DeBusschere": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Dave_DeBusschere.jpeg/330px-Dave_DeBusschere.jpeg",
+  "DeMarre Carroll": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/DeMarre_Carroll_2018.jpg/330px-DeMarre_Carroll_2018.jpg",
   "Dennis Johnson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Dennis_Johnson_Lipofsky.jpg/330px-Dennis_Johnson_Lipofsky.jpg",
   "Derek Fisher": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Derek_Fisher_2010.jpg/330px-Derek_Fisher_2010.jpg",
-  "Detlef Schrempf": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Detlef_Schrempf_at_NBA_All-Star_Center_Court_2016_%2824742228990%29.jpg/330px-Detlef_Schrempf_at_NBA_All-Star_Center_Court_2016_%2824742228990%29.jpg",
   "Devean George": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Devean_George_Feb_24_2008_crop.jpg/330px-Devean_George_Feb_24_2008_crop.jpg",
   "Dick Barnett": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Dick_Barnett.jpeg",
-  "Doc Rivers": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Rivers_76ers.jpg/330px-Rivers_76ers.jpg",
+  "Dominique Wilkins": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Dominqiue_Slam_Dunk_Contest.jpg/330px-Dominqiue_Slam_Dunk_Contest.jpg",
   "Don Carlson": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Don_Carlson_1948.jpg",
-  "Doug Collins": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Doug_Collins_gestures.jpg/330px-Doug_Collins_gestures.jpg",
   "Earl Monroe": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Earl_Monroe_WSSU.jpg/330px-Earl_Monroe_WSSU.jpg",
   "Ed Macauley": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Ed_macauley_1948_photo_cropped.jpg/330px-Ed_macauley_1948_photo_cropped.jpg",
+  "Elgin Baylor": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Elgin_Baylor_Night_program-%28cropped%29.jpg/330px-Elgin_Baylor_Night_program-%28cropped%29.jpg",
   "Eric Snow": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Eric_Snow.jpg/330px-Eric_Snow.jpg",
   "Etan Thomas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Etan_Thomas.jpg/330px-Etan_Thomas.jpg",
   "Fat Lever": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fat_Lever.jpg",
-  "Gail Goodrich": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/GailGoodrich-cropped.JPEG/330px-GailGoodrich-cropped.JPEG",
+  "Gail Goodrich": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Gail_Goodrich_LA_Lakers.jpeg/330px-Gail_Goodrich_LA_Lakers.jpeg",
   "George McGinnis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/George_McGinnis.png/330px-George_McGinnis.png",
+  "George Mikan": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/George_Mikan_1948_Bowman.jpg/330px-George_Mikan_1948_Bowman.jpg",
   "Glen Davis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Glen_Davis_Washington_at_Orlando_055.jpg/330px-Glen_Davis_Washington_at_Orlando_055.jpg",
+  "Hal Greer": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Hal_Greer_1969.jpeg/330px-Hal_Greer_1969.jpeg",
   "Henry Bibby": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Henry_Bibby_playing_against_Santa_Clara%2C_1972_%28cropped%29.jpg/330px-Henry_Bibby_playing_against_Santa_Clara%2C_1972_%28cropped%29.jpg",
-  "Horace Grant": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Horace_Grant_2014_2.jpg/330px-Horace_Grant_2014_2.jpg",
-  "James Worthy": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/James_Worthy_2011_%28cropped%29.webp/330px-James_Worthy_2011_%28cropped%29.webp",
-  "Jason Kidd": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Jason_Kidd_Nets_coach_cropped.jpg/330px-Jason_Kidd_Nets_coach_cropped.jpg",
+  "JJ Redick": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/J._J._Redick.jpg/330px-J._J._Redick.jpg",
+  "Jason Kidd": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Jason_Kidd_mavs_allison.jpg/330px-Jason_Kidd_mavs_allison.jpg",
   "Jason Richardson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Jason_Richardson.jpg/330px-Jason_Richardson.jpg",
-  "Jerome Kersey": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/US_Navy_030328-N-3503M-001_Former_NBA_player_Jerome_Kersey_addresses_a_group_of_kids_on_the_basketball_court_in_the_Naval_Air_Facility%2C_Ranger_Gym_cropped.jpg/330px-US_Navy_030328-N-3503M-001_Former_NBA_player_Jerome_Kersey_addresses_a_group_of_kids_on_the_basketball_court_in_the_Naval_Air_Facility%2C_Ranger_Gym_cropped.jpg",
+  "Jason Terry": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Jason_Terry_3_%28cropped%29.jpg/330px-Jason_Terry_3_%28cropped%29.jpg",
   "Jerry Lucas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Jerry_Lucas_1961.jpeg/330px-Jerry_Lucas_1961.jpeg",
+  "Jerry West": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Jerry_West_1972.jpeg/330px-Jerry_West_1972.jpeg",
   "Jim Loscutoff": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Jim_Loscutoff%2C_Boston_Celtics.jpg/330px-Jim_Loscutoff%2C_Boston_Celtics.jpg",
   "Jim McMillian": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Jim_McMillian_Bologna.jpg",
-  "Jim Pollard": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Jim_Pollard.jpeg/330px-Jim_Pollard.jpeg",
-  "Joe Dumars": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Joe_Dumars.jpg",
-  "John Paxson": "https://upload.wikimedia.org/wikipedia/commons/7/75/John_Paxson_in_2009.jpeg",
-  "Johnny Dawkins": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Johnny_Dawkins_in_2010.jpg",
+  "Jim Pollard": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Jim_Pollard_1948.jpg",
+  "John Havlicek": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/John_Havliceck%2C_Boston_Celtics%2C_1960s.jpg/330px-John_Havliceck%2C_Boston_Celtics%2C_1960s.jpg",
   "Johnny Newman": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Johnny-Newman-circa-1993-1994.jpg/330px-Johnny-Newman-circa-1993-1994.jpg",
+  "Julius Erving": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Erving_Lipofsky.jpg",
   "K.C. Jones": "https://upload.wikimedia.org/wikipedia/commons/4/46/K.C._Jones_-_Boston_celtics_1960_%28cropped%29.JPG",
+  "Kareem Abdul-Jabbar": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Kareem-Abdul-Jabbar_Lipofsky_%28HQ%29_%28cropped%29_%28b%29.jpg/330px-Kareem-Abdul-Jabbar_Lipofsky_%28HQ%29_%28cropped%29_%28b%29.jpg",
   "Keith Erickson": "https://upload.wikimedia.org/wikipedia/commons/c/cb/Keith_Erickson_1976.JPG",
+  "Kemba Walker": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Kemba_Walker_%2831281786340%29_%28cropped%29.jpg/330px-Kemba_Walker_%2831281786340%29_%28cropped%29.jpg",
+  "Kenny Smith": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Kenny_cropped_92.jpg/330px-Kenny_cropped_92.jpg",
   "Kevin Willis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/KevinWillisMichigan.jpg/330px-KevinWillisMichigan.jpg",
   "Kurt Thomas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Kurt_Thomas_posing.jpg/330px-Kurt_Thomas_posing.jpg",
-  "Lamar Odom": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Lamar_Odom_2012_Shankbone.JPG/330px-Lamar_Odom_2012_Shankbone.JPG",
+  "Lamar Odom": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Lamar_Odom_2.jpg/330px-Lamar_Odom_2.jpg",
   "Landry Fields": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Landry_Fields_March_2012.jpg/330px-Landry_Fields_March_2012.jpg",
-  "Larry Johnson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Larry_Johnson_%28cropped%29.jpg/330px-Larry_Johnson_%28cropped%29.jpg",
   "Larry Nance": "https://upload.wikimedia.org/wikipedia/commons/2/26/Larry_Nance_-_Phoenix_Suns.jpg",
+  "Leandro Barbosa": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Lbarbosa.jpg/330px-Lbarbosa.jpg",
   "Luke Ridnour": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Luke_Ridnour.jpg/330px-Luke_Ridnour.jpg",
-  "Mark Aguirre": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/Mark_Aguirre_2007_%28cropped%29.jpg/330px-Mark_Aguirre_2007_%28cropped%29.jpg",
-  "Mark Jackson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Mark_Jackson_2013_%28cropped%29.jpg/330px-Mark_Jackson_2013_%28cropped%29.jpg",
-  "Mark Price": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Mark_Price_%28cropped%29.jpg/330px-Mark_Price_%28cropped%29.jpg",
-  "Maurice Cheeks": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Maurice_Cheeks.jpg/330px-Maurice_Cheeks.jpg",
+  "Mark Aguirre": "https://upload.wikimedia.org/wikipedia/commons/7/76/Lipofsky_Mark_Aguirre.jpg",
   "Mehmet Okur": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Mehmet_Okur_%28cropped%29.jpg/330px-Mehmet_Okur_%28cropped%29.jpg",
-  "Michael Cooper": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Michael_Cooper_%287834581%29_%28cropped%29.jpg/330px-Michael_Cooper_%287834581%29_%28cropped%29.jpg",
-  "Michael Finley": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Michael_Finley_042216_cropped.jpg/330px-Michael_Finley_042216_cropped.jpg",
+  "Michael Finley": "https://upload.wikimedia.org/wikipedia/commons/1/1e/Michael_Finley_Dallas_Mavericks_2005_%28cropped%29.jpg",
   "Mickael Pietrus": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Mickael_Pietrus.jpg/330px-Mickael_Pietrus.jpg",
-  "Mike Gminski": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Mike_Gminski.jpg/330px-Mike_Gminski.jpg",
   "Mike James": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/MikeJames.jpg/330px-MikeJames.jpg",
-  "Muggsy Bogues": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Muggsy_Bogues_%28250128-Z-KG453-1009%29_%28cropped%29.jpg/330px-Muggsy_Bogues_%28250128-Z-KG453-1009%29_%28cropped%29.jpg",
   "Nate Robinson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Nate_Robinson.jpg/330px-Nate_Robinson.jpg",
-  "Nick Anderson": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Nick_Anderson_2012.jpg",
+  "Oscar Robertson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Oscar_Robertson_1960.jpeg/330px-Oscar_Robertson_1960.jpeg",
   "Otis Thorpe": "https://upload.wikimedia.org/wikipedia/commons/9/95/Otis_Thorpe_1986-87.jpg",
-  "Patrick Ewing": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Patrick_Ewing_2021_%28cropped%29.jpg/330px-Patrick_Ewing_2021_%28cropped%29.jpg",
-  "Paul Pressey": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/PresseyBanquet2016.jpg/330px-PresseyBanquet2016.jpg",
+  "Patrick Ewing": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Patrick_Ewing_ca._1995.jpg/330px-Patrick_Ewing_ca._1995.jpg",
   "Raja Bell": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Raja_Bell_Suns_2007-08_%281%29.jpg/330px-Raja_Bell_Suns_2007-08_%281%29.jpg",
   "Rashard Lewis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Rashard_Lewis_Wizards_2.jpg/330px-Rashard_Lewis_Wizards_2.jpg",
   "Reggie Evans": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Reggie_evans_%28basketball%29.jpg/330px-Reggie_evans_%28basketball%29.jpg",
-  "Richard Dumas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Richard_Dumas_2020_%28cropped%29.jpg/330px-Richard_Dumas_2020_%28cropped%29.jpg",
-  "Richard Hamilton": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Richard_Hamilton_180422-D-SW162-1588_%2827762040388%29_%28cropped%29.jpg/330px-Richard_Hamilton_180422-D-SW162-1588_%2827762040388%29_%28cropped%29.jpg",
-  "Rick Fox": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Rick_Fox_%2840679251643%29_%28cropped%29.jpg/330px-Rick_Fox_%2840679251643%29_%28cropped%29.jpg",
+  "Richard Hamilton": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Hamilton_free_throw.jpg/330px-Hamilton_free_throw.jpg",
+  "Rick Fox": "https://upload.wikimedia.org/wikipedia/commons/9/90/Lipofsky-Rick_Fox.jpg",
   "Ricky Davis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Ricky_Davis_2007-12-30.jpg/330px-Ricky_Davis_2007-12-30.jpg",
-  "Rik Smits": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/RikSmits_headshot.jpg/330px-RikSmits_headshot.jpg",
-  "Robert Horry": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Robert_Horry_2012.jpg/330px-Robert_Horry_2012.jpg",
+  "Rik Smits": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Opdracht_GPD_Rick_Smits%2C_Bestanddeelnr_933-6989.jpg/330px-Opdracht_GPD_Rick_Smits%2C_Bestanddeelnr_933-6989.jpg",
+  "Robert Horry": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Robert_Horry.jpg/330px-Robert_Horry.jpg",
   "Rudy LaRusso": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Rudy_LaRusso.png/330px-Rudy_LaRusso.png",
   "Sam Jones": "https://upload.wikimedia.org/wikipedia/commons/6/6c/Sam_Jones%2C_Boston_Celtics%2C_1969.jpg",
-  "Sean Elliott": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Sean_Elliott_USDHHS_2008_Calendar.jpg/330px-Sean_Elliott_USDHHS_2008_Calendar.jpg",
+  "Sean Elliott": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Sean_Elliott_-_Arizona_Wildcats.jpg",
   "Shawn Marion": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Shawn_Marion_2013-03-27_%281%29.jpg/330px-Shawn_Marion_2013-03-27_%281%29.jpg",
-  "Sidney Moncrief": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Sidney_Moncrief_2015.jpg/330px-Sidney_Moncrief_2015.jpg",
+  "Sidney Moncrief": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Sidney_Moncrief_Arkansas.jpg/330px-Sidney_Moncrief_Arkansas.jpg",
   "Slater Martin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Slater_Martin_%281%29.jpeg/330px-Slater_Martin_%281%29.jpeg",
   "Spud Webb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Anthony_%27Spud%27_Webb_%28cropped%29.jpg/330px-Anthony_%27Spud%27_Webb_%28cropped%29.jpg",
   "Stephen Jackson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/StephenJacksonCrop.jpg/330px-StephenJacksonCrop.jpg",
-  "Terry Cummings": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Official_headshot_of_Terry_Cummings.jpg/330px-Official_headshot_of_Terry_Cummings.jpg",
-  "Terry Porter": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Terry_Porter.jpg/330px-Terry_Porter.jpg",
-  "Tim Hardaway": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/20150902_Quest_Multisport_clinic_Tim_Hardaway_%281%29.JPG/330px-20150902_Quest_Multisport_clinic_Tim_Hardaway_%281%29.JPG",
-  "Tom Gugliotta": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Gugliotta%2C_Tom_%282008%29.jpg/330px-Gugliotta%2C_Tom_%282008%29.jpg",
-  "Tom Heinsohn": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Tom_heinsohn_press_photo_1970.jpg/330px-Tom_heinsohn_press_photo_1970.jpg",
-  "Tree Rollins": "https://upload.wikimedia.org/wikipedia/commons/2/24/Tree_Rollins_2012.jpg",
+  "Steve Nash": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/SteveNash3_%28cropped%29.jpg/330px-SteveNash3_%28cropped%29.jpg",
+  "Tom Heinsohn": "https://upload.wikimedia.org/wikipedia/commons/0/05/Tom_Heinsohn.jpg",
   "Vern Mikkelsen": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Vern_Mikkelsen.jpeg/330px-Vern_Mikkelsen.jpeg",
-  "Vernon Maxwell": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Vernon_Maxwell_Broken_Play_2023.png/330px-Vernon_Maxwell_Broken_Play_2023.png",
+  "Walt Frazier": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/Walt_Frazier_1977.jpeg/330px-Walt_Frazier_1977.jpeg",
   "Walter Davis": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Walter_Davis_-_Phoenix_Suns.jpg",
-  "World B. Free": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/World_B_Free.jpg/330px-World_B_Free.jpg",
-  "George Mikan": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/George_Mikan_1945.jpeg/330px-George_Mikan_1945.jpeg",
-  "Bob Cousy": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Bob_Cousy_%281%29.jpeg/330px-Bob_Cousy_%281%29.jpeg",
-  "Bill Russell": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Bill_russell_dribbling_%28cropped%29.jpg/330px-Bill_russell_dribbling_%28cropped%29.jpg",
-  "Julius Erving": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Julius_Erving_2016.jpg/330px-Julius_Erving_2016.jpg",
-  "Walt Frazier": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Walt_Frazier_%28cropped%29.jpg/330px-Walt_Frazier_%28cropped%29.jpg",
   "Willis Reed": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Willis_Reed_1972_publicity_photo.jpg/330px-Willis_Reed_1972_publicity_photo.jpg",
-  "Alonzo Mourning": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Alonzo_Mourning.jpg/330px-Alonzo_Mourning.jpg",
-  "Charles Barkley": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Charles_Barkley_in_2026.jpg/330px-Charles_Barkley_in_2026.jpg",
-  "Jerry West": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Jerry_West_1972.jpeg/330px-Jerry_West_1972.jpeg",
-  "Elgin Baylor": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Elgin_Baylor_Night_program-%28cropped%29.jpg/330px-Elgin_Baylor_Night_program-%28cropped%29.jpg",
-  "Bob Pettit": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Bob_Pettit_1961.jpeg/330px-Bob_Pettit_1961.jpeg",
   "Wilt Chamberlain": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Wilt_Chamberlain_1960_%28cropped%29_%28cropped%29.jpg/330px-Wilt_Chamberlain_1960_%28cropped%29_%28cropped%29.jpg",
-  "Kareem Abdul-Jabbar": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Kareem_Abdul-Jabbar_May_2014.jpg/330px-Kareem_Abdul-Jabbar_May_2014.jpg",
-  "Oscar Robertson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Oscar_Robertson_2024.jpg/330px-Oscar_Robertson_2024.jpg",
-  "Hal Greer": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Hal_Greer_1969.jpeg/330px-Hal_Greer_1969.jpeg",
-  "John Havlicek": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/John_Havliceck%2C_Boston_Celtics%2C_1960s.jpg/330px-John_Havliceck%2C_Boston_Celtics%2C_1960s.jpg",
-  "Bill Walton": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Bill_walton_blazers_photo.jpg/330px-Bill_walton_blazers_photo.jpg",
-  "Moses Malone": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Moses_Malone_cropped_portrait.jpg/330px-Moses_Malone_cropped_portrait.jpg",
-  "Isiah Thomas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Isiah_Thomas_2007_%28cropped%29.jpg/330px-Isiah_Thomas_2007_%28cropped%29.jpg",
-  "Dominique Wilkins": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/Dominique_Wilkins_2022.jpg/330px-Dominique_Wilkins_2022.jpg",
+  "World B. Free": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/LloydFree2.jpg/330px-LloydFree2.jpg",
 };
 
 export function isCdnSilhouetteNbaId(nbaId: string): boolean {
   return Boolean(nbaId) && CDN_SILHOUETTE_NBA_IDS.has(nbaId);
+}
+
+/** True when the NBA CDN headshot should not be shown (blank silhouette or post-career photo). */
+export function isCdnHeadshotUnusable(nbaId: string): boolean {
+  return isCdnSilhouetteNbaId(nbaId) || CDN_NON_PLAYER_NBA_IDS.has(nbaId);
 }
 
 export function getClassicHeadshotUrl(playerName: string): string | null {
@@ -156,7 +164,7 @@ export function resolvePlayerHeadshotUrl(
   player: { name: string; nbaId: string },
   cdnAvailable: boolean
 ): string | null {
-  if (cdnAvailable && player.nbaId && !isCdnSilhouetteNbaId(player.nbaId)) {
+  if (cdnAvailable && player.nbaId && !isCdnHeadshotUnusable(player.nbaId)) {
     return `https://cdn.nba.com/headshots/nba/latest/260x190/${player.nbaId}.png`;
   }
   return getClassicHeadshotUrl(player.name);

@@ -308,7 +308,7 @@ export const SPIN_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 72,
     rebounding: 48,
     threePtTendency: 48,
-    nbaId: '185',
+    nbaId: '181',
     jersey: '30',
   },
   {
