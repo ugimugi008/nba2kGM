@@ -24,6 +24,7 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
   "201960", // DeMarre Carroll
   "201147", // Corey Brewer
   "76804", // George Gervin
+  "1517", // Bobby Jackson (now an NBA assistant coach)
 ]);
 
 /**
@@ -31,7 +32,26 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
  * college/rookie photo for older legends). Players with no free playing-era
  * photo on Wikimedia Commons are intentionally absent and show the initials badge.
  */
+/**
+ * Classic-era NBA IDs added without a live cdn.nba.com check. About 80% of verified
+ * pre-1990 IDs return the blank silhouette, so these are treated as unusable until
+ * checked: they show a playing-era Wikimedia photo if we have one, else the initials badge.
+ */
+export const CDN_UNVERIFIED_CLASSIC_NBA_IDS: ReadonlySet<string> = new Set([
+  "78532", // Jamaal Wilkes
+  "77721", // Norm Nixon
+  "76392", // Jim Chones
+  "76981", // Spencer Haywood
+  "77487", // Cedric Maxwell
+  "76054", // Nate Archibald
+  "76993", // Gerald Henderson Sr.
+  "76296", // Quinn Buckner
+  "78482", // Scott Wedman
+]);
+
 export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
+  "Nate Archibald": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Nate_Archibald_1974.jpeg/330px-Nate_Archibald_1974.jpeg",
+  "Jamaal Wilkes": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Jamaal_Wilkes_cropped.JPG",
   "Al Harrington": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Al_Harrington_Nuggets.jpg/330px-Al_Harrington_Nuggets.jpg",
   "Alonzo Mourning": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Alonzo_Mourning.jpg/330px-Alonzo_Mourning.jpg",
   "Andray Blatche": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Andray_Blatche_Nets.jpg/330px-Andray_Blatche_Nets.jpg",
@@ -159,7 +179,7 @@ export function isCdnSilhouetteNbaId(nbaId: string): boolean {
 
 /** True when the NBA CDN headshot should not be shown (blank silhouette or post-career photo). */
 export function isCdnHeadshotUnusable(nbaId: string): boolean {
-  return isCdnSilhouetteNbaId(nbaId) || CDN_NON_PLAYER_NBA_IDS.has(nbaId);
+  return isCdnSilhouetteNbaId(nbaId) || CDN_NON_PLAYER_NBA_IDS.has(nbaId) || CDN_UNVERIFIED_CLASSIC_NBA_IDS.has(nbaId);
 }
 
 export function getClassicHeadshotUrl(playerName: string): string | null {

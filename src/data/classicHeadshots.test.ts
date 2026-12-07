@@ -127,3 +127,12 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
   const dupes = [...sharedIds.entries()].filter(([, n]) => n.size > 1).map(([id, n]) => `${id}: ${[...n].join(' / ')}`);
   assert.deepEqual(dupes, [], 'Each NBA ID should belong to one player');
 });
+
+test('classic IDs added without a CDN check never use cdn.nba.com', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  for (const id of ['scr_nixon_lal_1980', 'scr_maxwell_bos_1983', 'scr_wedman_bos_1984', 'scr_ghenderson_bos_1984']) {
+    assert.equal(resolvePlayerHeadshotUrl(byId[id], true), null, `${id} should show the badge`);
+  }
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_wilkes_lal_1980'], true)?.includes('wikimedia'));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_archibald_bos_1983'], true)?.includes('Nate_Archibald_1974'));
+});

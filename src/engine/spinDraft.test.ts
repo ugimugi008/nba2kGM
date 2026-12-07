@@ -315,7 +315,7 @@ test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are p
 
   // NBA 2K12 (1 team) & NBA 2K17 (1 team)
   assert.equal(byKey.get('CHI_2012')?.playerIds.length, 6);
-  assert.equal(byKey.get('UTA_2017')?.playerIds.length, 8);
+  assert.equal(byKey.get('UTA_2017')?.playerIds.length, 10); // + Ingles, Exum
 
   // NBA 2K9 (3 teams)
   assert.equal(byKey.get('UTA_2009')?.playerIds.length, 6);
@@ -333,7 +333,9 @@ test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are p
   assert.equal(playersMap['k13_jsmith_atl']?.ovr, 87);
   assert.equal(playersMap['k13_gortat_phx']?.ovr, 80);
   assert.equal(playersMap['k12_drose_chi']?.ovr, 92);
-  assert.equal(playersMap['k17_favors_uta']?.ovr, 85);
+  assert.equal(playersMap['k17_favors_uta']?.ovr, 79); // 2K17 in-season update (launch 85)
+  assert.equal(playersMap['k17_hayward_uta']?.ovr, 88);
+  assert.equal(playersMap['k17_gobert_uta']?.ovr, 89);
   assert.equal(playersMap['k9_deron_uta']?.ovr, 94);
   assert.equal(playersMap['k9_bdavis_lac']?.ovr, 89);
   assert.equal(playersMap['k9_brand_phi']?.ovr, 92);

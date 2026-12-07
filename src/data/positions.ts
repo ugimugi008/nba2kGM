@@ -246,6 +246,7 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Corey Brewer': ['SF', 'SG'],
   'Arron Afflalo': ['SG', 'SF'],
   'Gerald Henderson': ['SG', 'SF'],
+  'Gerald Henderson Sr.': ['PG', 'SG'],
   'Michael Kidd-Gilchrist': ['SF', 'PF'],
   'Kent Bazemore': ['SG', 'SF'],
   'Thabo Sefolosha': ['SF', 'SG'],

@@ -130,6 +130,13 @@ export const SEASON_FT_PCT_BY_ID: Record<string, number> = {
   k13_iguodala_den: 57,
   k17_hayward_uta: 84,
   k17_favors_uta: 62,
+  k17_ingles_uta: 74,
+  k17_hood_uta: 78,
+  k17_ghill_uta: 80,
+  k17_jjohnson_uta: 82,
+  k17_burks_uta: 77,
+  k17_diaw_uta: 74,
+  k17_exum_uta: 80,
   // Other distinct historic / modern seasons
   moses_83: 76,
   erving_83: 76,

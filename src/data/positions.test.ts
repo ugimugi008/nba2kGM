@@ -150,3 +150,24 @@ test('1958 St. Louis Hawks strict vs combo positions and classic additions match
   assert.equal(formatPlayerPositions(byId['k27_lendeborg_gsw']), 'SF / PF');
 });
 
+
+test("'80 Lakers: rookie Magic plays all five positions, and only Magic cards ever do", () => {
+  const magic80 = BASE_PLAYERS.find((p) => p.id === 'scr_magic_lal_1980');
+  assert.ok(magic80);
+  assert.deepEqual([...getPlayerPositions(magic80!)].sort(), ['C', 'PF', 'PG', 'SF', 'SG']);
+  const allFive = BASE_PLAYERS.filter((p) => getPlayerPositions(p).length === 5);
+  assert.ok(allFive.length >= 1);
+  for (const p of allFive) assert.equal(p.name, 'Magic Johnson', `${p.id} should not play all five positions`);
+});
+
+test("requested squads exist: '80 LAL, '83 BOS, '84 BOS, '08 HOU, and the 2K17 Jazz ratings", () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  const count = (suffix: string) => BASE_PLAYERS.filter((p) => p.id.endsWith(suffix)).length;
+  assert.equal(count('_lal_1980'), 7);
+  assert.equal(count('_bos_1983'), 8);
+  assert.equal(count('_bos_1984'), 9);
+  assert.equal(count('_hou_2008'), 9);
+  assert.equal(byId['k17_hayward_uta']?.ovr, 88);
+  assert.equal(byId['k17_gobert_uta']?.ovr, 89);
+  assert.ok(byId['k17_ingles_uta'] && byId['k17_exum_uta']);
+});
