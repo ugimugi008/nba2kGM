@@ -229,6 +229,18 @@ export const SEASON_FT_PCT_BY_ID: Record<string, number> = {
   scr_reed_nyk_1972: 70,
   scr_bradley_nyk_1972: 85,
   scr_monroe_nyk_1972: 79,
+  // 1976-77 Trail Blazers
+  scr_walton_por_1977: 70,
+  scr_mlucas_por_1977: 77,
+  scr_lhollins_por_1977: 75,
+  scr_bgross_por_1977: 85,
+  scr_twardzik_por_1977: 84,
+  // 1985-86 Bulls
+  scr_jordan_chi_1986: 84,
+  scr_gervin_chi_1986: 88,
+  scr_oakley_chi_1986: 66,
+  scr_sgreen_chi_1986: 78,
+  scr_dailey_chi_1986: 82,
 };
 
 /**
@@ -795,6 +807,28 @@ export const PLAYER_FT_PCT_BY_NAME: Record<string, number> = {
   waynecooper: 70,
   willisreed: 75,
   worldbfree: 75,
+  ajdybantsa: 78,
+  alexandresarr: 68,
+  bobgross: 82,
+  brandinpodziemski: 75,
+  collinmurrayboyles: 71,
+  danissjenkins: 80,
+  dariusacuffjr: 83,
+  davetwardzik: 84,
+  duncanrobinson: 88,
+  georgegervin: 84,
+  julianchampagnie: 86,
+  justinchampagnie: 73,
+  kyshawngeorge: 76,
+  lionelhollins: 75,
+  mauricelucas: 77,
+  maximeraynaud: 76,
+  paulreed: 76,
+  pellelarsson: 78,
+  preciousachiuwa: 64,
+  quintindailey: 80,
+  sidneygreen: 77,
+  yaxellendeborg: 76,
 };
 
 /**

@@ -134,6 +134,9 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Earl Monroe': ['PG', 'SG'],
   'Fat Lever': ['PG', 'SG'],
   'Don Carlson': ['PG', 'SG'],
+  'Quintin Dailey': ['PG', 'SG'],
+  'Daniss Jenkins': ['PG', 'SG'],
+  'Brandin Podziemski': ['SG', 'PG'],
 
   // Versatile Wings (SG / SF & SF / PF)
   'Michael Jordan': ['SG', 'PG', 'SF'],
@@ -294,6 +297,14 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Calvin Natt': ['PF', 'SF'],
   'T.R. Dunn': ['SG', 'SF'],
   'Arnie Ferrin': ['SG', 'SF'],
+  'George Gervin': ['SF', 'SG'],
+  'AJ Dybantsa': ['SF', 'PF'],
+  'Kyshawn George': ['SG', 'SF'],
+  'Justin Champagnie': ['PF', 'SF'],
+  'Julian Champagnie': ['PF', 'SF'],
+  'Pelle Larsson': ['SF', 'PG'],
+  'Duncan Robinson': ['SG', 'SF'],
+  'Yaxel Lendeborg': ['SF', 'PF'],
 
   // Versatile Bigs (PF / C & C / PF)
   'Tim Duncan': ['PF', 'C'],
@@ -438,6 +449,12 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Dave DeBusschere': ['PF', 'SF'],
   'Willis Reed': ['C', 'PF'],
   'Vern Mikkelsen': ['PF', 'C'],
+  'Charles Oakley': ['PF', 'C'],
+  'Sidney Green': ['PF', 'C'],
+  'Alexandre Sarr': ['C', 'PF'],
+  'Precious Achiuwa': ['PF', 'C'],
+  'Collin Murray-Boyles': ['C', 'PF'],
+  'Paul Reed': ['C', 'PF'],
 };
 
 const POS_INDEX: Record<Position, number> = {

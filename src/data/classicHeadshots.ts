@@ -2,7 +2,7 @@
  * Verified classic portrait URLs (Wikimedia Commons) and exact set of NBA IDs
  * for which cdn.nba.com returns HTTP 200 with a 4937-byte blank silhouette PNG.
  */
-export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","22","44","84","90","96","109","121","137","140","145","177","180","187","213","215","234","243","244","246","270","271","295","296","349","361","369","381","412","436","467","469","703","714","717","727","788","892","896","899","913","935","965","1454","1536","1712","1729","1733","1740","1885","1888","1890","1904","1905","1952","2041","2202","2217","2229","2246","2404","2430","2443","2501","2554","2557","76011","76015","76105","76168","76238","76253","76342","76359","76373","76385","76414","76444","76489","76508","76524","76533","76542","76618","76620","76649","76673","76674","76709","76753","76821","76838","76843","76912","76988","77030","77087","77141","77166","77174","77177","77185","77333","77346","77373","77394","77411","77419","77431","77474","77525","77535","77550","77554","77558","77593","77626","77630","77685","77692","77819","77867","77886","77974","77987","78014","78122","78350","78440","101115","101126","101154","200750","201175","202361","181","278","76441"]);
+export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","22","44","84","90","96","109","121","137","140","145","177","180","187","213","215","234","243","244","246","270","271","295","296","349","361","369","381","412","436","467","469","703","714","717","727","788","892","896","899","913","935","965","1454","1536","1712","1729","1733","1740","1885","1888","1890","1904","1905","1952","2041","2202","2217","2229","2246","2404","2430","2443","2501","2554","2557","76011","76015","76105","76168","76238","76253","76342","76359","76373","76385","76414","76444","76489","76508","76524","76533","76542","76618","76620","76649","76673","76674","76709","76753","76821","76838","76843","76912","76988","77030","77087","77141","77166","77174","77177","77185","77333","77346","77373","77394","77411","77419","77431","77474","77525","77535","77550","77554","77558","77593","77626","77630","77685","77692","77819","77867","77886","77974","77987","78014","78122","78350","78440","101115","101126","101154","200750","201175","202361","181","278","76441","76497","76895","77043","77420","78387","76876"]);
 
 /**
  * NBA IDs whose cdn.nba.com "latest" headshot shows the person after their
@@ -23,6 +23,7 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
   "202689", // Kemba Walker
   "201960", // DeMarre Carroll
   "201147", // Corey Brewer
+  "76804", // George Gervin
 ]);
 
 /**
@@ -48,6 +49,7 @@ export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
   "Bill Walton": "https://upload.wikimedia.org/wikipedia/commons/d/db/Walton_Lipofsky_%281_of_1%29.JPG",
   "Billy Cunningham": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Billy_Cunningham_65-72.JPG/330px-Billy_Cunningham_65-72.JPG",
   "Bob Cousy": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Bob_Cousy_%281%29.jpeg/330px-Bob_Cousy_%281%29.jpeg",
+  "Bob Gross": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Bob_Gross.jpg/330px-Bob_Gross.jpg",
   "Bob Pettit": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Bob_Pettit_1961.jpeg/330px-Bob_Pettit_1961.jpeg",
   "Bobby Jones": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/BobbyJones2.jpg/330px-BobbyJones2.jpg",
   "Brandon Roy": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Brandon_Roy_pregame_%28cropped%29.jpg/330px-Brandon_Roy_pregame_%28cropped%29.jpg",
@@ -69,6 +71,7 @@ export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
   "Darrall Imhoff": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Darrall_Imhoff.png/330px-Darrall_Imhoff.png",
   "Darryn Peterson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/DARRYN_PETERSON_sets_up_for_a_shot_against_the_LA_Clippers%2C_November_17%2C_2026.jpg/330px-DARRYN_PETERSON_sets_up_for_a_shot_against_the_LA_Clippers%2C_November_17%2C_2026.jpg",
   "Dave DeBusschere": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Dave_DeBusschere.jpeg/330px-Dave_DeBusschere.jpeg",
+  "Dave Twardzik": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9b/Dave_Twardzik.jpg/330px-Dave_Twardzik.jpg",
   "DeMarre Carroll": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/DeMarre_Carroll_2018.jpg/330px-DeMarre_Carroll_2018.jpg",
   "Dennis Johnson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Dennis_Johnson_Lipofsky.jpg/330px-Dennis_Johnson_Lipofsky.jpg",
   "Derek Fisher": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Derek_Fisher_2010.jpg/330px-Derek_Fisher_2010.jpg",
@@ -83,6 +86,7 @@ export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
   "Etan Thomas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Etan_Thomas.jpg/330px-Etan_Thomas.jpg",
   "Fat Lever": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Fat_Lever.jpg",
   "Gail Goodrich": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Gail_Goodrich_LA_Lakers.jpeg/330px-Gail_Goodrich_LA_Lakers.jpeg",
+  "George Gervin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/George_Gervin_ABA.jpeg/330px-George_Gervin_ABA.jpeg",
   "George McGinnis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/George_McGinnis.png/330px-George_McGinnis.png",
   "George Mikan": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/George_Mikan_1948_Bowman.jpg/330px-George_Mikan_1948_Bowman.jpg",
   "Glen Davis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Glen_Davis_Washington_at_Orlando_055.jpg/330px-Glen_Davis_Washington_at_Orlando_055.jpg",
@@ -111,8 +115,10 @@ export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
   "Landry Fields": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Landry_Fields_March_2012.jpg/330px-Landry_Fields_March_2012.jpg",
   "Larry Nance": "https://upload.wikimedia.org/wikipedia/commons/2/26/Larry_Nance_-_Phoenix_Suns.jpg",
   "Leandro Barbosa": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Lbarbosa.jpg/330px-Lbarbosa.jpg",
+  "Lionel Hollins": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/Lionel_Hollins.jpg/330px-Lionel_Hollins.jpg",
   "Luke Ridnour": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Luke_Ridnour.jpg/330px-Luke_Ridnour.jpg",
   "Mark Aguirre": "https://upload.wikimedia.org/wikipedia/commons/7/76/Lipofsky_Mark_Aguirre.jpg",
+  "Maurice Lucas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Maurice_Lucas.jpg/330px-Maurice_Lucas.jpg",
   "Mehmet Okur": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Mehmet_Okur_%28cropped%29.jpg/330px-Mehmet_Okur_%28cropped%29.jpg",
   "Michael Finley": "https://upload.wikimedia.org/wikipedia/commons/1/1e/Michael_Finley_Dallas_Mavericks_2005_%28cropped%29.jpg",
   "Mickael Pietrus": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Mickael_Pietrus.jpg/330px-Mickael_Pietrus.jpg",

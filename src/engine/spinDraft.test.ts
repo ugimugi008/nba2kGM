@@ -452,7 +452,7 @@ test('Ceiling 80 mode restricts Spin & CPU drafting strictly to players rated 80
   assert.equal(rosterB.length, 13);
 });
 
-test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligible', () => {
+test('NBA 2K27 option, updated 2K27 rosters, and classic 1977/1986 squads are complete and eligible', () => {
   assert.ok((AVAILABLE_2K_YEARS as readonly number[]).includes(2027));
   const squads = groupPlayerSquads(BASE_PLAYERS, 2);
   const byKey = new Map(squads.map((s) => [`${s.teamAbbr}_${s.year}`, s]));
@@ -464,16 +464,23 @@ test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligi
   assert.equal(byKey.get('CHA_2027')?.playerIds.length, 8);
   assert.equal(byKey.get('CHI_2027')?.playerIds.length, 5);
   assert.equal(byKey.get('CLE_2027')?.playerIds.length, 7);
+  assert.equal(byKey.get('DEN_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('DET_2027')?.playerIds.length, 7);
+  assert.equal(byKey.get('GSW_2027')?.playerIds.length, 6);
   assert.equal(byKey.get('HOU_2027')?.playerIds.length, 5);
   assert.equal(byKey.get('MIN_2027')?.playerIds.length, 7);
   assert.equal(byKey.get('NYK_2027')?.playerIds.length, 5);
-  assert.equal(byKey.get('SAS_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('SAC_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('SAS_2027')?.playerIds.length, 7);
   assert.equal(byKey.get('UTA_2027')?.playerIds.length, 5);
   assert.equal(byKey.get('LAL_2027')?.playerIds.length, 7);
-  assert.equal(byKey.get('TOR_2027')?.playerIds.length, 5);
-  assert.equal(byKey.get('MIA_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('TOR_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('MIA_2027')?.playerIds.length, 7);
   assert.equal(byKey.get('POR_2027')?.playerIds.length, 5);
   assert.equal(byKey.get('PHI_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('WAS_2027')?.playerIds.length, 6);
+  assert.equal(byKey.get('POR_1977')?.playerIds.length, 5);
+  assert.equal(byKey.get('CHI_1986')?.playerIds.length, 5);
 
   // Spot-check ratings, combo positions & editions
   assert.equal(playersMap['k27_jjohnson_atl']?.ovr, 86);
@@ -485,16 +492,28 @@ test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligi
   assert.equal(playersMap['k27_durant_hou']?.ovr, 92);
   assert.equal(playersMap['k27_edwards_min']?.ovr, 95);
   assert.equal(playersMap['k27_brunson_nyk']?.ovr, 95);
-  assert.equal(playersMap['k27_wemby_sas']?.ovr, 97);
+  assert.equal(playersMap['k27_wemby_sas']?.ovr, 98);
+  assert.equal(playersMap['k27_castle_sas']?.ovr, 88);
+  assert.equal(playersMap['k27_fox_sas']?.ovr, 80);
+  assert.equal(playersMap['k27_juchampagnie_sas']?.ovr, 80);
   assert.equal(playersMap['k27_jjj_uta']?.ovr, 86);
   assert.equal(playersMap['k27_doncic_lal']?.ovr, 97);
   assert.equal(playersMap['k27_kawhi_tor']?.ovr, 93);
+  assert.equal(playersMap['k27_murrayboyles_tor']?.ovr, 80);
   assert.equal(playersMap['k27_giannis_mia']?.ovr, 97);
+  assert.equal(playersMap['k27_larsson_mia']?.ovr, 78);
   assert.equal(playersMap['k27_avdija_por']?.ovr, 89);
   assert.equal(playersMap['k27_maxey_phi']?.ovr, 93);
+  assert.equal(playersMap['k27_adavis_was']?.ovr, 92);
+  assert.equal(playersMap['k27_sabonis_sac']?.ovr, 86);
+  assert.equal(playersMap['k27_jokic_den']?.ovr, 95);
+  assert.equal(playersMap['k27_cunningham_det']?.ovr, 95);
+  assert.equal(playersMap['k27_curry_gsw']?.ovr, 95);
+  assert.equal(playersMap['scr_walton_por_1977']?.ovr, 97);
+  assert.equal(playersMap['scr_jordan_chi_1986']?.ovr, 90);
   assert.equal(playersMap['k27_doncic_lal']?.editionLabel, '2K27');
 
-  // Filtering exclusively to 2027 with Historic OFF isolates all 16 NBA 2K27 squads cleanly
+  // Filtering exclusively to 2027 with Historic OFF isolates all 21 NBA 2K27 squads cleanly
   const k27Only = getEligibleSquads(BASE_PLAYERS, false, [2027], new Set(), new Set());
   assert.deepEqual(
     k27Only.map((s) => s.key).sort(),
@@ -505,6 +524,9 @@ test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligi
       'CHI_2027',
       'CLE_2027',
       'DAL_2027',
+      'DEN_2027',
+      'DET_2027',
+      'GSW_2027',
       'HOU_2027',
       'LAL_2027',
       'MIA_2027',
@@ -512,9 +534,11 @@ test('NBA 2K27 option and all 12 newly added 2K27 rosters are complete and eligi
       'NYK_2027',
       'PHI_2027',
       'POR_2027',
+      'SAC_2027',
       'SAS_2027',
       'TOR_2027',
       'UTA_2027',
+      'WAS_2027',
     ]
   );
 });

@@ -134,5 +134,19 @@ test('1958 St. Louis Hawks strict vs combo positions and classic additions match
   assert.equal(formatPlayerPositions(byId['scr_crobinson_phi_1989']), 'SF / PF');
   assert.equal(formatPlayerPositions(byId['scr_frazier_nyk_1972']), 'PG / SG');
   assert.equal(formatPlayerPositions(byId['scr_debusschere_nyk_1972']), 'PF / SF');
+
+  // Newly added 1976-77 Blazers, 1985-86 Bulls & 2K27 squads
+  assert.equal(formatPlayerPositions(byId['scr_walton_por_1977']), 'C');
+  assert.equal(formatPlayerPositions(byId['scr_twardzik_por_1977']), 'PG');
+  assert.equal(formatPlayerPositions(byId['scr_gervin_chi_1986']), 'SF / SG');
+  assert.equal(formatPlayerPositions(byId['scr_oakley_chi_1986']), 'PF / C');
+  assert.equal(formatPlayerPositions(byId['scr_dailey_chi_1986']), 'PG / SG');
+  assert.equal(formatPlayerPositions(byId['k27_trae_was']), 'PG');
+  assert.equal(formatPlayerPositions(byId['k27_dybantsa_was']), 'SF / PF');
+  assert.equal(formatPlayerPositions(byId['k27_sarr_was']), 'C / PF');
+  assert.equal(formatPlayerPositions(byId['k27_larsson_mia']), 'SF / PG');
+  assert.equal(formatPlayerPositions(byId['k27_murrayboyles_tor']), 'C / PF');
+  assert.equal(formatPlayerPositions(byId['k27_duren_det']), 'C');
+  assert.equal(formatPlayerPositions(byId['k27_lendeborg_gsw']), 'SF / PF');
 });
 

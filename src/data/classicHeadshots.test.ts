@@ -35,6 +35,10 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_larusso_lal_1965', 'Rudy LaRusso'],
     ['scr_barnett_lal_1965', 'Dick Barnett'],
     ['scr_imhoff_lal_1965', 'Darrall Imhoff'],
+    ['scr_mlucas_por_1977', 'Maurice Lucas'],
+    ['scr_lhollins_por_1977', 'Lionel Hollins'],
+    ['scr_bgross_por_1977', 'Bob Gross'],
+    ['scr_twardzik_por_1977', 'Dave Twardzik'],
   ]) {
     const card = byId[id];
     assert.ok(card, `Expected player card ${id}`);
@@ -57,6 +61,8 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_pjbrown_mia_1997', '136'],
     ['scr_hawkins_phi_1990', '248'],
     ['scr_hawkins_phi_1989', '248'],
+    ['scr_walton_por_1977', '78450'],
+    ['scr_oakley_chi_1986', '891'],
   ]) {
     const card = byId[id];
     assert.ok(card, `Expected player card ${id}`);
@@ -102,6 +108,10 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
     assert.ok(url === null || !url.includes('cdn.nba.com'), `${card.name} must not use the post-career CDN headshot`);
   }
   assert.ok(resolvePlayerHeadshotUrl(nonPlayerCards.find((p) => p.name === 'Steve Nash')!, true)?.includes('wikimedia'));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_gervin_chi_1986'], true)?.includes('George_Gervin_ABA'));
+  // 1985-86 Bulls role players with no free playing-era photo -> initials badge
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_sgreen_chi_1986'], true), null);
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_dailey_chi_1986'], true), null);
 
   // Corrected NBA IDs (they previously pointed at Chris Webber / Hersey Hawkins / Michael Cooper).
   assert.equal(byId['ksmith_94']?.nbaId, '181');
