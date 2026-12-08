@@ -25,7 +25,6 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_carlson_mnl_1950', 'Don Carlson'],
     ['scr_ferrin_mnl_1950', 'Arnie Ferrin'],
     ['scr_lever_den_1985', 'Fat Lever'],
-    ['scr_lucas_nyk_1972', 'Jerry Lucas'],
     ['scr_debusschere_nyk_1972', 'Dave DeBusschere'],
     ['scr_bradley_nyk_1972', 'Bill Bradley'],
     ['scr_monroe_nyk_1972', 'Earl Monroe'],
@@ -57,6 +56,7 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_erving_phi_1977', '76681'],
     ['scr_frazier_nyk_1972', '76750'],
     ['scr_reed_nyk_1972', '77929'],
+    ['scr_lucas_nyk_1972', '77418'], // real retro photo once his ID was corrected
     ['scr_mourning_mia_1997', '297'],
     ['scr_pjbrown_mia_1997', '136'],
     ['scr_hawkins_phi_1990', '248'],
@@ -128,11 +128,22 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
   assert.deepEqual(dupes, [], 'Each NBA ID should belong to one player');
 });
 
-test('classic IDs added without a CDN check never use cdn.nba.com', () => {
+test('classic IDs that are blank on cdn.nba.com never use it', () => {
   const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
-  for (const id of ['scr_nixon_lal_1980', 'scr_maxwell_bos_1983', 'scr_wedman_bos_1984', 'scr_ghenderson_bos_1984']) {
+  for (const id of ['scr_nixon_lal_1980', 'scr_maxwell_bos_1983', 'scr_wedman_bos_1984']) {
     assert.equal(resolvePlayerHeadshotUrl(byId[id], true), null, `${id} should show the badge`);
   }
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_wilkes_lal_1980'], true)?.includes('wikimedia'));
-  assert.ok(resolvePlayerHeadshotUrl(byId['scr_archibald_bos_1983'], true)?.includes('Nate_Archibald_1974'));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_archibald_bos_1983'], true)?.includes('cdn.nba.com')); // real retro photo on NBA.com
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_ghenderson_bos_1984'], true)?.includes('Gerald_Henderson_Celtics'));
+});
+
+test('corrected NBA IDs: Ceballos, Hot Rod Williams and Jerry Lucas no longer borrow other players', () => {
+  const id = (n: string) => BASE_PLAYERS.find((p) => p.name === n)?.nbaId;
+  assert.equal(id('Cedric Ceballos'), '76');
+  assert.equal(id('Hot Rod Williams'), '73');
+  assert.equal(id('Jerry Lucas'), '77418');
+  assert.equal(id('Nick Van Exel'), '89');
+  assert.equal(id('Hubert Davis'), '93');
+  assert.equal(id('John Lucas'), '77419');
 });

@@ -2,7 +2,7 @@
  * Verified classic portrait URLs (Wikimedia Commons) and exact set of NBA IDs
  * for which cdn.nba.com returns HTTP 200 with a 4937-byte blank silhouette PNG.
  */
-export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","22","44","84","90","96","109","121","137","140","145","177","180","187","213","215","234","243","244","246","270","271","295","296","349","361","369","381","412","436","467","469","703","714","717","727","788","892","896","899","913","935","965","1454","1536","1712","1729","1733","1740","1885","1888","1890","1904","1905","1952","2041","2202","2217","2229","2246","2404","2430","2443","2501","2554","2557","76011","76015","76105","76168","76238","76253","76342","76359","76373","76385","76414","76444","76489","76508","76524","76533","76542","76618","76620","76649","76673","76674","76709","76753","76821","76838","76843","76912","76988","77030","77087","77141","77166","77174","77177","77185","77333","77346","77373","77394","77411","77419","77431","77474","77525","77535","77550","77554","77558","77593","77626","77630","77685","77692","77819","77867","77886","77974","77987","78014","78122","78350","78440","101115","101126","101154","200750","201175","202361","181","278","76441","76497","76895","77043","77420","78387","76876"]);
+export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","22","44","84","90","96","109","121","137","140","145","177","180","187","213","215","234","243","244","246","270","271","295","296","349","361","369","381","412","436","467","469","703","714","717","727","788","892","896","899","913","935","965","1454","1536","1712","1729","1733","1740","1885","1888","1890","1904","1905","1952","2041","2202","2217","2229","2246","2404","2430","2443","2501","2554","2557","76011","76015","76105","76168","76238","76253","76342","76359","76373","76385","76414","76444","76489","76508","76524","76533","76542","76618","76620","76649","76673","76674","76709","76753","76821","76838","76843","76912","76988","77030","77087","77141","77166","77174","77177","77185","77333","77346","77373","77394","77411","77419","77431","77474","77525","77535","77550","77554","77558","77593","77626","77630","77685","77692","77819","77867","77886","77974","77987","78014","78122","78350","78440","101115","101126","101154","200750","201175","202361","181","278","76441","76497","76895","77043","77420","78387","76876","78532","77721","76392","76981","77487","76993","76296","78482","77384","333","291","76082","9","767","78055","77395","1622","77936","77353","77839","317","157","293","21","78045","77966","78238","200769","36","77019","78347","238","76130","77917","77133","76564","77149","78199","61","299","283","911","679","78149","78549","77152","78133","76272","78151","77328","76","73"]);
 
 /**
  * NBA IDs whose cdn.nba.com "latest" headshot shows the person after their
@@ -38,27 +38,26 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
  * checked: they show a playing-era Wikimedia photo if we have one, else the initials badge.
  */
 export const CDN_UNVERIFIED_CLASSIC_NBA_IDS: ReadonlySet<string> = new Set([
-  "78532", // Jamaal Wilkes
-  "77721", // Norm Nixon
-  "76392", // Jim Chones
-  "76981", // Spencer Haywood
-  "77487", // Cedric Maxwell
-  "76054", // Nate Archibald
-  "76993", // Gerald Henderson Sr.
-  "76296", // Quinn Buckner
-  "78482", // Scott Wedman
-  "77384", // Reggie Lewis
-  "244", // Dee Brown
-  "333", // Kevin Gamble
-  "291", // Ed Pinckney
-  "76082", // John Bagley
-  "77498", // Bob McAdoo
-  "9", // Sedale Threatt
-  "767", // Terry Catledge
+  // All IDs added so far were checked against cdn.nba.com (Dec 2026) and moved to the sets above.
 ]);
 
 export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
-  "Nate Archibald": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Nate_Archibald_1974.jpeg/330px-Nate_Archibald_1974.jpeg",
+  "Gerald Henderson Sr.": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Gerald_Henderson_Celtics.jpg/330px-Gerald_Henderson_Celtics.jpg",
+  "Quinn Buckner": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Quinn_Buckner.jpg/330px-Quinn_Buckner.jpg",
+  "Jim Chones": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Jim_Chones.jpg/330px-Jim_Chones.jpg",
+  "Reggie Lewis": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d5/Reggie_Lewis_with_Northeastern_Huskies.jpg/330px-Reggie_Lewis_with_Northeastern_Huskies.jpg",
+  "John Lucas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/John_Lucas_II.jpg/330px-John_Lucas_II.jpg",
+  "Rodney McCray": "https://upload.wikimedia.org/wikipedia/commons/4/46/Rodney_McCray_88-89.jpg",
+  "Jim Petersen": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Jim_Petersen_1988.JPG/330px-Jim_Petersen_1988.JPG",
+  "Cazzie Russell": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Cazzie_Russell_MVP_%28cropped%29.png",
+  "Dave Stallworth": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Dave_Stallworth_1971.JPG/330px-Dave_Stallworth_1971.JPG",
+  "Shannon Brown": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Shannon_Brown_Naval_Medical_Center.jpg/330px-Shannon_Brown_Naval_Medical_Center.jpg",
+  "Tom Tolbert": "https://upload.wikimedia.org/wikipedia/commons/1/14/Tom_Tolbert_-_Arizona_Wildcats.jpg",
+  "Phil Smith": "https://upload.wikimedia.org/wikipedia/commons/2/26/Phil_Smith_1975.jpg",
+  "Gus Williams": "https://upload.wikimedia.org/wikipedia/commons/2/20/Gus_Williams_1981.JPG",
+  "Lonnie Shelton": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Lonnie_Shelton.jpg/330px-Lonnie_Shelton.jpg",
+  "Paul Silas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/Paul_Silas_1977_press_photo_by_Seattle_SuperSonics.jpg/330px-Paul_Silas_1977_press_photo_by_Seattle_SuperSonics.jpg",
+  "Tom LaGarde": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Tom_LaGarde.jpeg/330px-Tom_LaGarde.jpeg",
   "Jamaal Wilkes": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Jamaal_Wilkes_cropped.JPG",
   "Al Harrington": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Al_Harrington_Nuggets.jpg/330px-Al_Harrington_Nuggets.jpg",
   "Alonzo Mourning": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Alonzo_Mourning.jpg/330px-Alonzo_Mourning.jpg",
@@ -124,7 +123,6 @@ export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
   "Jason Kidd": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Jason_Kidd_mavs_allison.jpg/330px-Jason_Kidd_mavs_allison.jpg",
   "Jason Richardson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Jason_Richardson.jpg/330px-Jason_Richardson.jpg",
   "Jason Terry": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Jason_Terry_3_%28cropped%29.jpg/330px-Jason_Terry_3_%28cropped%29.jpg",
-  "Jerry Lucas": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Jerry_Lucas_1961.jpeg/330px-Jerry_Lucas_1961.jpeg",
   "Jerry West": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Jerry_West_1972.jpeg/330px-Jerry_West_1972.jpeg",
   "Jim Loscutoff": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Jim_Loscutoff%2C_Boston_Celtics.jpg/330px-Jim_Loscutoff%2C_Boston_Celtics.jpg",
   "Jim McMillian": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Jim_McMillian_Bologna.jpg",

@@ -191,3 +191,9 @@ test("'92 Celtics and '86 Sixers squads exist", () => {
   assert.equal(BASE_PLAYERS.filter((p) => p.id.endsWith('_bos_1992')).length, 9);
   assert.equal(BASE_PLAYERS.filter((p) => p.id.endsWith('_phi_1986')).length, 8);
 });
+
+test('ten fan-favourite classic squads exist with 8 players each', () => {
+  for (const key of ['hou_1986', 'nyk_1994', 'nyk_1970', 'lal_2010', 'gsw_1991', 'gsw_1975', 'hou_1995', 'mil_2001', 'lal_1998', 'sea_1979']) {
+    assert.equal(BASE_PLAYERS.filter((p) => p.id.endsWith(`_${key}`)).length, 8, key);
+  }
+});
