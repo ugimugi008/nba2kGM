@@ -335,7 +335,7 @@ test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are p
   assert.equal(playersMap['k12_drose_chi']?.ovr, 92);
   assert.equal(playersMap['k17_favors_uta']?.ovr, 79); // 2K17 in-season update (launch 85)
   assert.equal(playersMap['k17_hayward_uta']?.ovr, 88);
-  assert.equal(playersMap['k17_gobert_uta']?.ovr, 89);
+  assert.equal(playersMap['k17_gobert_uta']?.ovr, 84);
   assert.equal(playersMap['k9_deron_uta']?.ovr, 94);
   assert.equal(playersMap['k9_bdavis_lac']?.ovr, 89);
   assert.equal(playersMap['k9_brand_phi']?.ovr, 92);

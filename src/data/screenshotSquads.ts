@@ -1470,7 +1470,7 @@ export const SCREENSHOT_SQUAD_PLAYERS: PlayerCard[] = [
     playmaking: 66,
     defense: 88,
     rebounding: 98,
-    threePtTendency: 0,
+    threePtTendency: 30,
     nbaId: '77847',
     jersey: '9',
   },

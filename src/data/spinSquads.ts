@@ -589,7 +589,7 @@ export const SPIN_SQUAD_PLAYERS: PlayerCard[] = [
     playmaking: 88,
     defense: 85,
     rebounding: 92,
-    threePtTendency: 10,
+    threePtTendency: 25,
     nbaId: '185',
     jersey: '4',
   },

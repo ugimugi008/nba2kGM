@@ -567,7 +567,7 @@ var SPIN_SQUAD_PLAYERS = [
     playmaking: 88,
     defense: 85,
     rebounding: 92,
-    threePtTendency: 10,
+    threePtTendency: 25,
     nbaId: "185",
     jersey: "4"
   },
@@ -10047,7 +10047,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 66,
     defense: 88,
     rebounding: 98,
-    threePtTendency: 0,
+    threePtTendency: 30,
     nbaId: "77847",
     jersey: "9"
   },
@@ -14771,7 +14771,7 @@ var EXTRA_2K9_2K13_JAZZ_PLAYERS = [
     nbaId: "201959",
     jersey: "22"
   },
-  // --- 2016-17 UTAH JAZZ (NBA 2K17: Hayward 88 = 3/3/17 roster update, Gobert 89 per request,
+  // --- 2016-17 UTAH JAZZ (NBA 2K17: Hayward 88 = 3/3/17 roster update, Gobert 84 (Dec 2016 update),
   //     Hill 82 (3/3/17), Favors 79, Hood 79, Ingles 77, Johnson 76, Exum 73 from 2K17 roster updates) ---
   {
     id: "k17_favors_uta",
@@ -14817,12 +14817,12 @@ var EXTRA_2K9_2K13_JAZZ_PLAYERS = [
     editionLabel: "2K17",
     isHistoric: false,
     teamAbbr: "UTA",
-    ovr: 89,
-    inside: 89,
-    shooting: 47,
-    playmaking: 55,
-    defense: 99,
-    rebounding: 99,
+    ovr: 84,
+    inside: 84,
+    shooting: 44,
+    playmaking: 52,
+    defense: 97,
+    rebounding: 96,
     threePtTendency: 0,
     nbaId: "203497",
     jersey: "27"

@@ -168,6 +168,6 @@ test("requested squads exist: '80 LAL, '83 BOS, '84 BOS, '08 HOU, and the 2K17 J
   assert.equal(count('_bos_1984'), 9);
   assert.equal(count('_hou_2008'), 9);
   assert.equal(byId['k17_hayward_uta']?.ovr, 88);
-  assert.equal(byId['k17_gobert_uta']?.ovr, 89);
+  assert.equal(byId['k17_gobert_uta']?.ovr, 84);
   assert.ok(byId['k17_ingles_uta'] && byId['k17_exum_uta']);
 });
