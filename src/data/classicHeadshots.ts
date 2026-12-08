@@ -47,6 +47,14 @@ export const CDN_UNVERIFIED_CLASSIC_NBA_IDS: ReadonlySet<string> = new Set([
   "76993", // Gerald Henderson Sr.
   "76296", // Quinn Buckner
   "78482", // Scott Wedman
+  "77384", // Reggie Lewis
+  "244", // Dee Brown
+  "333", // Kevin Gamble
+  "291", // Ed Pinckney
+  "76082", // John Bagley
+  "77498", // Bob McAdoo
+  "9", // Sedale Threatt
+  "767", // Terry Catledge
 ]);
 
 export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {

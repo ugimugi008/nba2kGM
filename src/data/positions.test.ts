@@ -171,3 +171,23 @@ test("requested squads exist: '80 LAL, '83 BOS, '84 BOS, '08 HOU, and the 2K17 J
   assert.equal(byId['k17_gobert_uta']?.ovr, 84);
   assert.ok(byId['k17_ingles_uta'] && byId['k17_exum_uta']);
 });
+
+test('every NBA franchise has a 2K27 roster, with no player on two 2K27 teams', () => {
+  const k27 = BASE_PLAYERS.filter((p) => p.editionLabel === '2K27');
+  const teams = new Set(k27.map((p) => p.teamAbbr));
+  assert.equal(teams.size, 30);
+  for (const t of ['BKN', 'IND', 'LAC', 'MEM', 'MIL', 'NOP', 'OKC', 'ORL', 'PHX']) {
+    assert.ok(k27.filter((p) => p.teamAbbr === t).length >= 8, `${t} 2K27 roster`);
+  }
+  const names = k27.map((p) => p.name);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+  const byName = Object.fromEntries(k27.map((p) => [p.name, p]));
+  assert.equal(byName['Kawhi Leonard']?.teamAbbr, 'TOR');
+  assert.equal(byName['Brandon Ingram']?.teamAbbr, 'LAC');
+  assert.equal(byName['Shai Gilgeous-Alexander']?.ovr, 97);
+});
+
+test("'92 Celtics and '86 Sixers squads exist", () => {
+  assert.equal(BASE_PLAYERS.filter((p) => p.id.endsWith('_bos_1992')).length, 9);
+  assert.equal(BASE_PLAYERS.filter((p) => p.id.endsWith('_phi_1986')).length, 8);
+});
