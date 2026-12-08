@@ -197,3 +197,11 @@ test('ten fan-favourite classic squads exist with 8 players each', () => {
     assert.equal(BASE_PLAYERS.filter((p) => p.id.endsWith(`_${key}`)).length, 8, key);
   }
 });
+
+test('requested tweaks: Sampson PF/C, Barry and Mullin shoot from deep', () => {
+  const card = (id: string) => BASE_PLAYERS.find((p) => p.id === id)!;
+  assert.deepEqual([...getPlayerPositions(card('scr_sampson_hou_1986'))].sort(), ['C', 'PF']);
+  assert.equal(card('scr_barry_gsw_1975').threePtTendency, 70);
+  assert.equal(card('scr_mullin_gsw_1991').threePtTendency, 60);
+  for (const p of BASE_PLAYERS.filter((x) => x.name === 'Chris Mullin')) assert.equal(p.threePtTendency, 60);
+});

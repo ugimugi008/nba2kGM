@@ -634,7 +634,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     playmaking: 77,
     defense: 74,
     rebounding: 60,
-    threePtTendency: 52,
+    threePtTendency: 60,
     nbaId: '904',
     jersey: '17',
   },

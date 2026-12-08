@@ -3342,7 +3342,7 @@ var EXTRA_SQUAD_PLAYERS = [
     playmaking: 77,
     defense: 74,
     rebounding: 60,
-    threePtTendency: 52,
+    threePtTendency: 60,
     nbaId: "904",
     jersey: "17"
   },
@@ -12711,7 +12711,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 78,
     defense: 72,
     rebounding: 40,
-    threePtTendency: 12,
+    threePtTendency: 25,
     ftPct: 85,
     nbaId: "77353",
     jersey: "30"
@@ -12769,7 +12769,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 80,
     defense: 84,
     rebounding: 50,
-    threePtTendency: 50,
+    threePtTendency: 65,
     ftPct: 75,
     nbaId: "317",
     jersey: "3"
@@ -12864,7 +12864,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 67,
     defense: 69,
     rebounding: 41,
-    threePtTendency: 50,
+    threePtTendency: 60,
     ftPct: 83,
     nbaId: "93",
     jersey: "44"
@@ -12903,7 +12903,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 91,
     defense: 97,
     rebounding: 65,
-    threePtTendency: 0,
+    threePtTendency: 12,
     ftPct: 75,
     nbaId: "76750",
     jersey: "10"
@@ -12941,7 +12941,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 63,
     defense: 93,
     rebounding: 87,
-    threePtTendency: 0,
+    threePtTendency: 15,
     ftPct: 69,
     nbaId: "76542",
     jersey: "22"
@@ -12960,7 +12960,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 79,
     defense: 81,
     rebounding: 57,
-    threePtTendency: 0,
+    threePtTendency: 25,
     ftPct: 82,
     nbaId: "76238",
     jersey: "24"
@@ -12979,7 +12979,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 71,
     defense: 77,
     rebounding: 49,
-    threePtTendency: 0,
+    threePtTendency: 22,
     ftPct: 71,
     nbaId: "76105",
     jersey: "12"
@@ -12998,7 +12998,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 61,
     defense: 67,
     rebounding: 57,
-    threePtTendency: 0,
+    threePtTendency: 30,
     ftPct: 78,
     nbaId: "78045",
     jersey: "33"
@@ -13209,7 +13209,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 79,
     defense: 83,
     rebounding: 67,
-    threePtTendency: 12,
+    threePtTendency: 60,
     ftPct: 88,
     nbaId: "904",
     jersey: "17"
@@ -13228,7 +13228,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 94,
     defense: 82,
     rebounding: 42,
-    threePtTendency: 30,
+    threePtTendency: 50,
     ftPct: 80,
     nbaId: "896",
     jersey: "10"
@@ -13247,7 +13247,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 72,
     defense: 84,
     rebounding: 62,
-    threePtTendency: 15,
+    threePtTendency: 30,
     ftPct: 85,
     nbaId: "782",
     jersey: "23"
@@ -13362,7 +13362,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 92,
     defense: 88,
     rebounding: 66,
-    threePtTendency: 0,
+    threePtTendency: 70,
     ftPct: 90,
     nbaId: "600013",
     jersey: "24"
@@ -13401,7 +13401,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 81,
     defense: 75,
     rebounding: 53,
-    threePtTendency: 0,
+    threePtTendency: 15,
     ftPct: 83,
     nbaId: "76130",
     jersey: "21"
@@ -13439,7 +13439,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 67,
     defense: 83,
     rebounding: 53,
-    threePtTendency: 0,
+    threePtTendency: 25,
     ftPct: 74,
     nbaId: "77133",
     jersey: "10"
@@ -13496,7 +13496,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 62,
     defense: 70,
     rebounding: 44,
-    threePtTendency: 0,
+    threePtTendency: 20,
     ftPct: 80,
     nbaId: "78199",
     jersey: "20"
@@ -13535,7 +13535,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 87,
     defense: 85,
     rebounding: 77,
-    threePtTendency: 30,
+    threePtTendency: 40,
     ftPct: 81,
     nbaId: "17",
     jersey: "22"
@@ -13573,7 +13573,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 83,
     defense: 69,
     rebounding: 41,
-    threePtTendency: 55,
+    threePtTendency: 65,
     ftPct: 85,
     nbaId: "181",
     jersey: "30"
@@ -13592,7 +13592,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 75,
     defense: 81,
     rebounding: 45,
-    threePtTendency: 60,
+    threePtTendency: 70,
     ftPct: 69,
     nbaId: "137",
     jersey: "11"
@@ -13669,7 +13669,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 79,
     defense: 79,
     rebounding: 57,
-    threePtTendency: 55,
+    threePtTendency: 75,
     ftPct: 89,
     nbaId: "951",
     jersey: "34"
@@ -13841,7 +13841,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 72,
     defense: 92,
     rebounding: 54,
-    threePtTendency: 45,
+    threePtTendency: 50,
     ftPct: 77,
     nbaId: "224",
     jersey: "6"
@@ -13879,7 +13879,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 91,
     defense: 71,
     rebounding: 45,
-    threePtTendency: 55,
+    threePtTendency: 60,
     ftPct: 79,
     nbaId: "89",
     jersey: "9"
@@ -13975,7 +13975,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 82,
     defense: 86,
     rebounding: 48,
-    threePtTendency: 0,
+    threePtTendency: 25,
     ftPct: 78,
     nbaId: "78549",
     jersey: "1"
@@ -13994,7 +13994,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 77,
     defense: 99,
     rebounding: 63,
-    threePtTendency: 0,
+    threePtTendency: 10,
     ftPct: 78,
     nbaId: "77141",
     jersey: "24"
@@ -14013,7 +14013,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 69,
     defense: 83,
     rebounding: 95,
-    threePtTendency: 0,
+    threePtTendency: 15,
     ftPct: 81,
     nbaId: "78149",
     jersey: "43"
@@ -14032,7 +14032,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 69,
     defense: 67,
     rebounding: 45,
-    threePtTendency: 0,
+    threePtTendency: 65,
     ftPct: 89,
     nbaId: "76272",
     jersey: "32"
@@ -14051,7 +14051,7 @@ var SCREENSHOT_SQUAD_PLAYERS = [
     playmaking: 85,
     defense: 81,
     rebounding: 67,
-    threePtTendency: 0,
+    threePtTendency: 15,
     ftPct: 76,
     nbaId: "77152",
     jersey: "27"
@@ -21148,6 +21148,7 @@ var ELIGIBLE_POSITIONS_BY_NAME = {
   "Arron Afflalo": ["SG", "SF"],
   "Gerald Henderson": ["SG", "SF"],
   "Gerald Henderson Sr.": ["PG", "SG"],
+  "Ralph Sampson": ["PF", "C"],
   "Michael Kidd-Gilchrist": ["SF", "PF"],
   "Kent Bazemore": ["SG", "SF"],
   "Thabo Sefolosha": ["SF", "SG"],
