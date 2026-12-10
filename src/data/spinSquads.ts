@@ -140,7 +140,7 @@ export const SPIN_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 83,
     rebounding: 75,
     threePtTendency: 4,
-    nbaId: '1454',
+    nbaId: '1460',
     jersey: '42',
   },
   {
@@ -178,7 +178,7 @@ export const SPIN_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 93,
     rebounding: 55,
     threePtTendency: 28,
-    nbaId: '246',
+    nbaId: '247',
     jersey: '4',
   },
   {
@@ -214,7 +214,7 @@ export const SPIN_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 86,
     rebounding: 90,
     threePtTendency: 24,
-    nbaId: '77333',
+    nbaId: '100263',
     jersey: '40',
   },
 
@@ -290,7 +290,7 @@ export const SPIN_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 84,
     rebounding: 89,
     threePtTendency: 1,
-    nbaId: '90',
+    nbaId: '901',
     jersey: '33',
   },
   {
@@ -402,7 +402,7 @@ export const SPIN_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 84,
     rebounding: 58,
     threePtTendency: 52,
-    nbaId: '248',
+    nbaId: '765',
     jersey: '33',
   },
 

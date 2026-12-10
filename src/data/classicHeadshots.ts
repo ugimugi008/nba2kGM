@@ -25,6 +25,7 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
   "201147", // Corey Brewer
   "76804", // George Gervin
   "1517", // Bobby Jackson (now an NBA assistant coach)
+  "101123", // Gerald Green (now an NBA assistant coach)
 ]);
 
 /**
@@ -38,7 +39,107 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
  * checked: they show a playing-era Wikimedia photo if we have one, else the initials badge.
  */
 export const CDN_UNVERIFIED_CLASSIC_NBA_IDS: ReadonlySet<string> = new Set([
-  // All IDs added so far were checked against cdn.nba.com (Dec 2026) and moved to the sets above.
+  // Corrected IDs (Dec 10: matched to NBA.com's player index) whose cdn.nba.com photo is not checked yet.
+  "98", // Nick Anderson
+  "175", // Alton Lister
+  "247", // Joe Dumars
+  "251", // Sean Elliott
+  "288", // Armon Gilliam
+  "328", // Rick Mahorn
+  "339", // Tom Gugliotta
+  "345", // Terry Porter
+  "378", // Craig Ehlo
+  "433", // Buck Williams
+  "470", // Doc Rivers
+  "760", // Jerome Kersey
+  "765", // Hersey Hawkins
+  "770", // Mark West
+  "894", // Ricky Pierce
+  "901", // Otis Thorpe
+  "921", // Brad Daugherty
+  "1008", // Johnny Dawkins
+  "1453", // Walter Davis
+  "1460", // James Worthy
+  "1472", // Tom Chambers
+  "76016", // Mark Aguirre
+  "76017", // Danny Ainge
+  "76107", // Dick Barnett
+  "76162", // Henry Bibby
+  "76233", // Bill Bradley
+  "76247", // Randy Breuer
+  "76344", // Don Carlson
+  "76362", // Bill Cartwright
+  "76421", // Doug Collins
+  "76487", // Billy Cunningham
+  "76500", // Bob Dandridge
+  "76545", // Dave DeBusschere
+  "76616", // Mike Dunleavy
+  "76680", // Keith Erickson
+  "76711", // Arnie Ferrin
+  "76826", // Mike Gminski
+  "76832", // Gail Goodrich
+  "77034", // Craig Hodges
+  "77093", // Darrall Imhoff
+  "77167", // Vinnie Johnson
+  "77188", // K.C. Jones
+  "77193", // Bobby Jones
+  "77196", // Sam Jones
+  "77340", // Rudy LaRusso
+  "77376", // Fat Lever
+  "77409", // Jim Loscutoff
+  "77429", // Ed Macauley
+  "77480", // Slater Martin
+  "77532", // George McGinnis
+  "77533", // Jon McGlocklin
+  "77551", // Jack McMahon
+  "77691", // Calvin Natt
+  "77820", // John Paxson
+  "77879", // Paul Pressey
+  "77986", // Cliff Robinson
+  "78126", // Bill Sharman
+  "78351", // Andrew Toney
+  "78435", // Chet Walker
+  "100263", // Bill Laimbeer
+  "600003", // Bob Cousy
+  "600006", // Earl Monroe
+  "78003", // Guy Rodgers (added Dec 10, photo not checked yet)
+  "77584", // Tom Meschery (added Dec 10, photo not checked yet)
+  "76828", // Tom Gola (added Dec 10, photo not checked yet)
+  "77693", // Willie Naulls (added Dec 10, photo not checked yet)
+  "76070", // Al Attles (added Dec 10, photo not checked yet)
+  "77023", // Wayne Hightower (added Dec 10, photo not checked yet)
+  "77855", // Gary Phillips (added Dec 10, photo not checked yet)
+  "76027", // Lucius Allen (added Dec 10, photo not checked yet)
+  "76754", // Donnie Freeman (added Dec 10, photo not checked yet)
+  "78460", // Cornell Warner (added Dec 10, photo not checked yet)
+  "76734", // Don Ford (added Dec 10, photo not checked yet)
+  "76330", // Corky Calhoun (added Dec 10, photo not checked yet)
+  "77459", // Pete Maravich (added Dec 10, photo not checked yet)
+  "78561", // Nate Williams (added Dec 10, photo not checked yet)
+  "77528", // Jim McElroy (added Dec 10, photo not checked yet)
+  "76413", // E.C. Coleman (added Dec 10, photo not checked yet)
+  "77115", // Aaron James (added Dec 10, photo not checked yet)
+  "77636", // Otto Moore (added Dec 10, photo not checked yet)
+  "76222", // Freddie Boyd (added Dec 10, photo not checked yet)
+  "76890", // Darrell Griffith (added Dec 10, photo not checked yet)
+  "76874", // Rickey Green (added Dec 10, photo not checked yet)
+  "78537", // Jeff Wilkins (added Dec 10, photo not checked yet)
+  "7", // Danny Schayes (added Dec 10, photo not checked yet)
+  "77873", // Ben Poquette (added Dec 10, photo not checked yet)
+  "76948", // James Hardy (added Dec 10, photo not checked yet)
+  "77715", // Carl Nicks (added Dec 10, photo not checked yet)
+  "76046", // Ron Anderson (added Dec 10, photo not checked yet)
+  "1593", // Charles Shackleford (added Dec 10, photo not checked yet)
+  "76195", // Manute Bol (added Dec 10, photo not checked yet)
+  "285", // Greg Grant (added Dec 10, photo not checked yet)
+  "1088", // Chucky Atkins (added Dec 10, photo not checked yet)
+  "2036", // Chris Mihm (added Dec 10, photo not checked yet)
+  "1908", // Jumaine Jones (added Dec 10, photo not checked yet)
+  "258", // Brian Grant (added Dec 10, photo not checked yet)
+  "1887", // Wally Szczerbiak (added Dec 10, photo not checked yet)
+  "1548", // Mark Blount (added Dec 10, photo not checked yet)
+  "2239", // Trenton Hassell (added Dec 10, photo not checked yet)
+  "2060", // Marko Jaric (added Dec 10, photo not checked yet)
 ]);
 
 export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {

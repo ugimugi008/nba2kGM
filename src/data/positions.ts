@@ -248,6 +248,7 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Gerald Henderson': ['SG', 'SF'],
   'Gerald Henderson Sr.': ['PG', 'SG'],
   'Ralph Sampson': ['PF', 'C'],
+  'Pete Maravich': ['PG', 'SG'],
   'Michael Kidd-Gilchrist': ['SF', 'PF'],
   'Kent Bazemore': ['SG', 'SF'],
   'Thabo Sefolosha': ['SF', 'SG'],

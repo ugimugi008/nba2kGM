@@ -1613,7 +1613,7 @@ export const EXTRA_2K14_2K15_PLAYERS: PlayerCard[] = [
     defense: 72,
     rebounding: 68,
     threePtTendency: 24,
-    nbaId: '76011',
+    nbaId: '76016',
     jersey: '23',
   },
   {
@@ -1631,7 +1631,7 @@ export const EXTRA_2K14_2K15_PLAYERS: PlayerCard[] = [
     defense: 76,
     rebounding: 56,
     threePtTendency: 22,
-    nbaId: '77166',
+    nbaId: '77167',
     jersey: '15',
   },
 ];

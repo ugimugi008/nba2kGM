@@ -41,7 +41,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 82,
     rebounding: 64,
     threePtTendency: 0,
-    nbaId: '77185',
+    nbaId: '77196',
     jersey: '24',
   },
   {
@@ -77,7 +77,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 94,
     rebounding: 58,
     threePtTendency: 0,
-    nbaId: '77177',
+    nbaId: '77188',
     jersey: '25',
   },
 
@@ -115,7 +115,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 80,
     rebounding: 79,
     threePtTendency: 0,
-    nbaId: '78440',
+    nbaId: '78435',
     jersey: '25',
   },
   {
@@ -133,7 +133,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 81,
     rebounding: 84,
     threePtTendency: 0,
-    nbaId: '76489',
+    nbaId: '76487',
     jersey: '32',
   },
 
@@ -171,7 +171,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 84,
     rebounding: 78,
     threePtTendency: 0,
-    nbaId: '76504',
+    nbaId: '76500',
     jersey: '10',
   },
   {
@@ -189,7 +189,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 75,
     rebounding: 56,
     threePtTendency: 0,
-    nbaId: '77525',
+    nbaId: '77533',
     jersey: '14',
   },
 
@@ -245,7 +245,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 78,
     rebounding: 56,
     threePtTendency: 0,
-    nbaId: '76843',
+    nbaId: '76832',
     jersey: '25',
   },
   {
@@ -263,7 +263,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 82,
     rebounding: 72,
     threePtTendency: 0,
-    nbaId: '77550',
+    nbaId: '77554',
     jersey: '5',
   },
 
@@ -337,7 +337,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 78,
     rebounding: 54,
     threePtTendency: 10,
-    nbaId: '78350',
+    nbaId: '78351',
     jersey: '22',
   },
   {
@@ -355,7 +355,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 96,
     rebounding: 79,
     threePtTendency: 0,
-    nbaId: '77174',
+    nbaId: '77193',
     jersey: '24',
   },
 
@@ -375,7 +375,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 82,
     rebounding: 56,
     threePtTendency: 36,
-    nbaId: '76015',
+    nbaId: '76017',
     jersey: '44',
   },
   {
@@ -487,7 +487,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 75,
     rebounding: 46,
     threePtTendency: 44,
-    nbaId: '77819',
+    nbaId: '77820',
     jersey: '5',
   },
 
@@ -561,7 +561,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 82,
     rebounding: 64,
     threePtTendency: 54,
-    nbaId: '436',
+    nbaId: '98',
     jersey: '25',
   },
 
@@ -691,7 +691,7 @@ export const EXTRA_SQUAD_PLAYERS: PlayerCard[] = [
     defense: 81,
     rebounding: 64,
     threePtTendency: 42,
-    nbaId: '140',
+    nbaId: '251',
     jersey: '32',
   },
 

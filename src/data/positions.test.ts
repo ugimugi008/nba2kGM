@@ -205,3 +205,18 @@ test('requested tweaks: Sampson PF/C, Barry and Mullin shoot from deep', () => {
   assert.equal(card('scr_mullin_gsw_1991').threePtTendency, 60);
   for (const p of BASE_PLAYERS.filter((x) => x.name === 'Chris Mullin')) assert.equal(p.threePtTendency, 60);
 });
+
+test('losing teams with stars: 10 squads with the agreed ratings', () => {
+  const card = (id: string) => BASE_PLAYERS.find((p) => p.id === id);
+  for (const [suffix, n] of [['_sfw_1963', 8], ['_lal_1976', 8], ['_noj_1977', 8], ['_uta_1982', 8], ['_phi_1992', 8], ['_lal_2005', 8], ['_bos_2007', 9], ['_min_2007', 8], ['_lal', 0], ['_nop', 0]] as const) {
+    if (n) assert.equal(BASE_PLAYERS.filter((p) => p.id.endsWith(suffix)).length, n, suffix);
+  }
+  assert.equal(BASE_PLAYERS.filter((p) => p.id.startsWith('k22_') && p.teamAbbr === 'LAL').length, 8);
+  assert.equal(BASE_PLAYERS.filter((p) => p.id.startsWith('k17_') && p.teamAbbr === 'NOP').length, 8);
+  const want: Record<string, number> = {
+    scr_barkley_phi_1992: 94, scr_maravich_noj_1977: 94, scr_kareem_lal_1976: 97, scr_dantley_uta_1982: 92,
+    scr_rgreen_uta_1982: 84, scr_gilliam_phi_1992: 84, scr_randerson_phi_1992: 78, scr_odom_lal_2005: 85,
+    scr_ajefferson_bos_2007: 83, scr_wilt_sfw_1963: 97, k22_lebron_lal: 96, k17_ad_nop: 94, k17_cousins_nop: 91,
+  };
+  for (const [id, ovr] of Object.entries(want)) assert.equal(card(id)?.ovr, ovr, id);
+});

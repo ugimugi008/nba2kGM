@@ -4,6 +4,7 @@ import { BASE_PLAYERS } from './players';
 import {
   CDN_NON_PLAYER_NBA_IDS,
   CDN_SILHOUETTE_NBA_IDS,
+  CDN_UNVERIFIED_CLASSIC_NBA_IDS,
   CLASSIC_HEADSHOT_URLS_BY_NAME,
   getClassicHeadshotUrl,
   resolvePlayerHeadshotUrl,
@@ -42,7 +43,7 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     const card = byId[id];
     assert.ok(card, `Expected player card ${id}`);
     assert.equal(card.name, name);
-    assert.ok(CDN_SILHOUETTE_NBA_IDS.has(card.nbaId), `${id} (${card.nbaId}) should be marked as CDN silhouette`);
+    assert.ok(CDN_SILHOUETTE_NBA_IDS.has(card.nbaId) || CDN_UNVERIFIED_CLASSIC_NBA_IDS.has(card.nbaId), `${id} (${card.nbaId}) should be blank or not-yet-checked on the CDN`);
     const resolved = resolvePlayerHeadshotUrl(card, true);
     assert.ok(resolved?.startsWith('https://'), `Expected classic Wikimedia URL for ${name}`);
     assert.equal(resolved, getClassicHeadshotUrl(name));
@@ -50,7 +51,6 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
 
   // Historic legends with real portraits hosted on cdn.nba.com keep CDN URL when CDN is available
   for (const [id, expectedNbaId] of [
-    ['scr_cousy_bos_1957', '76462'],
     ['scr_russell_bos_1957', '78049'],
     ['scr_mikan_mnl_1950', '600012'],
     ['scr_erving_phi_1977', '76681'],
@@ -59,8 +59,6 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_lucas_nyk_1972', '77418'], // real retro photo once his ID was corrected
     ['scr_mourning_mia_1997', '297'],
     ['scr_pjbrown_mia_1997', '136'],
-    ['scr_hawkins_phi_1990', '248'],
-    ['scr_hawkins_phi_1989', '248'],
     ['scr_walton_por_1977', '78450'],
     ['scr_oakley_chi_1986', '891'],
   ]) {
@@ -146,4 +144,20 @@ test('corrected NBA IDs: Ceballos, Hot Rod Williams and Jerry Lucas no longer bo
   assert.equal(id('Nick Van Exel'), '89');
   assert.equal(id('Hubert Davis'), '93');
   assert.equal(id('John Lucas'), '77419');
+});
+
+test('NBA IDs match NBA.com: former mix-ups no longer show someone else', () => {
+  const id = (n: string) => BASE_PLAYERS.find((p) => p.name === n)?.nbaId;
+  assert.equal(id('Bob Cousy'), '600003');      // was 76462 = Dave Cowens
+  assert.equal(id('Bob Dandridge'), '76500');   // was 76504 = Adrian Dantley
+  assert.equal(id('Adrian Dantley'), '76504');
+  assert.equal(id('Hersey Hawkins'), '765');    // was 248 = George Lynch
+  assert.equal(id('Rick Mahorn'), '328');       // was 324 = Anthony Peeler
+  assert.equal(id('Gail Goodrich'), '76832');
+  assert.equal(id('James Worthy'), '1460');
+  for (const n of ['Bob Cousy', 'Hersey Hawkins', 'Rick Mahorn', 'Bob Dandridge']) {
+    const card = BASE_PLAYERS.find((p) => p.name === n)!;
+    const url = resolvePlayerHeadshotUrl(card, true);
+    assert.ok(!url || !url.includes('cdn.nba.com'), `${n} must not use an unchecked NBA photo`);
+  }
 });
