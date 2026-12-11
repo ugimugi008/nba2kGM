@@ -321,6 +321,10 @@ export function SimCastArena({
                 {simResult.mvp.pts} PTS · {simResult.mvp.reb} REB · {simResult.mvp.ast} AST ·{' '}
                 {simResult.mvp.fgm}/{simResult.mvp.fga} FG · {simResult.mvp.ftm}/{simResult.mvp.fta} FT
               </div>
+              <div data-testid="second-chance-line" className="font-mono text-xs text-slate-400 tabular-nums mt-1">
+                2nd-chance pts: {teamAName} {simResult.secondChancePtsA ?? 0} ({simResult.offRebA ?? 0} OREB) ·{' '}
+                {teamBName} {simResult.secondChancePtsB ?? 0} ({simResult.offRebB ?? 0} OREB)
+              </div>
             </div>
           </div>
 

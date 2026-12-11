@@ -429,3 +429,33 @@ test('realistic NBA assists and real-world season free throws shape box scores',
   );
 });
 
+
+test('second chances: offensive rebounds extend possessions and reward good rebounders at every position', () => {
+  // Same 13 players twice; one copy rebounds +15 at every position, everything else identical.
+  const base = BASE_PLAYERS.filter((p) => p.ovr >= 78 && p.ovr <= 86).slice(0, 13);
+  const strong = base.map((p) => ({ ...p, id: `${p.id}__glass`, rebounding: Math.min(99, p.rebounding + 15) }));
+  const weak = base.map((p) => ({ ...p, id: `${p.id}__soft` }));
+  const map: Record<string, PlayerCard> = Object.fromEntries([...strong, ...weak].map((p) => [p.id, p]));
+  const strongIds = strong.map((p) => p.id);
+  const weakIds = weak.map((p) => p.id);
+  const ls = buildDefaultLineup(strongIds, map);
+  const lw = buildDefaultLineup(weakIds, map);
+
+  let orbStrong = 0, orbWeak = 0, scStrong = 0, scWeak = 0, margin = 0;
+  const games = 120;
+  for (let i = 0; i < games; i++) {
+    const r = simulateMatchup(strongIds, ls, weakIds, lw, map, 4242 + i * 17);
+    orbStrong += r.offRebA;
+    orbWeak += r.offRebB;
+    scStrong += r.secondChancePtsA;
+    scWeak += r.secondChancePtsB;
+    margin += r.finalScoreA - r.finalScoreB;
+    // Totals stay consistent: second-chance points are part of the final score.
+    assert.ok(r.secondChancePtsA <= r.finalScoreA && r.secondChancePtsB <= r.finalScoreB);
+  }
+  assert.ok(orbStrong / games > orbWeak / games + 2, `OREB strong ${orbStrong / games} vs weak ${orbWeak / games}`);
+  assert.ok(scStrong > scWeak, 'better rebounders score more second-chance points');
+  assert.ok(margin / games > 1.5, `better rebounding team should win on average (avg margin ${margin / games})`);
+  const avgOrb = (orbStrong + orbWeak) / (2 * games);
+  assert.ok(avgOrb >= 8 && avgOrb <= 16, `OREB per team should look like the NBA, got ${avgOrb}`);
+});

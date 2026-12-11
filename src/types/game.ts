@@ -98,6 +98,11 @@ export interface SimGameResult {
   finalBoxScores: PlayerBoxScore[];
   chemistryA: ChemistryReport;
   chemistryB: ChemistryReport;
+  /** Offensive rebounds and points scored after them (second chances). */
+  offRebA: number;
+  offRebB: number;
+  secondChancePtsA: number;
+  secondChancePtsB: number;
 }
 
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
