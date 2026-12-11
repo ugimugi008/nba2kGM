@@ -234,3 +234,21 @@ test('1966 STL, 1969 ATL, 1970 LAL, 2002 WAS and 1978 NOJ squads with requested 
   assert.ok(byId['scr_truck_noj_1978'].rebounding >= 99, 'Truck Robinson: elite rebounder');
   assert.deepEqual(formatPlayerPositions(byId['scr_truck_noj_1978']).split('/').map((s) => s.trim()).sort(), ['C', 'PF']);
 });
+
+test('rookie LeBron, Carmelo and Bird squads plus all 30 NBA 2K16 teams', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  for (const [suffix, n] of [['_cle_2004', 10], ['_den_2004', 10], ['_bos_1980', 10]] as const) {
+    assert.equal(BASE_PLAYERS.filter((p) => p.id.startsWith('scr_') && p.id.endsWith(suffix)).length, n, suffix);
+  }
+  assert.equal(byId['scr_lebron_cle_2004']?.ovr, 89);
+  assert.equal(byId['scr_carmelo_den_2004']?.ovr, 87);
+  assert.equal(byId['scr_bird_bos_1980']?.ovr, 92);
+  const k16Teams = new Set(BASE_PLAYERS.filter((p) => p.editionLabel === '2K16').map((p) => p.teamAbbr));
+  assert.equal(k16Teams.size, 30, [...k16Teams].sort().join(' '));
+  // Existing 2K16 cards keep their ratings
+  assert.equal(byId['lebron_2k16']?.ovr, 96);
+  // 2K16 launch ratings for the added teams
+  assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'James Harden')?.ovr, 92);
+  assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'Kobe Bryant')?.ovr, 85);
+  assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'Kevin Durant')?.ovr, 91);
+});

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { BASE_PLAYERS } from './players';
+import { normalizePlayerName } from '../engine/spinDraft';
 import {
   CDN_NON_PLAYER_NBA_IDS,
   CDN_SILHOUETTE_NBA_IDS,
@@ -123,7 +124,11 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
     names.add(p.name);
     sharedIds.set(p.nbaId, names);
   }
-  const dupes = [...sharedIds.entries()].filter(([, n]) => n.size > 1).map(([id, n]) => `${id}: ${[...n].join(' / ')}`);
+  // Same person under a later name is allowed (the draft treats both names as one player).
+  const sameNameKey = (n: string) => normalizePlayerName(n);
+  const dupes = [...sharedIds.entries()]
+    .filter(([, n]) => new Set([...n].map(sameNameKey)).size > 1)
+    .map(([id, n]) => `${id}: ${[...n].join(' / ')}`);
   assert.deepEqual(dupes, [], 'Each NBA ID should belong to one player');
 });
 

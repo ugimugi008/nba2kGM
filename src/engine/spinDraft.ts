@@ -11,8 +11,14 @@ export function getMaxOvrCap(flags: {
   return undefined;
 }
 
+/** Players who appear under different names in different seasons (same person, drafted once). */
+const PLAYER_NAME_ALIASES: Record<string, string> = {
+  mettaworldpeace: 'ronartest',
+};
+
 export function normalizePlayerName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return PLAYER_NAME_ALIASES[key] ?? key;
 }
 
 /**
