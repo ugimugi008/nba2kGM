@@ -135,8 +135,8 @@ export interface SpinOutcome {
 }
 
 /**
- * Separately rolls a random NBA franchise from eligible teams, then rolls
- * a random season/year for that franchise, returning that exact squad's cards.
+ * Rolls a random team-season (every eligible season equally likely),
+ * returning that exact squad's cards.
  * Filters out recently spun/drafted franchises and excludeTeamAbbr to prevent repeats.
  */
 export function spinTeamAndYear(
@@ -165,7 +165,9 @@ export function spinTeamAndYear(
 
   if (eligible.length === 0) return null;
 
-  // Step 1: Roll random franchise uniformly while avoiding repeats
+  // Every eligible team-season has the same chance. Franchises with many seasons
+  // (e.g. the Lakers) come up proportionally more often; one-season codes no longer
+  // get an outsized 1-in-N franchise share. Recently spun franchises sit out (cooldown).
   const byTeam = new Map<string, SpinSquad[]>();
   for (const sq of eligible) {
     const list = byTeam.get(sq.teamAbbr) ?? [];
@@ -195,11 +197,9 @@ export function spinTeamAndYear(
     if (filtered.length > 0) candidateTeams = filtered;
   }
 
-  const chosenTeam = candidateTeams[Math.floor(rng() * candidateTeams.length) % candidateTeams.length];
-
-  // Step 2: Separately roll random season/year from that franchise's eligible squads
-  const teamSquads = byTeam.get(chosenTeam)!;
-  const chosenSquad = teamSquads[Math.floor(rng() * teamSquads.length) % teamSquads.length];
+  const candidateTeamSet = new Set(candidateTeams);
+  const candidateSquads = eligible.filter((sq) => candidateTeamSet.has(sq.teamAbbr));
+  const chosenSquad = candidateSquads[Math.floor(rng() * candidateSquads.length) % candidateSquads.length];
 
   // Filter out cards already picked globally, keeping order by OVR desc
   const candidateIds = chosenSquad.playerIds.filter((id) => !pickedIds.has(id));

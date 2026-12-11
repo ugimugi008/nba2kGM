@@ -621,3 +621,27 @@ test('all 9 Turn-10 classic and modern rosters (MIA 97, PHI 77/89, BOS 57, GSW 1
   const eligible2026Modern = getEligibleSquads(BASE_PLAYERS, false, [2026], new Set(), new Set());
   assert.ok(eligible2026Modern.some((s) => s.key === 'DAL_2026'));
 });
+
+test('spin fairness: every team-season is equally likely (no one-season franchise bias)', () => {
+  const squads = groupPlayerSquads(BASE_PLAYERS, 2);
+  const years = [...new Set(squads.filter((s) => !s.isHistoric).map((s) => s.year))];
+  let seed = 12345;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const hits = new Map<string, number>();
+  const spins = 60000;
+  for (let i = 0; i < spins; i++) {
+    const o = spinTeamAndYear(BASE_PLAYERS, true, years, new Set(), new Set(), rng);
+    assert.ok(o);
+    const k = `${o.teamAbbr}_${o.year}`;
+    hits.set(k, (hits.get(k) ?? 0) + 1);
+  }
+  const fair = spins / squads.length;
+  // The 2001-02 Nets (NJN's only season) used to come up ~7x a fair share.
+  assert.ok((hits.get('NJN_2002') ?? 0) < fair * 1.4, `NJN_2002 ${hits.get('NJN_2002')} vs fair ${fair}`);
+  const lakers = squads.filter((s) => s.teamAbbr === 'LAL').map((s) => hits.get(s.key) ?? 0);
+  assert.ok(Math.min(...lakers) > fair * 0.6, 'each Lakers season gets a fair share too');
+  assert.equal(hits.size, squads.length, 'every team-season can come up');
+});
