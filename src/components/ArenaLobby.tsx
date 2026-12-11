@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AVAILABLE_2K_YEARS } from '../data/players';
 import { DraftMode, RoomState, SeriesMode } from '../types/game';
-import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices } from 'lucide-react';
+import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff } from 'lucide-react';
 
 interface ArenaLobbyProps {
   playerToken: string;
@@ -330,8 +330,23 @@ export function ArenaLobby({
               >
                 Open Pool
               </button>
+              <button
+                type="button"
+                onClick={() => onChangeDraftMode('darkroom')}
+                data-testid="mode-darkroom"
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+                  draftMode === 'darkroom'
+                    ? 'bg-violet-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Darkroom</span>
+              </button>
             </div>
 
+            {draftMode !== 'darkroom' && (
+            <>
             {/* Spiral Mode ON / OFF */}
             <button
               type="button"
@@ -376,8 +391,11 @@ export function ArenaLobby({
             >
               <span>Ceiling 80: {ceiling80Mode ? 'ON' : 'OFF'}</span>
             </button>
+            </>
+            )}
 
-            {/* Historic Toggle ON / OFF */}
+            {/* Historic Toggle ON / OFF (Darkroom always uses every card) */}
+            {draftMode !== 'darkroom' && (
             <button
               type="button"
               role="switch"
@@ -392,6 +410,7 @@ export function ArenaLobby({
               <Sparkles className="w-3.5 h-3.5" />
               <span>Historic Legends: {includeHistoric ? 'ON' : 'OFF'}</span>
             </button>
+            )}
 
             {/* Random Pool vs Full Vault (relevant for Open Pool) */}
             {draftMode === 'open' && (
@@ -439,6 +458,21 @@ export function ArenaLobby({
           </div>
         </div>
 
+        {draftMode === 'darkroom' && (
+          <div
+            data-testid="darkroom-rules"
+            className="bg-[#0B0F17] border border-violet-500/40 rounded-lg px-4 py-3 text-xs text-slate-300 space-y-1"
+          >
+            <div className="font-semibold text-violet-300">Darkroom draft (13 rounds, 5 face-down cards each)</div>
+            <div>
+              Every card is a real NBA season from the whole Hardwood vault. You see the stat line, not the name, and the
+              dealer covers some numbers to fool you. P1 picks first, then the first pick alternates each round; the cards
+              nobody took flip at the end of the round. Rounds: Guard, Guard, Wing, Forward, Big — twice — then three
+              wildcards. Afterwards set your lineup and play as usual. Spiral and Ceiling rules are off.
+            </div>
+          </div>
+        )}
+
         {spiralMode && (
           <div className="bg-[#0B0F17] border border-emerald-500/35 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-emerald-300">
@@ -473,7 +507,7 @@ export function ArenaLobby({
         )}
 
         {/* 2K9, 2K12 - 2K27 Year Chips */}
-        <div className="space-y-2.5">
+        <div className={`space-y-2.5 ${draftMode === 'darkroom' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
               Active 2K Editions ({selectedYears.length} of {AVAILABLE_2K_YEARS.length} selected)

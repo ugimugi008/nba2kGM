@@ -1,3 +1,5 @@
+import type { DarkroomDeal, DarkroomView } from '../engine/darkroom';
+
 export type Position = 'PG' | 'SG' | 'SF' | 'PF' | 'C';
 
 export interface PlayerCard {
@@ -107,7 +109,7 @@ export interface SimGameResult {
 
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
 export type SeriesMode = 'single' | 'bo7';
-export type DraftMode = 'spin' | 'open';
+export type DraftMode = 'spin' | 'open' | 'darkroom';
 export type SimSpeed = 1 | 4 | 16;
 
 export interface SpinState {
@@ -161,6 +163,10 @@ export interface RoomState {
   simSpeed: SimSpeed;
   simPaused: boolean;
   simJumpFinal: boolean;
+  /** Darkroom draft: the full deal. Kept on the server (party) or locally (solo); never sent to clients. */
+  darkroom?: DarkroomDeal;
+  /** Darkroom draft as a client may see it (face-down cards carry no id). Sent by the server. */
+  darkroomView?: DarkroomView;
 }
 
 export interface MatchRecord {

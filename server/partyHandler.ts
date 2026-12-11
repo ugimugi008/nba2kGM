@@ -4,6 +4,8 @@
  */
 import { createPartyService, type PartyService } from './partyService.js';
 import { getStorageFromEnv } from './storage.js';
+import { roomForClient } from './partyLogic.js';
+import type { RoomState } from '../src/types/game.js';
 
 export interface PartyRequest {
   method: string;
@@ -44,7 +46,7 @@ function out(result: { room?: unknown; error?: string; status?: number }, okStat
   if (result.error || !result.room) {
     return { status: result.status ?? 400, body: { error: result.error ?? 'Party error.' } };
   }
-  return { status: okStatus, body: { room: result.room } };
+  return { status: okStatus, body: { room: roomForClient(result.room as RoomState) } };
 }
 
 export async function handleHealth(): Promise<PartyResponse> {
@@ -76,7 +78,7 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
         await svc.createRoom({
           hostToken: str(body.hostToken),
           hostName: str(body.hostName),
-          draftMode: body.draftMode === 'open' ? 'open' : 'spin',
+          draftMode: body.draftMode === 'open' ? 'open' : body.draftMode === 'darkroom' ? 'darkroom' : 'spin',
           spiralMode: Boolean(body.spiralMode),
           ceiling85Mode: Boolean(body.ceiling85Mode),
           ceiling80Mode: Boolean(body.ceiling80Mode),
@@ -113,7 +115,7 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
       case 'spin':
         return out(await svc.spinReels(code, token, body.spinState as never));
       case 'pick':
-        return out(await svc.pickPlayer(code, token, str(body.playerId)));
+        return out(await svc.pickPlayer(code, token, str(body.playerId) || str(body.letter)));
       case 'lineup':
         return out(await svc.lockLineup(code, token, body.lineup));
       case 'next-game':

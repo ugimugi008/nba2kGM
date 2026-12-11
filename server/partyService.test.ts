@@ -211,3 +211,64 @@ for (const backend of backends) {
     assert.equal((await svc.pickPlayer(code, GUEST, 'k13_gortat_phx')).room?.status, 'lineup');
   });
 }
+
+test('darkroom party: server deals, keeps cards face-down for clients, picks by letter', async () => {
+  const svc = createPartyService(createMemoryStorage());
+  const created = await handlePartyRequest(
+    { method: 'POST', segments: [], body: { hostToken: HOST, hostName: 'Ugi', draftMode: 'darkroom', spiralMode: true }, query: {} },
+    svc
+  );
+  assert.equal(created.status, 201);
+  const code = (created.body as { room: { id: string } }).room.id;
+  await handlePartyRequest({ method: 'POST', segments: [code, 'join'], body: { guestToken: GUEST, guestName: 'Friend' }, query: {} }, svc);
+  const started = await handlePartyRequest(
+    {
+      method: 'POST',
+      segments: [code, 'start'],
+      body: { playerToken: HOST, draftMode: 'darkroom', spiralMode: true, ceiling85Mode: true, draftOrder: ['A', 'B'] },
+      query: {},
+    },
+    svc
+  );
+  assert.equal(started.status, 200);
+  type ClientRoom = {
+    darkroom?: unknown;
+    spiralMode?: boolean;
+    ceiling85Mode?: boolean;
+    draftOrder: string[];
+    status: string;
+    teamARoster: string[];
+    teamBRoster: string[];
+    darkroomView: { currentRound: number; packs: { cards: { letter: string; cardId: string | null; pickedBy: string | null }[] }[] };
+  };
+  let room = (started.body as { room: ClientRoom }).room;
+  assert.equal(room.darkroom, undefined, 'full deal must never reach a client');
+  assert.equal(room.spiralMode, false);
+  assert.equal(room.ceiling85Mode, false);
+  assert.deepEqual(room.draftOrder.slice(0, 4), ['A', 'B', 'B', 'A']);
+  assert.ok(room.darkroomView.packs[0].cards.every((c) => c.cardId === null));
+  assert.ok(!JSON.stringify(started.body).includes('"cardId":"'), 'no card ids before any flip');
+
+  // Wrong player can't pick; picking by letter flips that card for both GMs.
+  const wrong = await handlePartyRequest({ method: 'POST', segments: [code, 'pick'], body: { playerToken: GUEST, letter: 'A' }, query: {} }, svc);
+  assert.equal(wrong.status, 403);
+  const tokens: Record<string, string> = { A: HOST, B: GUEST };
+  for (let i = 0; i < 26; i++) {
+    const side = room.draftOrder[i];
+    const pack = room.darkroomView.packs[room.darkroomView.currentRound];
+    const letter = pack.cards.find((c) => !c.pickedBy)!.letter;
+    const r = await handlePartyRequest({ method: 'POST', segments: [code, 'pick'], body: { playerToken: tokens[side], letter }, query: {} }, svc);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    room = (r.body as { room: ClientRoom }).room;
+    if (i === 0) {
+      const flipped = room.darkroomView.packs[0].cards.filter((c) => c.cardId);
+      assert.equal(flipped.length, 1);
+      assert.equal(flipped[0].pickedBy, 'A');
+    }
+  }
+  assert.equal(room.status, 'lineup');
+  assert.equal(room.teamARoster.length, 13);
+  assert.equal(room.teamBRoster.length, 13);
+  const again = await handlePartyRequest({ method: 'POST', segments: [code, 'pick'], body: { playerToken: HOST, letter: 'A' }, query: {} }, svc);
+  assert.equal(again.status, 400);
+});

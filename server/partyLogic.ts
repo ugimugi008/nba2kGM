@@ -14,6 +14,13 @@ import type {
 import { AVAILABLE_2K_YEARS, BASE_PLAYERS } from '../src/data/players.js';
 import { getMaxOvrCap, normalizePlayerName } from '../src/engine/spinDraft.js';
 import { canDraftInSpiral } from '../src/engine/spiralDraft.js';
+import {
+  buildDarkroomView,
+  darkroomDraftOrder,
+  dealDarkroom,
+  resolveDarkroomPick,
+} from '../src/engine/darkroom.js';
+import { getSeasonStats } from '../src/data/seasonStats.js';
 
 const PLAYER_NORM_NAME_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, normalizePlayerName(p.name)]));
 const PLAYER_OVR_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p.ovr]));
@@ -60,6 +67,30 @@ export function makeInitialSpinState(): SpinState {
 
 function emptyLineup(): TeamLineup {
   return { starters: [], bench: [], minutes: {}, locked: false };
+}
+
+function parseDraftMode(raw: unknown): DraftMode {
+  return raw === 'open' ? 'open' : raw === 'darkroom' ? 'darkroom' : 'spin';
+}
+
+function randomSeed(): number {
+  const c = (globalThis as { crypto?: { getRandomValues?: (a: Uint32Array) => Uint32Array } }).crypto;
+  if (c?.getRandomValues) {
+    const buf = new Uint32Array(1);
+    c.getRandomValues(buf);
+    if (buf[0]) return buf[0];
+  }
+  return Math.floor(Math.random() * 4_294_967_295) + 1;
+}
+
+/**
+ * The room as a client may see it. In a Darkroom draft the full deal stays on the
+ * server; clients get the face-down view, where unflipped cards carry no card id.
+ */
+export function roomForClient(room: RoomState): RoomState {
+  if (!room.darkroom) return room;
+  const { darkroom, ...rest } = room;
+  return { ...rest, darkroomView: buildDarkroomView(darkroom, room, getSeasonStats) };
 }
 
 function cleanName(raw: unknown, fallback: string): string {
@@ -139,7 +170,7 @@ export function buildNewRoom(code: string, params: CreateRoomParams): RoomState 
     guestUid: '',
     guestName: '',
     status: 'lobby',
-    draftMode: params.draftMode === 'open' ? 'open' : 'spin',
+    draftMode: parseDraftMode(params.draftMode),
     includeHistoric: Boolean(params.includeHistoric),
     selectedYears: cleanYears(params.selectedYears),
     poolIds: [],
@@ -215,7 +246,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   }
 
   room.status = 'drafting';
-  room.draftMode = payload.draftMode === 'open' ? 'open' : 'spin';
+  room.draftMode = parseDraftMode(payload.draftMode);
   applyRuleFlags(room, payload);
   room.includeHistoric = Boolean(payload.includeHistoric);
   room.selectedYears = cleanYears(payload.selectedYears);
@@ -226,6 +257,17 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   room.spinState = makeInitialSpinState();
   room.teamARoster = [];
   room.teamBRoster = [];
+  delete room.darkroom;
+  delete room.darkroomView;
+  if (room.draftMode === 'darkroom') {
+    // Darkroom uses every card, its own pick order, and no Spiral / Ceiling caps.
+    room.spiralMode = false;
+    room.ceiling80Mode = false;
+    room.ceiling85Mode = false;
+    room.poolIds = [];
+    room.draftOrder = darkroomDraftOrder();
+    room.darkroom = dealDarkroom(randomSeed(), { cards: BASE_PLAYERS, statsFor: getSeasonStats });
+  }
   return {};
 }
 
@@ -282,6 +324,13 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
     return { error: 'Not your turn to draft.', status: 403 };
   }
   if (!playerId) return { error: 'Missing playerId.', status: 400 };
+  if (room.draftMode === 'darkroom') {
+    // Darkroom clients pick a face-down card by its letter; the server knows who it is.
+    if (!room.darkroom) return { error: 'Darkroom deal is missing.', status: 500 };
+    const resolved = resolveDarkroomPick(room.darkroom, room, playerId);
+    if (!resolved.cardId) return { error: resolved.error ?? 'Invalid card.', status: 409 };
+    playerId = resolved.cardId;
+  }
   if (room.teamARoster.includes(playerId) || room.teamBRoster.includes(playerId)) {
     return { error: 'Player already drafted.', status: 409 };
   }

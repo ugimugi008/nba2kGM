@@ -13,6 +13,13 @@ import {
 } from './engine/spinDraft';
 import { canDraftInSpiral } from './engine/spiralDraft';
 import {
+  buildDarkroomView,
+  cpuPickDarkroomLetter,
+  darkroomDraftOrder,
+  dealDarkroom,
+  resolveDarkroomPick,
+} from './engine/darkroom';
+import {
   AppView,
   DraftMode,
   MatchRecord,
@@ -28,6 +35,7 @@ import { HeaderNav } from './components/HeaderNav';
 import { ArenaLobby } from './components/ArenaLobby';
 import { DraftRoom } from './components/DraftRoom';
 import { SpinDraftRoom } from './components/SpinDraftRoom';
+import { DarkroomDraftRoom } from './components/DarkroomDraftRoom';
 import { LineupLab } from './components/LineupLab';
 import { SimCastArena } from './components/SimCastArena';
 import { PlayerVault } from './components/PlayerVault';
@@ -104,6 +112,32 @@ async function postPartyApi<T>(url: string, body: unknown): Promise<T> {
   return data;
 }
 
+type SeasonStatsModule = typeof import('./data/seasonStats');
+
+/** Solo Darkroom: apply one pick (by card letter) to the local room. Null if the pick is not valid. */
+function applyDarkroomPickToRoom(
+  prev: RoomState,
+  letter: string,
+  playersMap: Record<string, PlayerCard>
+): RoomState | null {
+  if (!prev.darkroom || prev.status !== 'drafting') return null;
+  const { cardId } = resolveDarkroomPick(prev.darkroom, prev, letter);
+  if (!cardId) return null;
+  const turn = prev.draftOrder[prev.pickIndex];
+  const teamARoster = turn === 'A' ? [...prev.teamARoster, cardId] : prev.teamARoster;
+  const teamBRoster = turn === 'B' ? [...prev.teamBRoster, cardId] : prev.teamBRoster;
+  const pickIndex = prev.pickIndex + 1;
+  const done = pickIndex >= prev.draftOrder.length;
+  return {
+    ...prev,
+    teamARoster,
+    teamBRoster,
+    pickIndex,
+    status: done ? 'lineup' : 'drafting',
+    teamBLineup: done ? buildDefaultLineup(teamBRoster, playersMap) : prev.teamBLineup,
+  };
+}
+
 function getRecentTeamAbbrs(
   teamARoster: string[],
   teamBRoster: string[],
@@ -148,6 +182,17 @@ export default function App() {
   const [selectedYears, setSelectedYears] = useState<number[]>([...AVAILABLE_2K_YEARS]);
   const [seriesMode, setSeriesMode] = useState<SeriesMode>('single');
   const [randomizePool, setRandomizePool] = useState(false);
+
+  // Real season stats are only needed for the Darkroom, so they load on demand.
+  const [seasonStatsMod, setSeasonStatsMod] = useState<SeasonStatsModule | null>(null);
+  const loadSeasonStats = useCallback(async () => {
+    const mod = await import('./data/seasonStats');
+    setSeasonStatsMod(mod);
+    return mod;
+  }, []);
+  useEffect(() => {
+    if (draftMode === 'darkroom' && !seasonStatsMod) void loadSeasonStats();
+  }, [draftMode, seasonStatsMod, loadSeasonStats]);
 
   // Player Vault + Custom Overrides + Session Rivalry Ledger
   const [customPlayers, setCustomPlayers] = useState<PlayerCard[]>([]);
@@ -414,11 +459,18 @@ export default function App() {
   }, [allPlayers, lobbyMaxOvrCap, includeHistoric, selectedYears, randomizePool]);
 
   // Practice Mode: Start immediately (also triggered by ?autostart=1)
-  const handleStartPracticeDraft = useCallback(() => {
+  const handleStartPracticeDraft = useCallback(async () => {
     clearParty();
     setRoomError(null);
+    const isDarkroom = draftMode === 'darkroom';
     const poolIds = draftMode === 'open' ? buildDraftPoolIds() : [];
-    const order = generateAlternatingDraftOrder('A', 26);
+    const order = isDarkroom ? darkroomDraftOrder() : generateAlternatingDraftOrder('A', 26);
+    let darkroom: RoomState['darkroom'];
+    if (isDarkroom) {
+      const stats = seasonStatsMod ?? (await loadSeasonStats());
+      const seed = Math.floor(Math.random() * 4_000_000_000) + 1;
+      darkroom = dealDarkroom(seed, { cards: BASE_PLAYERS, statsFor: stats.getSeasonStats });
+    }
     setPracticeRoom({
       id: 'PRACTICE',
       hostUid: 'local',
@@ -427,13 +479,14 @@ export default function App() {
       guestName: 'CPU GM',
       status: 'drafting',
       draftMode,
-      spiralMode,
-      ceiling85Mode,
-      ceiling80Mode,
+      spiralMode: isDarkroom ? false : spiralMode,
+      ceiling85Mode: isDarkroom ? false : ceiling85Mode,
+      ceiling80Mode: isDarkroom ? false : ceiling80Mode,
       includeHistoric,
       selectedYears,
       poolIds,
       draftOrder: order,
+      darkroom,
       pickIndex: 0,
       spinState: { ...INITIAL_SPIN_STATE },
       teamARoster: [],
@@ -451,11 +504,11 @@ export default function App() {
       simJumpFinal: false,
     });
     setActiveView('draft');
-  }, [buildDraftPoolIds, clearParty, draftMode, spiralMode, ceiling85Mode, ceiling80Mode, includeHistoric, partyName, selectedYears, seriesMode]);
+  }, [buildDraftPoolIds, clearParty, draftMode, spiralMode, ceiling85Mode, ceiling80Mode, includeHistoric, partyName, selectedYears, seriesMode, seasonStatsMod, loadSeasonStats]);
 
   useEffect(() => {
     if (urlParams.get('autostart') === '1' && !practiceRoom && !partyRoom) {
-      handleStartPracticeDraft();
+      void handleStartPracticeDraft();
     }
   }, [urlParams, practiceRoom, partyRoom, handleStartPracticeDraft]);
 
@@ -464,6 +517,22 @@ export default function App() {
     if (!practiceRoom || practiceRoom.status !== 'drafting') return;
     const turn = practiceRoom.draftOrder[practiceRoom.pickIndex];
     if (turn !== 'B') return;
+
+    // Darkroom CPU turn: reads only the uncovered numbers, like a person would.
+    if (practiceRoom.draftMode === 'darkroom') {
+      if (!practiceRoom.darkroom || !seasonStatsMod) return;
+      const timer = window.setTimeout(() => {
+        const view = buildDarkroomView(practiceRoom.darkroom!, practiceRoom, seasonStatsMod.getSeasonStats);
+        const pack = view.packs[view.currentRound];
+        const letter = pack ? cpuPickDarkroomLetter(pack, Math.random) : null;
+        if (!letter) return;
+        const next = applyDarkroomPickToRoom(practiceRoom, letter, playersMap);
+        if (!next) return;
+        setPracticeRoom(next);
+        if (next.status === 'lineup') setActiveView('lineup');
+      }, 1300);
+      return () => window.clearTimeout(timer);
+    }
 
     // Spin Draft CPU Turn: Stage 1 (spin reels), Stage 2 (pick from spun squad)
     if (practiceRoom.draftMode === 'spin') {
@@ -602,7 +671,7 @@ export default function App() {
     }, 340);
 
     return () => window.clearTimeout(timer);
-  }, [practiceRoom, playersMap, allPlayers]);
+  }, [practiceRoom, playersMap, allPlayers, seasonStatsMod]);
 
   // --- Plug-and-Play Party Code Actions (No Sign-In Required) ---
   const handleCreateRoom = async () => {
@@ -825,8 +894,38 @@ export default function App() {
     }
   };
 
+  const handleDarkroomPick = async (letter: string) => {
+    if (!activeSession || activeSession.status !== 'drafting' || activeSession.draftMode !== 'darkroom') return;
+    if (activeSession.draftOrder[activeSession.pickIndex] !== mySide) return;
+    if (isPracticeMode) {
+      const next = applyDarkroomPickToRoom(activeSession, letter, playersMap);
+      if (!next) return;
+      setPracticeRoom(next);
+      if (next.status === 'lineup') setActiveView('lineup');
+      return;
+    }
+    if (partyRoom) {
+      await sendPartyAction(partyRoom.id, 'pick', { letter }, 'Draft pick sync error.');
+    }
+  };
+
   const handleAutoDraftRemaining = () => {
     if (!practiceRoom || practiceRoom.status !== 'drafting') return;
+    if (practiceRoom.draftMode === 'darkroom') {
+      if (!practiceRoom.darkroom || !seasonStatsMod) return;
+      let room: RoomState = practiceRoom;
+      while (room.status === 'drafting') {
+        const view = buildDarkroomView(room.darkroom!, room, seasonStatsMod.getSeasonStats);
+        const pack = view.packs[view.currentRound];
+        const letter = pack ? cpuPickDarkroomLetter(pack, Math.random) : null;
+        const next = letter ? applyDarkroomPickToRoom(room, letter, playersMap) : null;
+        if (!next) break;
+        room = next;
+      }
+      setPracticeRoom(room);
+      if (room.status === 'lineup') setActiveView('lineup');
+      return;
+    }
     const picked = new Set([...practiceRoom.teamARoster, ...practiceRoom.teamBRoster]);
     const nextA = [...practiceRoom.teamARoster];
     const nextB = [...practiceRoom.teamBRoster];
@@ -967,6 +1066,17 @@ export default function App() {
       await sendPartyAction(partyRoom.id, 'lineup', { lineup: finalLineup }, 'Unable to lock lineup.');
     }
   };
+
+  // What the Darkroom draft screen shows: the server's face-down view in a party,
+  // or the same view built from the local deal in solo play.
+  const darkroomView = useMemo(() => {
+    if (!activeSession || activeSession.draftMode !== 'darkroom') return null;
+    if (activeSession.darkroomView) return activeSession.darkroomView;
+    if (activeSession.darkroom && seasonStatsMod) {
+      return buildDarkroomView(activeSession.darkroom, activeSession, seasonStatsMod.getSeasonStats);
+    }
+    return null;
+  }, [activeSession, seasonStatsMod]);
 
   // Compute deterministic SimCast result when in simulating state
   const activeSimResult = useMemo<SimGameResult | null>(() => {
@@ -1201,7 +1311,14 @@ export default function App() {
           onChangePartyName={setPartyName}
           activeRoom={partyRoom}
           draftMode={draftMode}
-          onChangeDraftMode={setDraftMode}
+          onChangeDraftMode={(mode) => {
+            setDraftMode(mode);
+            if (mode === 'darkroom') {
+              setSpiralMode(false);
+              setCeiling85Mode(false);
+              setCeiling80Mode(false);
+            }
+          }}
           spiralMode={spiralMode}
           onToggleSpiralMode={(val) => {
             setSpiralMode(val);
@@ -1263,6 +1380,24 @@ export default function App() {
           isPracticeMode={isPracticeMode}
           onSpinReels={handleSpinReels}
           onPickPlayer={handlePickPlayer}
+          onAutoDraftRemaining={isPracticeMode ? handleAutoDraftRemaining : undefined}
+          onInspectPlayer={setInspectedPlayer}
+        />
+      )}
+
+      {activeView === 'draft' && activeSession && activeSession.draftMode === 'darkroom' && (
+        <DarkroomDraftRoom
+          view={darkroomView}
+          playersMap={playersMap}
+          draftOrder={activeSession.draftOrder}
+          pickIndex={activeSession.pickIndex}
+          teamARoster={activeSession.teamARoster}
+          teamBRoster={activeSession.teamBRoster}
+          teamAName={activeSession.hostName}
+          teamBName={activeSession.guestName || 'Challenger'}
+          mySide={mySide}
+          isPracticeMode={isPracticeMode}
+          onPickLetter={handleDarkroomPick}
           onAutoDraftRemaining={isPracticeMode ? handleAutoDraftRemaining : undefined}
           onInspectPlayer={setInspectedPlayer}
         />
