@@ -207,7 +207,7 @@ test('11 new screenshot squads and Prime Charles Barkley (PHX 1993 97 & PHI 1990
   assert.equal(byKey.get('POR_1991')?.playerIds.length, 7);
   assert.equal(byKey.get('WAS_2007')?.playerIds.length, 8);
   assert.equal(byKey.get('CHI_2019')?.playerIds.length, 9);
-  assert.equal(byKey.get('DAL_2016')?.playerIds.length, 8);
+  assert.equal(byKey.get('DAL_2016')?.playerIds.length, 10);
 
   assert.equal(playersMap['scr_marion_phx_2003']?.ovr, 86);
   assert.equal(playersMap['scr_ssmith_por_2000']?.ovr, 82);

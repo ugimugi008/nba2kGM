@@ -268,4 +268,6 @@ test('2K16 stars raised; the 73-9 Warriors are the best 2K16 team', () => {
   assert.equal(ranked[0][0], 'GSW', ranked.slice(0, 4).map(([t, v]) => `${t} ${v.toFixed(1)}`).join(', '));
   assert.ok(teams.get('GSW')!.length >= 10, 'full Warriors rotation');
   assert.ok(teams.get('CLE')!.length >= 10, 'full Cavaliers rotation');
+  for (const [t, o] of teams) assert.ok(o.length >= 10, `2K16 ${t} has ${o.length} cards`);
+  assert.equal(byId['k16_kaminsky_cha']?.ovr, 73);
 });
