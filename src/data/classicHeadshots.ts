@@ -272,6 +272,27 @@ export function headshotFocusStyle(f: HeadshotFocus): Record<string, string> {
   };
 }
 
+/**
+ * Photos chosen by the game owner, hosted with the app (public/headshots). They win over
+ * both NBA.com and Wikimedia. Key by name for every card of that player, or by
+ * "Name|TEAM" for one team only (that key wins over the name key).
+ */
+export const CUSTOM_HEADSHOT_URLS: Record<string, string> = {
+  'Steve Nash|DAL': '/headshots/steve-nash-dal.jpg',
+  'Dennis Johnson': '/headshots/dennis-johnson.jpg',
+  'Lou Hudson': '/headshots/lou-hudson.jpg',
+  'Tim Hardaway': '/headshots/tim-hardaway.jpg',
+  'Jack Sikma': '/headshots/jack-sikma.jpg',
+};
+
+export function getCustomHeadshotUrl(player: { name: string; teamAbbr?: string }): string | null {
+  return (
+    (player.teamAbbr ? CUSTOM_HEADSHOT_URLS[`${player.name}|${player.teamAbbr}`] : undefined) ??
+    CUSTOM_HEADSHOT_URLS[player.name] ??
+    null
+  );
+}
+
 export function isCdnSilhouetteNbaId(nbaId: string): boolean {
   return Boolean(nbaId) && CDN_SILHOUETTE_NBA_IDS.has(nbaId);
 }
@@ -286,9 +307,11 @@ export function getClassicHeadshotUrl(playerName: string): string | null {
 }
 
 export function resolvePlayerHeadshotUrl(
-  player: { name: string; nbaId: string },
+  player: { name: string; nbaId: string; teamAbbr?: string },
   cdnAvailable: boolean
 ): string | null {
+  const custom = getCustomHeadshotUrl(player);
+  if (custom) return custom;
   if (cdnAvailable && player.nbaId && !isCdnHeadshotUnusable(player.nbaId)) {
     return `https://cdn.nba.com/headshots/nba/latest/260x190/${player.nbaId}.png`;
   }

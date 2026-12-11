@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { BASE_PLAYERS } from './players';
 import {
   CDN_NON_PLAYER_NBA_IDS,
   CDN_SILHOUETTE_NBA_IDS,
   CDN_UNVERIFIED_CLASSIC_NBA_IDS,
   CLASSIC_HEADSHOT_URLS_BY_NAME,
+  CUSTOM_HEADSHOT_URLS,
   getClassicHeadshotFocus,
   getClassicHeadshotUrl,
   headshotFocusStyle,
@@ -90,7 +92,6 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
   // Silhouette players with no free playing-era photo resolve to null (initials badge),
   // never to a coaching / broadcasting / present-day picture.
   for (const [id, name] of [
-    ['scr_thardaway_mia_1997', 'Tim Hardaway'],
     ['scr_cheeks_phi_1989', 'Maurice Cheeks'],
     ['scr_drexler_por_1991', 'Clyde Drexler'], // NBA.com and Wikimedia photos are from his coaching years
     ['scr_english_den_1985', 'Alex English'],
@@ -181,7 +182,7 @@ test('every card NBA ID has been checked on cdn.nba.com', () => {
 
 test('Jack Sikma and Pete Maravich have playing-era photos', () => {
   const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
-  assert.ok(resolvePlayerHeadshotUrl(byId['scr_sikma_sea_1979'], true)?.includes('Jack_Sikma_1978'));
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_sikma_sea_1979'], true), '/headshots/jack-sikma.jpg');
   assert.equal(
     resolvePlayerHeadshotUrl(byId['scr_maravich_noj_1977'], true),
     'https://cdn.nba.com/headshots/nba/latest/260x190/77459.png'
@@ -213,4 +214,22 @@ test('new classic squads: blank NBA.com photos fall back to playing-era Wikimedi
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_wilkens_stl_1966'], true)?.includes('Lenny_Wilkens_1968'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_lue_was_2002'], true)?.includes('cdn.nba.com')); // real Bucks-era photo
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_kwame_was_2002'], true), null);
+});
+
+test('owner-supplied photos: Nash only on his Dallas card; DJ, Hudson, Hardaway, Sikma on every card', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  assert.equal(resolvePlayerHeadshotUrl(byId['nash_03'], true), '/headshots/steve-nash-dal.jpg');
+  for (const id of ['nash_06', 'nash_07', 'div_nash_lal_2015']) {
+    assert.ok(!resolvePlayerHeadshotUrl(byId[id], true)?.includes('steve-nash-dal'), id);
+  }
+  for (const id of ['djohnson_86', 'scr_djohnson_bos_1984', 'scr_djohnson_sea_1979']) {
+    assert.equal(resolvePlayerHeadshotUrl(byId[id], true), '/headshots/dennis-johnson.jpg', id);
+  }
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_hudson_atl_1969'], false), '/headshots/lou-hudson.jpg');
+  for (const id of ['scr_thardaway_mia_1997', 'scr_hardaway_gsw_1991']) {
+    assert.equal(resolvePlayerHeadshotUrl(byId[id], true), '/headshots/tim-hardaway.jpg', id);
+  }
+  for (const url of new Set(Object.values(CUSTOM_HEADSHOT_URLS))) {
+    assert.ok(existsSync(new URL(`../../public${url}`, import.meta.url)), `${url} must be in public/`);
+  }
 });
