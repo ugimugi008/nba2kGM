@@ -458,6 +458,28 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Precious Achiuwa': ['PF', 'C'],
   'Collin Murray-Boyles': ['C', 'PF'],
   'Paul Reed': ['C', 'PF'],
+  // 1966 STL, 1969 ATL, 1970 LAL, 2002 WAS, 1978 NOJ
+  'Zelmo Beaty': ['C', 'PF'],
+  'Lou Hudson': ['SG', 'SF'],
+  'Bill Bridges': ['PF', 'C'],
+  'Joe Caldwell': ['SF', 'SG'],
+  'Walt Hazzard': ['PG', 'SG'],
+  'Paul Silas': ['PF', 'C'],
+  'Don Ohl': ['SG', 'PG'],
+  'Richie Guerin': ['SG', 'PG'],
+  'Happy Hairston': ['PF', 'SF'],
+  'Mel Counts': ['C', 'PF'],
+  'Lenny Wilkens': ['PG', 'SG'],
+  'Truck Robinson': ['PF', 'C'],
+  'Rich Kelley': ['C', 'PF'],
+  'Christian Laettner': ['PF', 'C'],
+  'Popeye Jones': ['PF', 'C'],
+  'Kwame Brown': ['PF', 'C'],
+  'Chris Whitney': ['PG', 'SG'],
+  'Tyronn Lue': ['PG', 'SG'],
+  'Courtney Alexander': ['SF', 'SG'],
+  'Joe Meriweather': ['C', 'PF'],
+  'Aaron James': ['SF', 'PF'],
 };
 
 const POS_INDEX: Record<Position, number> = {

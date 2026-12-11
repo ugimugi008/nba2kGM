@@ -204,3 +204,13 @@ test('focus framing keeps the photo covering the whole avatar', () => {
   assert.ok(getClassicHeadshotFocus('Jack Sikma'));
   assert.equal(getClassicHeadshotFocus('Brad Daugherty'), null);
 });
+
+test('new classic squads: blank NBA.com photos fall back to playing-era Wikimedia shots', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_truck_noj_1978'], true)?.includes('Truck_Robinson'));
+  assert.ok(getClassicHeadshotFocus('Truck Robinson'));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_beaty_atl_1969'], true)?.includes('Zelmo_Beaty_1966'));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_wilkens_stl_1966'], true)?.includes('Lenny_Wilkens_1968'));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_lue_was_2002'], true)?.includes('cdn.nba.com')); // real Bucks-era photo
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_kwame_was_2002'], true), null);
+});

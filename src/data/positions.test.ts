@@ -220,3 +220,17 @@ test('losing teams with stars: 10 squads with the agreed ratings', () => {
   };
   for (const [id, ovr] of Object.entries(want)) assert.equal(card(id)?.ovr, ovr, id);
 });
+
+test('1966 STL, 1969 ATL, 1970 LAL, 2002 WAS and 1978 NOJ squads with requested ratings', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  for (const [suffix, n] of [['_stl_1966', 10], ['_atl_1969', 9], ['_lal_1970', 9], ['_was_2002', 10], ['_noj_1978', 9]] as const) {
+    assert.equal(BASE_PLAYERS.filter((p) => p.id.startsWith('scr_') && p.id.endsWith(suffix)).length, n, suffix);
+  }
+  const ovr: Record<string, number> = {
+    scr_beaty_atl_1969: 92, scr_beaty_stl_1966: 89, scr_west_lal_1970: 97, scr_wilt_lal_1970: 94,
+    scr_baylor_lal_1970: 89, scr_jordan_was_2002: 90, scr_maravich_noj_1978: 92, scr_truck_noj_1978: 91,
+  };
+  for (const [id, v] of Object.entries(ovr)) assert.equal(byId[id]?.ovr, v, id);
+  assert.ok(byId['scr_truck_noj_1978'].rebounding >= 99, 'Truck Robinson: elite rebounder');
+  assert.deepEqual(formatPlayerPositions(byId['scr_truck_noj_1978']).split('/').map((s) => s.trim()).sort(), ['C', 'PF']);
+});
