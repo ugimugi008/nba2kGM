@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { TEAM_COLORS } from '../data/players';
-import { getClassicHeadshotUrl, resolvePlayerHeadshotUrl } from '../data/classicHeadshots';
+import {
+  getClassicHeadshotFocus,
+  getClassicHeadshotUrl,
+  headshotFocusStyle,
+  resolvePlayerHeadshotUrl,
+} from '../data/classicHeadshots';
 import { PlayerCard } from '../types/game';
 import { useNbaCdnAvailable } from '../utils/headshotStatus';
 
@@ -22,6 +27,7 @@ export function PlayerAvatar({ player, size = 'md' }: PlayerAvatarProps) {
   const classicUrl = getClassicHeadshotUrl(player.name);
   const [activeUrl, setActiveUrl] = useState<string | null>(primaryUrl);
   const [imgFailed, setImgFailed] = useState(false);
+  const focus = activeUrl && activeUrl === classicUrl ? getClassicHeadshotFocus(player.name) : null;
   const palette = TEAM_COLORS[player.teamAbbr] ?? { bg: '#1E293B', accent: '#F97316' };
 
   useEffect(() => {
@@ -59,7 +65,8 @@ export function PlayerAvatar({ player, size = 'md' }: PlayerAvatarProps) {
           loading="lazy"
           referrerPolicy="no-referrer"
           onError={handleImgError}
-          className="w-full h-full object-cover object-top"
+          className={focus ? 'object-cover' : 'w-full h-full object-cover object-top'}
+          style={focus ? headshotFocusStyle(focus) : undefined}
         />
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center relative">

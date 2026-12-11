@@ -2,7 +2,7 @@
  * Verified classic portrait URLs (Wikimedia Commons) and exact set of NBA IDs
  * for which cdn.nba.com returns HTTP 200 with a 4937-byte blank silhouette PNG.
  */
-export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","22","44","84","90","96","109","121","137","140","145","177","180","187","213","215","234","243","244","246","270","271","295","296","349","361","369","381","412","436","467","469","703","714","717","727","788","892","896","899","913","935","965","1454","1536","1712","1729","1733","1740","1885","1888","1890","1904","1905","1952","2041","2202","2217","2229","2246","2404","2430","2443","2501","2554","2557","76011","76015","76105","76168","76238","76253","76342","76359","76373","76385","76414","76444","76489","76508","76524","76533","76542","76618","76620","76649","76673","76674","76709","76753","76821","76838","76843","76912","76988","77030","77087","77141","77166","77174","77177","77185","77333","77346","77373","77394","77411","77419","77431","77474","77525","77535","77550","77554","77558","77593","77626","77630","77685","77692","77819","77867","77886","77974","77987","78014","78122","78350","78440","101115","101126","101154","200750","201175","202361","181","278","76441","76497","76895","77043","77420","78387","76876","78532","77721","76392","76981","77487","76993","76296","78482","77384","333","291","76082","9","767","78055","77395","1622","77936","77353","77839","317","157","293","21","78045","77966","78238","200769","36","77019","78347","238","76130","77917","77133","76564","77149","78199","61","299","283","911","679","78149","78549","77152","78133","76272","78151","77328","76","73"]);
+export const CDN_SILHOUETTE_NBA_IDS: ReadonlySet<string> = new Set(["2","7","9","21","22","36","44","61","73","76","84","90","96","109","121","137","140","145","157","175","177","180","181","187","213","215","234","238","243","244","246","251","270","271","278","283","285","288","291","293","295","296","299","317","328","333","339","345","349","361","369","378","381","412","433","436","467","469","470","679","703","714","717","727","760","767","770","788","892","894","896","899","911","913","921","935","965","1008","1088","1453","1454","1472","1517","1536","1593","1622","1712","1729","1733","1740","1885","1888","1890","1904","1905","1908","1952","2036","2041","2060","2202","2203","2217","2229","2239","2246","2404","2430","2443","2501","2554","2557","2567","2753","76011","76015","76016","76017","76027","76046","76070","76082","76105","76107","76130","76162","76168","76195","76222","76233","76238","76247","76253","76272","76296","76330","76342","76344","76359","76362","76373","76385","76392","76413","76414","76421","76441","76444","76489","76497","76500","76508","76524","76533","76542","76564","76616","76618","76620","76649","76673","76674","76680","76709","76711","76734","76753","76754","76821","76826","76828","76832","76838","76843","76874","76876","76890","76895","76912","76948","76981","76988","76993","77019","77023","77030","77034","77043","77087","77093","77115","77133","77141","77149","77152","77166","77167","77174","77177","77185","77188","77193","77328","77333","77340","77346","77353","77373","77376","77384","77394","77395","77409","77411","77419","77420","77431","77474","77480","77487","77525","77528","77532","77533","77535","77550","77551","77554","77558","77584","77593","77626","77630","77636","77685","77691","77692","77693","77715","77721","77819","77820","77839","77855","77867","77873","77879","77886","77917","77936","77966","77974","77986","77987","78003","78014","78045","78055","78122","78133","78149","78151","78199","78238","78347","78350","78351","78387","78435","78440","78460","78482","78532","78537","78549","78561","100263","101115","101126","101154","101155","200750","200769","200783","201175","202361"]);
 
 /**
  * NBA IDs whose cdn.nba.com "latest" headshot shows the person after their
@@ -16,7 +16,6 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
   "1891", // Jason Terry
   "2571", // Leandro Barbosa
   "722", // Corliss Williamson
-  "757", // Damon Stoudamire
   "17", // Clyde Drexler
   "699", // Brent Barry
   "200755", // JJ Redick
@@ -25,123 +24,21 @@ export const CDN_NON_PLAYER_NBA_IDS: ReadonlySet<string> = new Set([
   "201147", // Corey Brewer
   "76804", // George Gervin
   "1517", // Bobby Jackson (now an NBA assistant coach)
-  "101123", // Gerald Green (now an NBA assistant coach)
 ]);
 
 /**
- * Playing-era portraits only (photo taken while the player was active, or a
- * college/rookie photo for older legends). Players with no free playing-era
- * photo on Wikimedia Commons are intentionally absent and show the initials badge.
- */
-/**
- * Classic-era NBA IDs added without a live cdn.nba.com check. About 80% of verified
- * pre-1990 IDs return the blank silhouette, so these are treated as unusable until
+ * NBA IDs whose cdn.nba.com photo has not been checked yet. Treated as unusable until
  * checked: they show a playing-era Wikimedia photo if we have one, else the initials badge.
  */
-export const CDN_UNVERIFIED_CLASSIC_NBA_IDS: ReadonlySet<string> = new Set([
-  // Corrected IDs (Dec 10: matched to NBA.com's player index) whose cdn.nba.com photo is not checked yet.
-  "98", // Nick Anderson
-  "175", // Alton Lister
-  "247", // Joe Dumars
-  "251", // Sean Elliott
-  "288", // Armon Gilliam
-  "328", // Rick Mahorn
-  "339", // Tom Gugliotta
-  "345", // Terry Porter
-  "378", // Craig Ehlo
-  "433", // Buck Williams
-  "470", // Doc Rivers
-  "760", // Jerome Kersey
-  "765", // Hersey Hawkins
-  "770", // Mark West
-  "894", // Ricky Pierce
-  "901", // Otis Thorpe
-  "921", // Brad Daugherty
-  "1008", // Johnny Dawkins
-  "1453", // Walter Davis
-  "1460", // James Worthy
-  "1472", // Tom Chambers
-  "76016", // Mark Aguirre
-  "76017", // Danny Ainge
-  "76107", // Dick Barnett
-  "76162", // Henry Bibby
-  "76233", // Bill Bradley
-  "76247", // Randy Breuer
-  "76344", // Don Carlson
-  "76362", // Bill Cartwright
-  "76421", // Doug Collins
-  "76487", // Billy Cunningham
-  "76500", // Bob Dandridge
-  "76545", // Dave DeBusschere
-  "76616", // Mike Dunleavy
-  "76680", // Keith Erickson
-  "76711", // Arnie Ferrin
-  "76826", // Mike Gminski
-  "76832", // Gail Goodrich
-  "77034", // Craig Hodges
-  "77093", // Darrall Imhoff
-  "77167", // Vinnie Johnson
-  "77188", // K.C. Jones
-  "77193", // Bobby Jones
-  "77196", // Sam Jones
-  "77340", // Rudy LaRusso
-  "77376", // Fat Lever
-  "77409", // Jim Loscutoff
-  "77429", // Ed Macauley
-  "77480", // Slater Martin
-  "77532", // George McGinnis
-  "77533", // Jon McGlocklin
-  "77551", // Jack McMahon
-  "77691", // Calvin Natt
-  "77820", // John Paxson
-  "77879", // Paul Pressey
-  "77986", // Cliff Robinson
-  "78126", // Bill Sharman
-  "78351", // Andrew Toney
-  "78435", // Chet Walker
-  "100263", // Bill Laimbeer
-  "600003", // Bob Cousy
-  "600006", // Earl Monroe
-  "78003", // Guy Rodgers (added Dec 10, photo not checked yet)
-  "77584", // Tom Meschery (added Dec 10, photo not checked yet)
-  "76828", // Tom Gola (added Dec 10, photo not checked yet)
-  "77693", // Willie Naulls (added Dec 10, photo not checked yet)
-  "76070", // Al Attles (added Dec 10, photo not checked yet)
-  "77023", // Wayne Hightower (added Dec 10, photo not checked yet)
-  "77855", // Gary Phillips (added Dec 10, photo not checked yet)
-  "76027", // Lucius Allen (added Dec 10, photo not checked yet)
-  "76754", // Donnie Freeman (added Dec 10, photo not checked yet)
-  "78460", // Cornell Warner (added Dec 10, photo not checked yet)
-  "76734", // Don Ford (added Dec 10, photo not checked yet)
-  "76330", // Corky Calhoun (added Dec 10, photo not checked yet)
-  "77459", // Pete Maravich (added Dec 10, photo not checked yet)
-  "78561", // Nate Williams (added Dec 10, photo not checked yet)
-  "77528", // Jim McElroy (added Dec 10, photo not checked yet)
-  "76413", // E.C. Coleman (added Dec 10, photo not checked yet)
-  "77115", // Aaron James (added Dec 10, photo not checked yet)
-  "77636", // Otto Moore (added Dec 10, photo not checked yet)
-  "76222", // Freddie Boyd (added Dec 10, photo not checked yet)
-  "76890", // Darrell Griffith (added Dec 10, photo not checked yet)
-  "76874", // Rickey Green (added Dec 10, photo not checked yet)
-  "78537", // Jeff Wilkins (added Dec 10, photo not checked yet)
-  "7", // Danny Schayes (added Dec 10, photo not checked yet)
-  "77873", // Ben Poquette (added Dec 10, photo not checked yet)
-  "76948", // James Hardy (added Dec 10, photo not checked yet)
-  "77715", // Carl Nicks (added Dec 10, photo not checked yet)
-  "76046", // Ron Anderson (added Dec 10, photo not checked yet)
-  "1593", // Charles Shackleford (added Dec 10, photo not checked yet)
-  "76195", // Manute Bol (added Dec 10, photo not checked yet)
-  "285", // Greg Grant (added Dec 10, photo not checked yet)
-  "1088", // Chucky Atkins (added Dec 10, photo not checked yet)
-  "2036", // Chris Mihm (added Dec 10, photo not checked yet)
-  "1908", // Jumaine Jones (added Dec 10, photo not checked yet)
-  "258", // Brian Grant (added Dec 10, photo not checked yet)
-  "1887", // Wally Szczerbiak (added Dec 10, photo not checked yet)
-  "1548", // Mark Blount (added Dec 10, photo not checked yet)
-  "2239", // Trenton Hassell (added Dec 10, photo not checked yet)
-  "2060", // Marko Jaric (added Dec 10, photo not checked yet)
+export const CDN_UNVERIFIED_CLASSIC_NBA_IDS: ReadonlySet<string> = new Set<string>([
+  // Empty: every card nbaId was checked against cdn.nba.com on 2026-12-11.
 ]);
 
+/**
+ * Playing-era photos only (taken while the player was active, including college for
+ * older players). Used when the NBA.com photo is blank or post-career, and as a fallback
+ * when cdn.nba.com is unreachable. Players with no playing-era photo show the initials badge.
+ */
 export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
   "Gerald Henderson Sr.": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Gerald_Henderson_Celtics.jpg/330px-Gerald_Henderson_Celtics.jpg",
   "Quinn Buckner": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Quinn_Buckner.jpg/330px-Quinn_Buckner.jpg",
@@ -277,8 +174,87 @@ export const CLASSIC_HEADSHOT_URLS_BY_NAME: Record<string, string> = {
   "Walter Davis": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Walter_Davis_-_Phoenix_Suns.jpg",
   "Willis Reed": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Willis_Reed_1972_publicity_photo.jpg/330px-Willis_Reed_1972_publicity_photo.jpg",
   "Wilt Chamberlain": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Wilt_Chamberlain_1960_%28cropped%29_%28cropped%29.jpg/330px-Wilt_Chamberlain_1960_%28cropped%29_%28cropped%29.jpg",
+  "Jack Sikma": "https://upload.wikimedia.org/wikipedia/commons/5/54/Jack_Sikma_1978.jpg",
+  "Danny Ainge": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Danny_Ainge_BYU.jpg/330px-Danny_Ainge_BYU.jpg",
+  "Muggsy Bogues": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Tyrone_Bogues%2C_Duke_Chronicle_1985-11-21.jpg/330px-Tyrone_Bogues%2C_Duke_Chronicle_1985-11-21.jpg",
+  "Mike Gminski": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/Mike_Gminski%2C_Duke_Chronicle_1979-02-15.jpg/330px-Mike_Gminski%2C_Duke_Chronicle_1979-02-15.jpg",
+  "Tom Chambers": "https://upload.wikimedia.org/wikipedia/commons/7/78/TomChambersSEA.png",
+  "Doug Collins": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Doug_Collins_ISU.jpg",
+  "Glenn Robinson": "https://upload.wikimedia.org/wikipedia/commons/4/45/Glenn_Robinson_2003_cropped.jpg",
+  "Guy Rodgers": "https://upload.wikimedia.org/wikipedia/commons/3/3d/Guy_Rodgers_%28cropped%29.jpg",
+  "John Johnson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/John_Johnson_Iowa.jpg/330px-John_Johnson_Iowa.jpg",
+  "Lucius Allen": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Walt_Frazier_and_Lucius_Allen.jpeg/330px-Walt_Frazier_and_Lucius_Allen.jpeg",
+  "Nate Williams": "https://upload.wikimedia.org/wikipedia/commons/1/19/Nate_Williams_1968.jpeg",
+  "Chris Mihm": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Chris_Mihm_in_2005.jpg/330px-Chris_Mihm_in_2005.jpg",
+  "Scott Wedman": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Scott_Wedman.jpeg/330px-Scott_Wedman.jpeg",
+  "Ralph Sampson": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Hakeem_Olajuwon-Bill_Fitch-Ralph_Sampson.jpg/330px-Hakeem_Olajuwon-Bill_Fitch-Ralph_Sampson.jpg",
+  "Shane Battier": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Shane_Battier_Houston.jpg/330px-Shane_Battier_Houston.jpg",
+  "Lindsey Hunter": "https://upload.wikimedia.org/wikipedia/commons/8/81/Lindsey_Hunter.jpg",
+  "Mike Riordan": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2c/1967_-_Mike_Riordan_-_Allentown_Jets_-_Allentown_PA_%28cropped%29.jpg/330px-1967_-_Mike_Riordan_-_Allentown_Jets_-_Allentown_PA_%28cropped%29.jpg",
+  "Brad Daugherty": "https://upload.wikimedia.org/wikipedia/commons/e/eb/87-88_Cle_Cavs_%28cropped%29brad.png",
+  "Cedric Maxwell": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Cedric_Maxwell_UNCC.jpg",
+  "John Starks": "https://upload.wikimedia.org/wikipedia/commons/1/11/Lipofsky-John_Starks.jpg",
+  "Manute Bol": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Manute_Bol_at_Bridgeport_Knights_1984_%28cropped%29.jpg/330px-Manute_Bol_at_Bridgeport_Knights_1984_%28cropped%29.jpg",
+  "Tom Gola": "https://upload.wikimedia.org/wikipedia/commons/6/65/Tom_Gola_1953.JPG",
+  "Al Attles": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Al_Attles_1970_%28cropped%29.JPG/330px-Al_Attles_1970_%28cropped%29.JPG",
+  "Tom Meschery": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Tom_Meschery_1965.jpg/330px-Tom_Meschery_1965.jpg",
+  "Willie Naulls": "https://upload.wikimedia.org/wikipedia/commons/c/c6/Willie_Naulls.jpg",
+  "Wayne Hightower": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Wayne_Hightower_1969_front.jpg/330px-Wayne_Hightower_1969_front.jpg",
+  "Brian Cook": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Brian_Cook.jpg/330px-Brian_Cook.jpg",
+  "Delonte West": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d3/Delonte_West_Celtics.jpg/330px-Delonte_West_Celtics.jpg",
+  "Trenton Hassell": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Trenton_Hassell_cropped.jpg/330px-Trenton_Hassell_cropped.jpg",
+  "Ryan Gomes": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Ryan_Gomes.jpg/330px-Ryan_Gomes.jpg",
+  "Craig Smith": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Craig_Smith_Clippers.jpg/330px-Craig_Smith_Clippers.jpg",
+  "Chucky Atkins": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Chucky_Atkins_cropped.jpg/330px-Chucky_Atkins_cropped.jpg",
   "World B. Free": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/LloydFree2.jpg/330px-LloydFree2.jpg",
 };
+
+/**
+ * Optional framing for Wikimedia photos that are action shots: x/y are the face centre
+ * as a percentage of the photo, zoom is relative to a plain cover crop, aspect is width/height.
+ */
+export interface HeadshotFocus { x: number; y: number; zoom: number; aspect: number }
+
+export const CLASSIC_HEADSHOT_FOCUS_BY_NAME: Record<string, HeadshotFocus> = {
+  "Jack Sikma": { x: 55, y: 15, zoom: 2, aspect: 0.564 },
+  "Danny Ainge": { x: 55, y: 29, zoom: 3.5, aspect: 0.653 },
+  "Muggsy Bogues": { x: 52, y: 13, zoom: 3, aspect: 0.891 },
+  "Mike Gminski": { x: 88, y: 30, zoom: 3, aspect: 0.877 },
+  "Tom Chambers": { x: 47, y: 14, zoom: 2.4, aspect: 0.761 },
+  "Doug Collins": { x: 40, y: 25, zoom: 2, aspect: 0.686 },
+  "Glenn Robinson": { x: 38, y: 33, zoom: 2.2, aspect: 0.508 },
+  "Guy Rodgers": { x: 50, y: 14, zoom: 3.5, aspect: 0.666 },
+  "John Johnson": { x: 55, y: 14, zoom: 3, aspect: 0.793 },
+  "Lucius Allen": { x: 72, y: 10, zoom: 2.6, aspect: 0.728 },
+  "Nate Williams": { x: 45, y: 8, zoom: 3, aspect: 0.431 },
+  "Chris Mihm": { x: 40, y: 8, zoom: 2.6, aspect: 0.474 },
+  "Scott Wedman": { x: 75, y: 10, zoom: 2.5, aspect: 0.862 },
+  "Ralph Sampson": { x: 80, y: 8, zoom: 3, aspect: 0.754 },
+  "Shane Battier": { x: 42, y: 20, zoom: 1.6, aspect: 0.811 },
+  "Lindsey Hunter": { x: 40, y: 8, zoom: 4, aspect: 0.555 },
+  "Mike Riordan": { x: 50, y: 15, zoom: 1.8, aspect: 0.749 },
+};
+
+export function getClassicHeadshotFocus(playerName: string): HeadshotFocus | null {
+  return CLASSIC_HEADSHOT_FOCUS_BY_NAME[playerName] ?? null;
+}
+
+/** Absolute-position style that centres the focus point in a square box, clamped to the photo edges. */
+export function headshotFocusStyle(f: HeadshotFocus): Record<string, string> {
+  const w = f.zoom * Math.max(1, f.aspect);
+  const h = f.zoom * Math.max(1, 1 / f.aspect);
+  const clamp = (v: number, lo: number) => Math.min(0, Math.max(lo, v));
+  const left = clamp(0.5 - (f.x / 100) * w, 1 - w);
+  const top = clamp(0.5 - (f.y / 100) * h, 1 - h);
+  return {
+    position: 'absolute',
+    maxWidth: 'none',
+    width: `${w * 100}%`,
+    height: `${h * 100}%`,
+    left: `${left * 100}%`,
+    top: `${top * 100}%`,
+  };
+}
 
 export function isCdnSilhouetteNbaId(nbaId: string): boolean {
   return Boolean(nbaId) && CDN_SILHOUETTE_NBA_IDS.has(nbaId);

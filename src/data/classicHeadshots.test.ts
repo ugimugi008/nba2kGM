@@ -6,7 +6,9 @@ import {
   CDN_SILHOUETTE_NBA_IDS,
   CDN_UNVERIFIED_CLASSIC_NBA_IDS,
   CLASSIC_HEADSHOT_URLS_BY_NAME,
+  getClassicHeadshotFocus,
   getClassicHeadshotUrl,
+  headshotFocusStyle,
   resolvePlayerHeadshotUrl,
 } from './classicHeadshots';
 
@@ -18,7 +20,6 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_mcginnis_phi_1977', 'George McGinnis'],
     ['scr_hbibby_phi_1977', 'Henry Bibby'],
     ['scr_wbfree_phi_1977', 'World B. Free'],
-    ['scr_sharman_bos_1957', 'Bill Sharman'],
     ['scr_loscutoff_bos_1957', 'Jim Loscutoff'],
     ['scr_heinsohn_bos_1957', 'Tom Heinsohn'],
     ['scr_pollard_mnl_1950', 'Jim Pollard'],
@@ -26,11 +27,8 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_carlson_mnl_1950', 'Don Carlson'],
     ['scr_ferrin_mnl_1950', 'Arnie Ferrin'],
     ['scr_lever_den_1985', 'Fat Lever'],
-    ['scr_debusschere_nyk_1972', 'Dave DeBusschere'],
     ['scr_bradley_nyk_1972', 'Bill Bradley'],
-    ['scr_monroe_nyk_1972', 'Earl Monroe'],
     ['stl_hagan_1958', 'Cliff Hagan'],
-    ['stl_macauley_1958', 'Ed Macauley'],
     ['stl_martin_1958', 'Slater Martin'],
     ['scr_larusso_lal_1965', 'Rudy LaRusso'],
     ['scr_barnett_lal_1965', 'Dick Barnett'],
@@ -61,6 +59,11 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
     ['scr_pjbrown_mia_1997', '136'],
     ['scr_walton_por_1977', '78450'],
     ['scr_oakley_chi_1986', '891'],
+    ['scr_maravich_noj_1977', '77459'],
+    ['scr_sharman_bos_1957', '78126'],
+    ['stl_macauley_1958', '77429'],
+    ['scr_debusschere_nyk_1972', '76545'],
+    ['scr_monroe_nyk_1972', '600006'],
   ]) {
     const card = byId[id];
     assert.ok(card, `Expected player card ${id}`);
@@ -88,9 +91,8 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
   // never to a coaching / broadcasting / present-day picture.
   for (const [id, name] of [
     ['scr_thardaway_mia_1997', 'Tim Hardaway'],
-    ['scr_dcollins_phi_1977', 'Doug Collins'],
     ['scr_cheeks_phi_1989', 'Maurice Cheeks'],
-    ['scr_gminski_phi_1989', 'Mike Gminski'],
+    ['scr_drexler_por_1991', 'Clyde Drexler'], // NBA.com and Wikimedia photos are from his coaching years
     ['scr_english_den_1985', 'Alex English'],
   ]) {
     const card = byId[id];
@@ -128,9 +130,9 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
 
 test('classic IDs that are blank on cdn.nba.com never use it', () => {
   const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
-  for (const id of ['scr_nixon_lal_1980', 'scr_maxwell_bos_1983', 'scr_wedman_bos_1984']) {
-    assert.equal(resolvePlayerHeadshotUrl(byId[id], true), null, `${id} should show the badge`);
-  }
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_nixon_lal_1980'], true), null, 'Norm Nixon should show the badge');
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_maxwell_bos_1983'], true)?.includes('Cedric_Maxwell_UNCC'));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_wedman_bos_1984'], true)?.includes('Scott_Wedman'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_wilkes_lal_1980'], true)?.includes('wikimedia'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_archibald_bos_1983'], true)?.includes('cdn.nba.com')); // real retro photo on NBA.com
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_ghenderson_bos_1984'], true)?.includes('Gerald_Henderson_Celtics'));
@@ -155,9 +157,50 @@ test('NBA IDs match NBA.com: former mix-ups no longer show someone else', () => 
   assert.equal(id('Rick Mahorn'), '328');       // was 324 = Anthony Peeler
   assert.equal(id('Gail Goodrich'), '76832');
   assert.equal(id('James Worthy'), '1460');
-  for (const n of ['Bob Cousy', 'Hersey Hawkins', 'Rick Mahorn', 'Bob Dandridge']) {
+  // Checked on cdn.nba.com: Cousy and Hawkins have real photos, Mahorn and Dandridge are blank.
+  for (const n of ['Bob Cousy', 'Hersey Hawkins']) {
     const card = BASE_PLAYERS.find((p) => p.name === n)!;
-    const url = resolvePlayerHeadshotUrl(card, true);
-    assert.ok(!url || !url.includes('cdn.nba.com'), `${n} must not use an unchecked NBA photo`);
+    assert.ok(resolvePlayerHeadshotUrl(card, true)?.includes('cdn.nba.com'), `${n} should use the NBA photo`);
   }
+  for (const n of ['Rick Mahorn', 'Bob Dandridge']) {
+    const card = BASE_PLAYERS.find((p) => p.name === n)!;
+    assert.ok(CDN_SILHOUETTE_NBA_IDS.has(card.nbaId), `${n} is blank on the CDN`);
+  }
+});
+
+test('every card NBA ID has been checked on cdn.nba.com', () => {
+  assert.equal(CDN_UNVERIFIED_CLASSIC_NBA_IDS.size, 0);
+  // Placeholder photos (other than the standard silhouette) count as blank too.
+  for (const id of ['76497', '77043', '76876', '181', '278', '76441', '76895', '77420', '78387']) {
+    assert.ok(CDN_SILHOUETTE_NBA_IDS.has(id), `${id} is a placeholder image`);
+  }
+  // Former staff-photo flags that now show playing-era photos on NBA.com
+  assert.equal(CDN_NON_PLAYER_NBA_IDS.has('757'), false); // Damon Stoudamire, Grizzlies jersey
+  assert.equal(CDN_NON_PLAYER_NBA_IDS.has('101123'), false); // Gerald Green, Rockets jersey
+});
+
+test('Jack Sikma and Pete Maravich have playing-era photos', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_sikma_sea_1979'], true)?.includes('Jack_Sikma_1978'));
+  assert.equal(
+    resolvePlayerHeadshotUrl(byId['scr_maravich_noj_1977'], true),
+    'https://cdn.nba.com/headshots/nba/latest/260x190/77459.png'
+  );
+  assert.ok(resolvePlayerHeadshotUrl(byId['scr_sampson_hou_1986'], true)?.includes('Ralph_Sampson'));
+});
+
+test('focus framing keeps the photo covering the whole avatar', () => {
+  for (const [name, f] of Object.entries(
+    Object.fromEntries(Object.keys(CLASSIC_HEADSHOT_URLS_BY_NAME).map((n) => [n, getClassicHeadshotFocus(n)]))
+  )) {
+    if (!f) continue;
+    assert.ok(f.zoom >= 1 && f.x >= 0 && f.x <= 100 && f.y >= 0 && f.y <= 100, name);
+    const st = headshotFocusStyle(f);
+    const pct = (v: string) => parseFloat(v) / 100;
+    const [w, h, l, t] = [pct(st.width), pct(st.height), pct(st.left), pct(st.top)];
+    assert.ok(w >= 1 && h >= 1, `${name} must fill the box`);
+    assert.ok(l <= 0 && l + w >= 1 - 1e-9 && t <= 0 && t + h >= 1 - 1e-9, `${name} must not show empty edges`);
+  }
+  assert.ok(getClassicHeadshotFocus('Jack Sikma'));
+  assert.equal(getClassicHeadshotFocus('Brad Daugherty'), null);
 });
