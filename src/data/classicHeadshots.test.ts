@@ -228,6 +228,7 @@ test('owner-supplied photos: Nash only on his Dallas card; DJ, Hudson, Hardaway,
   }
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_hudson_atl_1969'], false), '/headshots/lou-hudson.jpg');
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_cummings_mil_1985'], true), '/headshots/terry-cummings.jpg');
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_natt_den_1985'], true), '/headshots/calvin-natt.jpg');
   for (const id of ['scr_thardaway_mia_1997', 'scr_hardaway_gsw_1991']) {
     assert.equal(resolvePlayerHeadshotUrl(byId[id], true), '/headshots/tim-hardaway.jpg', id);
   }
