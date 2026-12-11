@@ -282,6 +282,8 @@ export const CUSTOM_HEADSHOT_URLS: Record<string, string> = {
   'Steve Nash|LAL': '/headshots/steve-nash-lal.jpg',
   'Kawhi Leonard|SAS': '/headshots/kawhi-leonard-sas.jpg',
   'Kawhi Leonard|LAC': '/headshots/kawhi-leonard-lac.jpg',
+  'Jason Kidd|NJN': '/headshots/jason-kidd-njn.jpg',
+  'Jason Kidd|NYK': '/headshots/jason-kidd-nyk.jpg',
   'Dennis Johnson': '/headshots/dennis-johnson.jpg',
   'Lou Hudson': '/headshots/lou-hudson.jpg',
   'Tim Hardaway': '/headshots/tim-hardaway.jpg',

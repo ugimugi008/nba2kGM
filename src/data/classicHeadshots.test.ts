@@ -227,6 +227,9 @@ test('owner-supplied photos: Nash only on his Dallas card; DJ, Hudson, Hardaway,
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_hudson_atl_1969'], false), '/headshots/lou-hudson.jpg');
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_cummings_mil_1985'], true), '/headshots/terry-cummings.jpg');
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_natt_den_1985'], true), '/headshots/calvin-natt.jpg');
+  assert.equal(resolvePlayerHeadshotUrl(byId['kidd_02'], true), '/headshots/jason-kidd-njn.jpg');
+  assert.equal(resolvePlayerHeadshotUrl(byId['k13_jkidd_nyk'], true), '/headshots/jason-kidd-nyk.jpg');
+  assert.ok(!resolvePlayerHeadshotUrl(byId['kidd_11'], true)?.startsWith('/headshots/'));
   for (const id of ['kawhi_14', 'kawhi_2k17']) {
     assert.equal(resolvePlayerHeadshotUrl(byId[id], true), '/headshots/kawhi-leonard-sas.jpg', id);
   }
