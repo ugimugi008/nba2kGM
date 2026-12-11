@@ -325,7 +325,7 @@ test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are p
   // Key spot-check ratings from screenshots
   assert.equal(playersMap['k13_iguodala_den']?.ovr, 87);
   assert.equal(playersMap['k13_curry_gsw']?.ovr, 82);
-  assert.equal(playersMap['k13_harden_hou']?.ovr, 81);
+  assert.equal(playersMap['k13_harden_hou']?.ovr, 88); // Feb 2013 update
   assert.equal(playersMap['k13_cp3_lac']?.ovr, 94);
   assert.equal(playersMap['k13_klove_min']?.ovr, 89);
   assert.equal(playersMap['carmelo_13']?.ovr, 92);
