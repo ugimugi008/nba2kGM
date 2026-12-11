@@ -190,11 +190,11 @@ for (const backend of backends) {
 
   test(`[${backend.name}] enforces Ceiling 85`, async () => {
     const { svc, code, room } = await openPoolRoom(
-      backend, { ceiling85Mode: true }, ['curry_2k16', 'iguodala_2k16', 'bogut_2k16'], ['A', 'B']
+      backend, { ceiling85Mode: true }, ['curry_2k16', 'k16_barnes_gsw', 'bogut_2k16'], ['A', 'B']
     );
     assert.equal(room.ceiling85Mode, true);
     assert.equal((await svc.pickPlayer(code, HOST, 'curry_2k16')).status, 409);
-    assert.equal((await svc.pickPlayer(code, HOST, 'iguodala_2k16')).room?.pickIndex, 1);
+    assert.equal((await svc.pickPlayer(code, HOST, 'k16_barnes_gsw')).room?.pickIndex, 1);
     assert.equal((await svc.pickPlayer(code, GUEST, 'bogut_2k16')).room?.status, 'lineup');
   });
 

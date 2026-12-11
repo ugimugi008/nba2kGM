@@ -245,10 +245,26 @@ test('rookie LeBron, Carmelo and Bird squads plus all 30 NBA 2K16 teams', () => 
   assert.equal(byId['scr_bird_bos_1980']?.ovr, 92);
   const k16Teams = new Set(BASE_PLAYERS.filter((p) => p.editionLabel === '2K16').map((p) => p.teamAbbr));
   assert.equal(k16Teams.size, 30, [...k16Teams].sort().join(' '));
-  // Existing 2K16 cards keep their ratings
-  assert.equal(byId['lebron_2k16']?.ovr, 96);
+  assert.equal(byId['lebron_2k16']?.ovr, 98);
   // 2K16 launch ratings for the added teams
-  assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'James Harden')?.ovr, 92);
+  assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'James Harden')?.ovr, 94);
   assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'Kobe Bryant')?.ovr, 85);
-  assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'Kevin Durant')?.ovr, 91);
+  assert.equal(BASE_PLAYERS.find((p) => p.editionLabel === '2K16' && p.name === 'Kevin Durant')?.ovr, 96);
+});
+
+test('2K16 stars raised; the 73-9 Warriors are the best 2K16 team', () => {
+  const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
+  const want: Record<string, number> = {
+    curry_2k16: 98, lebron_2k16: 98, k16_durant_okc: 96, k16_westbrook_okc: 91, kyrie_2k16: 93,
+    klay_2k16: 93, draymond_2k16: 93,
+  };
+  for (const [id, ovr] of Object.entries(want)) assert.equal(byId[id]?.ovr, ovr, id);
+  const teams = new Map<string, number[]>();
+  for (const p of BASE_PLAYERS.filter((x) => x.editionLabel === '2K16')) {
+    teams.set(p.teamAbbr, [...(teams.get(p.teamAbbr) ?? []), p.ovr]);
+  }
+  const top8 = (a: number[]) => a.sort((x, y) => y - x).slice(0, 8).reduce((s, v) => s + v, 0) / 8;
+  const ranked = [...teams.entries()].map(([t, o]) => [t, top8(o)] as const).sort((a, b) => b[1] - a[1]);
+  assert.equal(ranked[0][0], 'GSW', ranked.slice(0, 4).map(([t, v]) => `${t} ${v.toFixed(1)}`).join(', '));
+  assert.ok(teams.get('GSW')!.length >= 10, 'full Warriors rotation');
 });
