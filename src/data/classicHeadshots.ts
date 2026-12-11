@@ -286,6 +286,7 @@ export const CUSTOM_HEADSHOT_URLS: Record<string, string> = {
   'Jack Sikma': '/headshots/jack-sikma.jpg',
   'Terry Cummings': '/headshots/terry-cummings.jpg',
   'Calvin Natt': '/headshots/calvin-natt.jpg',
+  'Maurice Cheeks': '/headshots/maurice-cheeks.jpg',
 };
 
 export function getCustomHeadshotUrl(player: { name: string; teamAbbr?: string }): string | null {
