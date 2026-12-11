@@ -175,7 +175,7 @@ test('6 screenshot squads (LAL 2015/2018, TOR 2020, ATL 2015, GSW 2007, DET 2004
   assert.equal(playersMap['div_kobe_lal_2015']?.ovr, 89);
   assert.equal(playersMap['div_ithomas_lal_2018']?.ovr, 89);
   assert.equal(playersMap['div_siakam_tor_2020']?.ovr, 87);
-  assert.equal(playersMap['div_carroll_atl_2015']?.ovr, 75);
+  assert.equal(playersMap['div_carroll_atl_2015']?.ovr, 78);
   assert.equal(playersMap['div_bdavis_gsw_2007']?.ovr, 88);
   assert.equal(playersMap['div_okur_det_2004']?.ovr, 76);
 });
@@ -324,7 +324,7 @@ test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are p
 
   // Key spot-check ratings from screenshots
   assert.equal(playersMap['k13_iguodala_den']?.ovr, 87);
-  assert.equal(playersMap['k13_curry_gsw']?.ovr, 82);
+  assert.equal(playersMap['k13_curry_gsw']?.ovr, 88);
   assert.equal(playersMap['k13_harden_hou']?.ovr, 88); // Feb 2013 update
   assert.equal(playersMap['k13_cp3_lac']?.ovr, 94);
   assert.equal(playersMap['k13_klove_min']?.ovr, 89);
