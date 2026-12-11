@@ -256,7 +256,7 @@ test('2K16 stars raised; the 73-9 Warriors are the best 2K16 team', () => {
   const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
   const want: Record<string, number> = {
     curry_2k16: 98, lebron_2k16: 98, k16_durant_okc: 96, k16_westbrook_okc: 91, kyrie_2k16: 93,
-    klay_2k16: 93, draymond_2k16: 93,
+    klay_2k16: 91, draymond_2k16: 90, iguodala_2k16: 85,
   };
   for (const [id, ovr] of Object.entries(want)) assert.equal(byId[id]?.ovr, ovr, id);
   const teams = new Map<string, number[]>();
@@ -267,4 +267,5 @@ test('2K16 stars raised; the 73-9 Warriors are the best 2K16 team', () => {
   const ranked = [...teams.entries()].map(([t, o]) => [t, top8(o)] as const).sort((a, b) => b[1] - a[1]);
   assert.equal(ranked[0][0], 'GSW', ranked.slice(0, 4).map(([t, v]) => `${t} ${v.toFixed(1)}`).join(', '));
   assert.ok(teams.get('GSW')!.length >= 10, 'full Warriors rotation');
+  assert.ok(teams.get('CLE')!.length >= 10, 'full Cavaliers rotation');
 });
