@@ -93,7 +93,6 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
   // never to a coaching / broadcasting / present-day picture.
   for (const [id, name] of [
     ['scr_drexler_por_1991', 'Clyde Drexler'], // NBA.com and Wikimedia photos are from his coaching years
-    ['scr_english_den_1985', 'Alex English'],
   ]) {
     const card = byId[id];
     assert.equal(card?.name, name);
@@ -228,6 +227,7 @@ test('owner-supplied photos: Nash only on his Dallas card; DJ, Hudson, Hardaway,
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_hudson_atl_1969'], false), '/headshots/lou-hudson.jpg');
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_cummings_mil_1985'], true), '/headshots/terry-cummings.jpg');
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_natt_den_1985'], true), '/headshots/calvin-natt.jpg');
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_english_den_1985'], true), '/headshots/alex-english.jpg');
   for (const id of ['cheeks_83', 'scr_cheeks_phi_1986', 'scr_cheeks_phi_1989']) {
     assert.equal(resolvePlayerHeadshotUrl(byId[id], true), '/headshots/maurice-cheeks.jpg', id);
   }
