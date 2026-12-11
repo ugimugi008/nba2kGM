@@ -230,8 +230,9 @@ test('owner-supplied photos: Nash only on his Dallas card; DJ, Hudson, Hardaway,
   for (const id of ['kawhi_14', 'kawhi_2k17']) {
     assert.equal(resolvePlayerHeadshotUrl(byId[id], true), '/headshots/kawhi-leonard-sas.jpg', id);
   }
-  for (const id of ['kawhi_2k19', 'kawhi_2k21', 'k27_kawhi_tor']) {
-    assert.ok(!resolvePlayerHeadshotUrl(byId[id], true)?.includes('kawhi-leonard-sas'), id);
+  assert.equal(resolvePlayerHeadshotUrl(byId['kawhi_2k21'], true), '/headshots/kawhi-leonard-lac.jpg');
+  for (const id of ['kawhi_2k19', 'k27_kawhi_tor']) {
+    assert.ok(resolvePlayerHeadshotUrl(byId[id], true)?.includes('cdn.nba.com'), id);
   }
   assert.equal(resolvePlayerHeadshotUrl(byId['scr_english_den_1985'], true), '/headshots/alex-english.jpg');
   for (const id of ['cheeks_83', 'scr_cheeks_phi_1986', 'scr_cheeks_phi_1989']) {
