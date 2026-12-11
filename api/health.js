@@ -20045,10 +20045,10 @@ var NBA2K16 = [
     editionLabel: "2K16",
     isHistoric: false,
     teamAbbr: "POR",
-    // 2K16 mid-season rating (launched at 72; 83-84 after his Most Improved breakout).
-    ovr: 83,
-    inside: 78,
-    shooting: 87,
+    // 2K16 last in-season update, Feb 2016 (launched at 72; won Most Improved Player).
+    ovr: 84,
+    inside: 79,
+    shooting: 88,
     playmaking: 77,
     defense: 70,
     rebounding: 50,
@@ -32603,6 +32603,7 @@ function buildPercentiles(lines) {
     return lo / arr.length;
   };
 }
+var CURRENT_SEASON_YEAR = 2027;
 var QUALITY_KEYS = ["ppg", "rpg", "apg", "spg", "bpg", "tsPct", "threePct", "record"];
 var ERA_KEYS = ["threePct", "spg", "bpg"];
 function lineDistance(a, b) {
@@ -32664,6 +32665,10 @@ function coversFor(pc, role, rng, pct, twinKeys = []) {
     for (const k of ERA_KEYS) {
       if (statValue(pc.line, k) === null && rng() < 0.7) hidden.add(k);
     }
+  }
+  if (pc.card.year === CURRENT_SEASON_YEAR) {
+    if (rng() < 0.85) hidden.add("gp");
+    if (rng() < 0.85) hidden.add("record");
   }
   const shown = DARKROOM_STAT_KEYS.filter((k) => !hidden.has(k));
   if (shown.length < 2) {

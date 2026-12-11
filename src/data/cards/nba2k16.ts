@@ -4410,10 +4410,10 @@ export const NBA2K16: PlayerCard[] = [
     editionLabel: "2K16",
     isHistoric: false,
     teamAbbr: "POR",
-    // 2K16 mid-season rating (launched at 72; 83-84 after his Most Improved breakout).
-    ovr: 83,
-    inside: 78,
-    shooting: 87,
+    // 2K16 last in-season update, Feb 2016 (launched at 72; won Most Improved Player).
+    ovr: 84,
+    inside: 79,
+    shooting: 88,
     playmaking: 77,
     defense: 70,
     rebounding: 50,

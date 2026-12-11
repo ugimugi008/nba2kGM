@@ -201,6 +201,9 @@ export function buildPercentiles(lines: SeasonStatLine[]): (key: DarkroomStatKey
 }
 
 /** Keys whose value says something about quality (age and games played are neutral clues). */
+/** Season still being played (its games-played and team record are partial). */
+export const CURRENT_SEASON_YEAR = 2027;
+
 const QUALITY_KEYS: DarkroomStatKey[] = ['ppg', 'rpg', 'apg', 'spg', 'bpg', 'tsPct', 'threePct', 'record'];
 const ERA_KEYS: DarkroomStatKey[] = ['threePct', 'spg', 'bpg'];
 
@@ -272,6 +275,11 @@ function coversFor(
     for (const k of ERA_KEYS) {
       if (statValue(pc.line, k) === null && rng() < 0.7) hidden.add(k);
     }
+  }
+  // A 2026-27 card is a season still in progress: 18 games and an 11-11 record give it away.
+  if (pc.card.year === CURRENT_SEASON_YEAR) {
+    if (rng() < 0.85) hidden.add('gp');
+    if (rng() < 0.85) hidden.add('record');
   }
   // Never cover everything: a card always shows at least two numbers.
   const shown = DARKROOM_STAT_KEYS.filter((k) => !hidden.has(k));
