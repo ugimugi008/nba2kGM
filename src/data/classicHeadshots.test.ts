@@ -219,7 +219,8 @@ test('new classic squads: blank NBA.com photos fall back to playing-era Wikimedi
 test('owner-supplied photos: Nash only on his Dallas card; DJ, Hudson, Hardaway, Sikma on every card', () => {
   const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
   assert.equal(resolvePlayerHeadshotUrl(byId['nash_03'], true), '/headshots/steve-nash-dal.jpg');
-  for (const id of ['nash_06', 'nash_07', 'div_nash_lal_2015']) {
+  assert.equal(resolvePlayerHeadshotUrl(byId['div_nash_lal_2015'], true), '/headshots/steve-nash-lal.jpg');
+  for (const id of ['nash_06', 'nash_07']) {
     assert.ok(!resolvePlayerHeadshotUrl(byId[id], true)?.includes('steve-nash-dal'), id);
   }
   for (const id of ['djohnson_86', 'scr_djohnson_bos_1984', 'scr_djohnson_sea_1979']) {

@@ -279,6 +279,7 @@ export function headshotFocusStyle(f: HeadshotFocus): Record<string, string> {
  */
 export const CUSTOM_HEADSHOT_URLS: Record<string, string> = {
   'Steve Nash|DAL': '/headshots/steve-nash-dal.jpg',
+  'Steve Nash|LAL': '/headshots/steve-nash-lal.jpg',
   'Dennis Johnson': '/headshots/dennis-johnson.jpg',
   'Lou Hudson': '/headshots/lou-hudson.jpg',
   'Tim Hardaway': '/headshots/tim-hardaway.jpg',
