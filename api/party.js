@@ -32540,19 +32540,19 @@ function visibleLine(line, hidden) {
   return out2;
 }
 var DARKROOM_ROUNDS = [
-  { slot: "PG", label: "Guard" },
-  { slot: "SG", label: "Guard" },
-  { slot: "SF", label: "Wing" },
-  { slot: "PF", label: "Forward" },
-  { slot: "C", label: "Big" },
-  { slot: "PG", label: "Guard" },
-  { slot: "SG", label: "Guard" },
-  { slot: "SF", label: "Wing" },
-  { slot: "PF", label: "Forward" },
-  { slot: "C", label: "Big" },
-  { slot: "ANY", label: "Wildcard" },
-  { slot: "ANY", label: "Wildcard" },
-  { slot: "ANY", label: "Wildcard" }
+  { slot: "PG", label: "Point Guard", short: "PG" },
+  { slot: "SG", label: "Shooting Guard", short: "SG" },
+  { slot: "SF", label: "Small Forward", short: "SF" },
+  { slot: "PF", label: "Power Forward", short: "PF" },
+  { slot: "C", label: "Center", short: "C" },
+  { slot: "PG", label: "Point Guard", short: "PG" },
+  { slot: "SG", label: "Shooting Guard", short: "SG" },
+  { slot: "SF", label: "Small Forward", short: "SF" },
+  { slot: "PF", label: "Power Forward", short: "PF" },
+  { slot: "C", label: "Center", short: "C" },
+  { slot: "ANY", label: "Wildcard", short: "WILD" },
+  { slot: "ANY", label: "Wildcard", short: "WILD" },
+  { slot: "ANY", label: "Wildcard", short: "WILD" }
 ];
 var DARKROOM_TOTAL_ROUNDS = DARKROOM_ROUNDS.length;
 var DARKROOM_PACK_SIZE = 5;
@@ -32802,53 +32802,89 @@ function dealDarkroom(seed, src) {
     pack.cards.forEach((c) => used.add(byId.get(c.cardId).norm));
     packs.push(pack);
   });
-  return { seed, packs };
+  return { seed, packs, round: 0, stage: "picking", pending: { A: null, B: null } };
 }
-function currentDarkroomRound(p) {
-  return Math.floor(p.pickIndex / 2);
+function firstPickerOfRound(round) {
+  return round % 2 === 0 ? "A" : "B";
 }
 function buildDarkroomView(deal, progress, statsFor) {
-  const current = currentDarkroomRound(progress);
-  const draftDone = progress.pickIndex >= progress.draftOrder.length;
   const a = new Set(progress.teamARoster);
   const b = new Set(progress.teamBRoster);
-  const packs = deal.packs.slice(0, Math.min(current + 1, deal.packs.length)).map((pack) => {
-    const roundOver = draftDone || pack.round < current;
+  const packs = deal.packs.slice(0, Math.min(deal.round + 1, deal.packs.length)).map((pack) => {
+    const isCurrent = pack.round === deal.round;
     return {
       round: pack.round,
       slot: pack.slot,
       label: DARKROOM_ROUNDS[pack.round].label,
-      theme: roundOver ? pack.theme : null,
+      short: DARKROOM_ROUNDS[pack.round].short,
+      firstPicker: firstPickerOfRound(pack.round),
       cards: pack.cards.map((c) => {
-        const pickedBy = a.has(c.cardId) ? "A" : b.has(c.cardId) ? "B" : null;
-        const flipped = roundOver || pickedBy !== null;
+        let pickedBy = a.has(c.cardId) ? "A" : b.has(c.cardId) ? "B" : null;
+        if (isCurrent && !pickedBy) {
+          if (deal.pending.A === c.cardId) pickedBy = "A";
+          else if (deal.pending.B === c.cardId) pickedBy = "B";
+        }
+        const revealed = !isCurrent || deal.stage === "all" || deal.stage === "chosen" && pickedBy !== null;
         const line = statsFor(c.cardId);
         return {
           letter: c.letter,
-          cardId: flipped ? c.cardId : null,
+          cardId: revealed ? c.cardId : null,
           shownPos: pack.slot === "ANY" ? null : pack.slot,
-          // Once a card flips, every number is shown; `hidden` still says what was covered.
-          line: line ? visibleLine(line, flipped ? [] : c.hidden) : {},
+          line: line ? visibleLine(line, revealed ? [] : c.hidden) : {},
           hidden: c.hidden,
           pickedBy,
-          // The dealer's trick is only revealed when the whole round develops.
-          role: roundOver ? c.role : null
+          revealed
         };
       })
     };
   });
-  return { currentRound: current, totalRounds: DARKROOM_TOTAL_ROUNDS, packs };
+  return { currentRound: deal.round, totalRounds: DARKROOM_TOTAL_ROUNDS, stage: deal.stage, packs };
 }
-function resolveDarkroomPick(deal, progress, letter) {
-  const round = currentDarkroomRound(progress);
-  const pack = deal.packs[round];
-  if (!pack) return { error: "The darkroom draft is over." };
-  const card = pack.cards.find((c) => c.letter === letter);
-  if (!card) return { error: "No such card in this round." };
-  if (progress.teamARoster.includes(card.cardId) || progress.teamBRoster.includes(card.cardId)) {
-    return { error: "That card was already taken." };
+function applyDarkroomPick(room, letter) {
+  const deal = room.darkroom;
+  if (!deal) return { error: "Darkroom deal is missing.", status: 500 };
+  if (deal.stage !== "picking") return { error: "Both cards are in \u2014 reveal or move to the next round.", status: 409 };
+  const side = room.draftOrder[room.pickIndex];
+  if (!side) return { error: "The darkroom draft is over.", status: 400 };
+  const pack = deal.packs[deal.round];
+  const card = pack?.cards.find((c) => c.letter === letter);
+  if (!card) return { error: "No such card in this round.", status: 400 };
+  if (deal.pending.A === card.cardId || deal.pending.B === card.cardId) {
+    return { error: "That card was already taken.", status: 409 };
   }
-  return { cardId: card.cardId };
+  const pending = { ...deal.pending, [side]: card.cardId };
+  let { teamARoster, teamBRoster } = room;
+  let stage = "picking";
+  if (pending.A && pending.B) {
+    teamARoster = [...teamARoster, pending.A];
+    teamBRoster = [...teamBRoster, pending.B];
+    stage = "chosen";
+    pending.A = null;
+    pending.B = null;
+  }
+  return {
+    darkroom: { ...deal, pending, stage },
+    pickIndex: room.pickIndex + 1,
+    teamARoster,
+    teamBRoster
+  };
+}
+function applyDarkroomStep(deal, step, round) {
+  const same = { darkroom: deal, changed: false, finished: false };
+  if (round !== deal.round) return same;
+  if (step === "reveal") {
+    if (deal.stage !== "chosen") return same;
+    return { darkroom: { ...deal, stage: "all" }, changed: true, finished: false };
+  }
+  if (deal.stage !== "all") return same;
+  if (deal.round + 1 >= deal.packs.length) {
+    return { darkroom: deal, changed: true, finished: true };
+  }
+  return {
+    darkroom: { ...deal, round: deal.round + 1, stage: "picking", pending: { A: null, B: null } },
+    changed: true,
+    finished: false
+  };
 }
 
 // src/data/seasonStats.ts
@@ -34760,10 +34796,13 @@ function applyPick(room, token, playerId) {
   }
   if (!playerId) return { error: "Missing playerId.", status: 400 };
   if (room.draftMode === "darkroom") {
-    if (!room.darkroom) return { error: "Darkroom deal is missing.", status: 500 };
-    const resolved = resolveDarkroomPick(room.darkroom, room, playerId);
-    if (!resolved.cardId) return { error: resolved.error ?? "Invalid card.", status: 409 };
-    playerId = resolved.cardId;
+    const result = applyDarkroomPick(room, playerId);
+    if (result.error !== void 0) return { error: result.error, status: result.status ?? 409 };
+    room.darkroom = result.darkroom;
+    room.pickIndex = result.pickIndex;
+    room.teamARoster = result.teamARoster;
+    room.teamBRoster = result.teamBRoster;
+    return {};
   }
   if (room.teamARoster.includes(playerId) || room.teamBRoster.includes(playerId)) {
     return { error: "Player already drafted.", status: 409 };
@@ -34814,6 +34853,18 @@ function applyPick(room, token, playerId) {
   if (room.pickIndex >= room.draftOrder.length) {
     room.status = "lineup";
   }
+  return {};
+}
+function applyDarkroomAction(room, token, step, round) {
+  if (!isMember(room, token)) return { error: "You are not in this party.", status: 403 };
+  if (room.status !== "drafting" || room.draftMode !== "darkroom" || !room.darkroom) {
+    return { changed: false };
+  }
+  const result = applyDarkroomStep(room.darkroom, step, round);
+  if (result.error !== void 0) return { error: result.error, status: result.status ?? 409 };
+  if (!result.changed) return { changed: false };
+  room.darkroom = result.darkroom;
+  if (result.finished) room.status = "lineup";
   return {};
 }
 function applyLineup(room, token, rawLineup) {
@@ -34946,6 +34997,7 @@ function createPartyService(storage) {
     startDraft: (code, token, payload) => mutate(code, (room) => applyStart(room, token, payload)),
     spinReels: (code, token, spinState) => mutate(code, (room) => applySpin(room, token, spinState)),
     pickPlayer: (code, token, playerId) => mutate(code, (room) => applyPick(room, token, playerId)),
+    darkroomStep: (code, token, step, round) => mutate(code, (room) => applyDarkroomAction(room, token, step, round)),
     lockLineup: (code, token, lineup) => mutate(code, (room) => applyLineup(room, token, lineup)),
     nextSeriesGame: (code, token, expectedGame, winner) => mutate(code, (room) => applyNextGame(room, token, expectedGame, winner)),
     simControl: (code, token, payload) => mutate(code, (room) => applySimControl(room, token, payload)),
@@ -35163,6 +35215,15 @@ async function handlePartyRequest(req, service) {
         return out(await svc.spinReels(code, token, body.spinState));
       case "pick":
         return out(await svc.pickPlayer(code, token, str(body.playerId) || str(body.letter)));
+      case "darkroom":
+        return out(
+          await svc.darkroomStep(
+            code,
+            token,
+            body.step === "next" ? "next" : "reveal",
+            Number(body.round)
+          )
+        );
       case "lineup":
         return out(await svc.lockLineup(code, token, body.lineup));
       case "next-game":

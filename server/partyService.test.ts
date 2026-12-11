@@ -249,26 +249,37 @@ test('darkroom party: server deals, keeps cards face-down for clients, picks by 
   assert.ok(room.darkroomView.packs[0].cards.every((c) => c.cardId === null));
   assert.ok(!JSON.stringify(started.body).includes('"cardId":"'), 'no card ids before any flip');
 
-  // Wrong player can't pick; picking by letter flips that card for both GMs.
-  const wrong = await handlePartyRequest({ method: 'POST', segments: [code, 'pick'], body: { playerToken: GUEST, letter: 'A' }, query: {} }, svc);
+  type View = ClientRoom['darkroomView'] & { stage: string };
+  const req = (action: string, body: Record<string, unknown>) =>
+    handlePartyRequest({ method: 'POST', segments: [code, action], body, query: {} }, svc);
+  const wrong = await req('pick', { playerToken: GUEST, letter: 'A' });
   assert.equal(wrong.status, 403);
   const tokens: Record<string, string> = { A: HOST, B: GUEST };
-  for (let i = 0; i < 26; i++) {
-    const side = room.draftOrder[i];
-    const pack = room.darkroomView.packs[room.darkroomView.currentRound];
-    const letter = pack.cards.find((c) => !c.pickedBy)!.letter;
-    const r = await handlePartyRequest({ method: 'POST', segments: [code, 'pick'], body: { playerToken: tokens[side], letter }, query: {} }, svc);
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    room = (r.body as { room: ClientRoom }).room;
-    if (i === 0) {
-      const flipped = room.darkroomView.packs[0].cards.filter((c) => c.cardId);
-      assert.equal(flipped.length, 1);
-      assert.equal(flipped[0].pickedBy, 'A');
+  for (let r = 0; r < 13; r++) {
+    for (let k = 0; k < 2; k++) {
+      const v = room.darkroomView as View;
+      const side = room.draftOrder[r * 2 + k];
+      const letter = v.packs[r].cards.find((c) => !c.pickedBy)!.letter;
+      const res = await req('pick', { playerToken: tokens[side], letter });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      room = (res.body as { room: ClientRoom }).room;
+      if (k === 0) {
+        // First lock stays face-down for both GMs and out of the rosters.
+        assert.ok(room.darkroomView.packs[r].cards.every((c) => c.cardId === null));
+        assert.equal(room.teamARoster.length + room.teamBRoster.length, r * 2);
+      }
     }
+    assert.equal(room.darkroomView.packs[r].cards.filter((c) => c.cardId).length, 2);
+    // Either GM can press reveal / next; a second press of the same button does nothing.
+    room = ((await req('darkroom', { playerToken: GUEST, step: 'reveal', round: r })).body as { room: ClientRoom }).room;
+    assert.equal(room.darkroomView.packs[r].cards.filter((c) => c.cardId).length, 5);
+    room = ((await req('darkroom', { playerToken: HOST, step: 'next', round: r })).body as { room: ClientRoom }).room;
+    const dup = ((await req('darkroom', { playerToken: GUEST, step: 'next', round: r })).body as { room: ClientRoom }).room;
+    assert.equal((dup.darkroomView as View).currentRound, Math.min(r + 1, 12));
   }
   assert.equal(room.status, 'lineup');
   assert.equal(room.teamARoster.length, 13);
   assert.equal(room.teamBRoster.length, 13);
-  const again = await handlePartyRequest({ method: 'POST', segments: [code, 'pick'], body: { playerToken: HOST, letter: 'A' }, query: {} }, svc);
+  const again = await req('pick', { playerToken: HOST, letter: 'A' });
   assert.equal(again.status, 400);
 });

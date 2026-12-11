@@ -40,3 +40,15 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #334155;
 }
+
+/* Darkroom: a calm fade when a card is turned over (no flipping or sliding). */
+@keyframes darkroom-reveal {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+.darkroom-reveal {
+  animation: darkroom-reveal 0.35s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .darkroom-reveal { animation: none; }
+}

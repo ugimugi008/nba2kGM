@@ -17,7 +17,8 @@ import {
   cpuPickDarkroomLetter,
   darkroomDraftOrder,
   dealDarkroom,
-  resolveDarkroomPick,
+  applyDarkroomPick,
+  applyDarkroomStep,
 } from './engine/darkroom';
 import {
   AppView,
@@ -114,28 +115,32 @@ async function postPartyApi<T>(url: string, body: unknown): Promise<T> {
 
 type SeasonStatsModule = typeof import('./data/seasonStats');
 
-/** Solo Darkroom: apply one pick (by card letter) to the local room. Null if the pick is not valid. */
-function applyDarkroomPickToRoom(
+/** Solo Darkroom: lock in one card (by letter). Null if the pick is not valid. */
+function applyDarkroomPickToRoom(prev: RoomState, letter: string): RoomState | null {
+  if (prev.status !== 'drafting') return null;
+  const result = applyDarkroomPick(prev, letter);
+  if (result.error !== undefined) return null;
+  return { ...prev, ...result };
+}
+
+/** Solo Darkroom: "Reveal remaining cards" / "Next round". */
+function applyDarkroomStepToRoom(
   prev: RoomState,
-  letter: string,
+  step: 'reveal' | 'next',
   playersMap: Record<string, PlayerCard>
 ): RoomState | null {
-  if (!prev.darkroom || prev.status !== 'drafting') return null;
-  const { cardId } = resolveDarkroomPick(prev.darkroom, prev, letter);
-  if (!cardId) return null;
-  const turn = prev.draftOrder[prev.pickIndex];
-  const teamARoster = turn === 'A' ? [...prev.teamARoster, cardId] : prev.teamARoster;
-  const teamBRoster = turn === 'B' ? [...prev.teamBRoster, cardId] : prev.teamBRoster;
-  const pickIndex = prev.pickIndex + 1;
-  const done = pickIndex >= prev.draftOrder.length;
-  return {
-    ...prev,
-    teamARoster,
-    teamBRoster,
-    pickIndex,
-    status: done ? 'lineup' : 'drafting',
-    teamBLineup: done ? buildDefaultLineup(teamBRoster, playersMap) : prev.teamBLineup,
-  };
+  if (prev.status !== 'drafting' || !prev.darkroom) return null;
+  const result = applyDarkroomStep(prev.darkroom, step, prev.darkroom.round);
+  if (result.error !== undefined || !result.changed) return null;
+  if (result.finished) {
+    return {
+      ...prev,
+      darkroom: result.darkroom,
+      status: 'lineup',
+      teamBLineup: buildDefaultLineup(prev.teamBRoster, playersMap),
+    };
+  }
+  return { ...prev, darkroom: result.darkroom };
 }
 
 function getRecentTeamAbbrs(
@@ -520,17 +525,15 @@ export default function App() {
 
     // Darkroom CPU turn: reads only the uncovered numbers, like a person would.
     if (practiceRoom.draftMode === 'darkroom') {
-      if (!practiceRoom.darkroom || !seasonStatsMod) return;
+      if (!practiceRoom.darkroom || !seasonStatsMod || practiceRoom.darkroom.stage !== 'picking') return;
       const timer = window.setTimeout(() => {
         const view = buildDarkroomView(practiceRoom.darkroom!, practiceRoom, seasonStatsMod.getSeasonStats);
         const pack = view.packs[view.currentRound];
         const letter = pack ? cpuPickDarkroomLetter(pack, Math.random) : null;
         if (!letter) return;
-        const next = applyDarkroomPickToRoom(practiceRoom, letter, playersMap);
-        if (!next) return;
-        setPracticeRoom(next);
-        if (next.status === 'lineup') setActiveView('lineup');
-      }, 1300);
+        const next = applyDarkroomPickToRoom(practiceRoom, letter);
+        if (next) setPracticeRoom(next);
+      }, 1100);
       return () => window.clearTimeout(timer);
     }
 
@@ -898,14 +901,27 @@ export default function App() {
     if (!activeSession || activeSession.status !== 'drafting' || activeSession.draftMode !== 'darkroom') return;
     if (activeSession.draftOrder[activeSession.pickIndex] !== mySide) return;
     if (isPracticeMode) {
-      const next = applyDarkroomPickToRoom(activeSession, letter, playersMap);
+      const next = applyDarkroomPickToRoom(activeSession, letter);
+      if (next) setPracticeRoom(next);
+      return;
+    }
+    if (partyRoom) {
+      await sendPartyAction(partyRoom.id, 'pick', { letter }, 'Draft pick sync error.');
+    }
+  };
+
+  const handleDarkroomStep = async (step: 'reveal' | 'next') => {
+    if (!activeSession || activeSession.status !== 'drafting' || activeSession.draftMode !== 'darkroom') return;
+    if (isPracticeMode) {
+      const next = applyDarkroomStepToRoom(activeSession, step, playersMap);
       if (!next) return;
       setPracticeRoom(next);
       if (next.status === 'lineup') setActiveView('lineup');
       return;
     }
     if (partyRoom) {
-      await sendPartyAction(partyRoom.id, 'pick', { letter }, 'Draft pick sync error.');
+      const round = partyRoom.darkroomView?.currentRound ?? 0;
+      await sendPartyAction(partyRoom.id, 'darkroom', { step, round }, 'Darkroom sync error.');
     }
   };
 
@@ -914,11 +930,16 @@ export default function App() {
     if (practiceRoom.draftMode === 'darkroom') {
       if (!practiceRoom.darkroom || !seasonStatsMod) return;
       let room: RoomState = practiceRoom;
-      while (room.status === 'drafting') {
-        const view = buildDarkroomView(room.darkroom!, room, seasonStatsMod.getSeasonStats);
-        const pack = view.packs[view.currentRound];
-        const letter = pack ? cpuPickDarkroomLetter(pack, Math.random) : null;
-        const next = letter ? applyDarkroomPickToRoom(room, letter, playersMap) : null;
+      for (let guard = 0; guard < 200 && room.status === 'drafting'; guard++) {
+        let next: RoomState | null;
+        if (room.darkroom!.stage === 'picking') {
+          const view = buildDarkroomView(room.darkroom!, room, seasonStatsMod.getSeasonStats);
+          const pack = view.packs[view.currentRound];
+          const letter = pack ? cpuPickDarkroomLetter(pack, Math.random) : null;
+          next = letter ? applyDarkroomPickToRoom(room, letter) : null;
+        } else {
+          next = applyDarkroomStepToRoom(room, room.darkroom!.stage === 'chosen' ? 'reveal' : 'next', playersMap);
+        }
         if (!next) break;
         room = next;
       }
@@ -1398,6 +1419,8 @@ export default function App() {
           mySide={mySide}
           isPracticeMode={isPracticeMode}
           onPickLetter={handleDarkroomPick}
+          onRevealRemaining={() => handleDarkroomStep('reveal')}
+          onNextRound={() => handleDarkroomStep('next')}
           onAutoDraftRemaining={isPracticeMode ? handleAutoDraftRemaining : undefined}
           onInspectPlayer={setInspectedPlayer}
         />

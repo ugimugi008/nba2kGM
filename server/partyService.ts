@@ -3,6 +3,7 @@ import {
   type ActionResult,
   applyFinish,
   applyJoin,
+  applyDarkroomAction,
   applyLineup,
   applyNextGame,
   applyPick,
@@ -109,6 +110,8 @@ export function createPartyService(storage: RoomStorage) {
       mutate(code, (room) => applySpin(room, token, spinState)),
     pickPlayer: (code: string, token: string, playerId: string) =>
       mutate(code, (room) => applyPick(room, token, playerId)),
+    darkroomStep: (code: string, token: string, step: 'reveal' | 'next', round: number) =>
+      mutate(code, (room) => applyDarkroomAction(room, token, step, round)),
     lockLineup: (code: string, token: string, lineup: unknown) =>
       mutate(code, (room) => applyLineup(room, token, lineup)),
     nextSeriesGame: (code: string, token: string, expectedGame: number, winner: 'A' | 'B') =>

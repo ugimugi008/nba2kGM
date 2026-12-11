@@ -32528,19 +32528,19 @@ function statValue(line, key2) {
   }
 }
 var DARKROOM_ROUNDS = [
-  { slot: "PG", label: "Guard" },
-  { slot: "SG", label: "Guard" },
-  { slot: "SF", label: "Wing" },
-  { slot: "PF", label: "Forward" },
-  { slot: "C", label: "Big" },
-  { slot: "PG", label: "Guard" },
-  { slot: "SG", label: "Guard" },
-  { slot: "SF", label: "Wing" },
-  { slot: "PF", label: "Forward" },
-  { slot: "C", label: "Big" },
-  { slot: "ANY", label: "Wildcard" },
-  { slot: "ANY", label: "Wildcard" },
-  { slot: "ANY", label: "Wildcard" }
+  { slot: "PG", label: "Point Guard", short: "PG" },
+  { slot: "SG", label: "Shooting Guard", short: "SG" },
+  { slot: "SF", label: "Small Forward", short: "SF" },
+  { slot: "PF", label: "Power Forward", short: "PF" },
+  { slot: "C", label: "Center", short: "C" },
+  { slot: "PG", label: "Point Guard", short: "PG" },
+  { slot: "SG", label: "Shooting Guard", short: "SG" },
+  { slot: "SF", label: "Small Forward", short: "SF" },
+  { slot: "PF", label: "Power Forward", short: "PF" },
+  { slot: "C", label: "Center", short: "C" },
+  { slot: "ANY", label: "Wildcard", short: "WILD" },
+  { slot: "ANY", label: "Wildcard", short: "WILD" },
+  { slot: "ANY", label: "Wildcard", short: "WILD" }
 ];
 var DARKROOM_TOTAL_ROUNDS = DARKROOM_ROUNDS.length;
 var DARKROOM_PACK_SIZE = 5;
@@ -32790,21 +32790,53 @@ function dealDarkroom(seed, src) {
     pack.cards.forEach((c) => used.add(byId.get(c.cardId).norm));
     packs.push(pack);
   });
-  return { seed, packs };
+  return { seed, packs, round: 0, stage: "picking", pending: { A: null, B: null } };
 }
-function currentDarkroomRound(p) {
-  return Math.floor(p.pickIndex / 2);
-}
-function resolveDarkroomPick(deal, progress, letter) {
-  const round = currentDarkroomRound(progress);
-  const pack = deal.packs[round];
-  if (!pack) return { error: "The darkroom draft is over." };
-  const card = pack.cards.find((c) => c.letter === letter);
-  if (!card) return { error: "No such card in this round." };
-  if (progress.teamARoster.includes(card.cardId) || progress.teamBRoster.includes(card.cardId)) {
-    return { error: "That card was already taken." };
+function applyDarkroomPick(room, letter) {
+  const deal = room.darkroom;
+  if (!deal) return { error: "Darkroom deal is missing.", status: 500 };
+  if (deal.stage !== "picking") return { error: "Both cards are in \u2014 reveal or move to the next round.", status: 409 };
+  const side = room.draftOrder[room.pickIndex];
+  if (!side) return { error: "The darkroom draft is over.", status: 400 };
+  const pack = deal.packs[deal.round];
+  const card = pack?.cards.find((c) => c.letter === letter);
+  if (!card) return { error: "No such card in this round.", status: 400 };
+  if (deal.pending.A === card.cardId || deal.pending.B === card.cardId) {
+    return { error: "That card was already taken.", status: 409 };
   }
-  return { cardId: card.cardId };
+  const pending = { ...deal.pending, [side]: card.cardId };
+  let { teamARoster, teamBRoster } = room;
+  let stage = "picking";
+  if (pending.A && pending.B) {
+    teamARoster = [...teamARoster, pending.A];
+    teamBRoster = [...teamBRoster, pending.B];
+    stage = "chosen";
+    pending.A = null;
+    pending.B = null;
+  }
+  return {
+    darkroom: { ...deal, pending, stage },
+    pickIndex: room.pickIndex + 1,
+    teamARoster,
+    teamBRoster
+  };
+}
+function applyDarkroomStep(deal, step, round) {
+  const same = { darkroom: deal, changed: false, finished: false };
+  if (round !== deal.round) return same;
+  if (step === "reveal") {
+    if (deal.stage !== "chosen") return same;
+    return { darkroom: { ...deal, stage: "all" }, changed: true, finished: false };
+  }
+  if (deal.stage !== "all") return same;
+  if (deal.round + 1 >= deal.packs.length) {
+    return { darkroom: deal, changed: true, finished: true };
+  }
+  return {
+    darkroom: { ...deal, round: deal.round + 1, stage: "picking", pending: { A: null, B: null } },
+    changed: true,
+    finished: false
+  };
 }
 
 // src/data/seasonStats.ts
@@ -34711,10 +34743,13 @@ function applyPick(room, token, playerId) {
   }
   if (!playerId) return { error: "Missing playerId.", status: 400 };
   if (room.draftMode === "darkroom") {
-    if (!room.darkroom) return { error: "Darkroom deal is missing.", status: 500 };
-    const resolved = resolveDarkroomPick(room.darkroom, room, playerId);
-    if (!resolved.cardId) return { error: resolved.error ?? "Invalid card.", status: 409 };
-    playerId = resolved.cardId;
+    const result = applyDarkroomPick(room, playerId);
+    if (result.error !== void 0) return { error: result.error, status: result.status ?? 409 };
+    room.darkroom = result.darkroom;
+    room.pickIndex = result.pickIndex;
+    room.teamARoster = result.teamARoster;
+    room.teamBRoster = result.teamBRoster;
+    return {};
   }
   if (room.teamARoster.includes(playerId) || room.teamBRoster.includes(playerId)) {
     return { error: "Player already drafted.", status: 409 };
@@ -34765,6 +34800,18 @@ function applyPick(room, token, playerId) {
   if (room.pickIndex >= room.draftOrder.length) {
     room.status = "lineup";
   }
+  return {};
+}
+function applyDarkroomAction(room, token, step, round) {
+  if (!isMember(room, token)) return { error: "You are not in this party.", status: 403 };
+  if (room.status !== "drafting" || room.draftMode !== "darkroom" || !room.darkroom) {
+    return { changed: false };
+  }
+  const result = applyDarkroomStep(room.darkroom, step, round);
+  if (result.error !== void 0) return { error: result.error, status: result.status ?? 409 };
+  if (!result.changed) return { changed: false };
+  room.darkroom = result.darkroom;
+  if (result.finished) room.status = "lineup";
   return {};
 }
 function applyLineup(room, token, rawLineup) {
@@ -34897,6 +34944,7 @@ function createPartyService(storage) {
     startDraft: (code, token, payload) => mutate(code, (room) => applyStart(room, token, payload)),
     spinReels: (code, token, spinState) => mutate(code, (room) => applySpin(room, token, spinState)),
     pickPlayer: (code, token, playerId) => mutate(code, (room) => applyPick(room, token, playerId)),
+    darkroomStep: (code, token, step, round) => mutate(code, (room) => applyDarkroomAction(room, token, step, round)),
     lockLineup: (code, token, lineup) => mutate(code, (room) => applyLineup(room, token, lineup)),
     nextSeriesGame: (code, token, expectedGame, winner) => mutate(code, (room) => applyNextGame(room, token, expectedGame, winner)),
     simControl: (code, token, payload) => mutate(code, (room) => applySimControl(room, token, payload)),

@@ -116,6 +116,15 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
         return out(await svc.spinReels(code, token, body.spinState as never));
       case 'pick':
         return out(await svc.pickPlayer(code, token, str(body.playerId) || str(body.letter)));
+      case 'darkroom':
+        return out(
+          await svc.darkroomStep(
+            code,
+            token,
+            body.step === 'next' ? 'next' : 'reveal',
+            Number(body.round)
+          )
+        );
       case 'lineup':
         return out(await svc.lockLineup(code, token, body.lineup));
       case 'next-game':

@@ -13,7 +13,7 @@
  *  - mirage:  era clues (3P%, steals, blocks, age) covered so 1965 and 2016 look alike
  *  - blind:   most numbers covered
  *  - honest:  a few random covers
- * Roles are only shown after a card flips.
+ * Roles are never shown to the players — they have to read the cards themselves.
  */
 import type { PlayerCard, Position } from '../types/game';
 import { createSeededRng } from './simEngine';
@@ -82,20 +82,20 @@ export function visibleLine(line: SeasonStatLine, hidden: DarkroomStatKey[]): Vi
 
 export type DarkroomSlot = 'PG' | 'SG' | 'SF' | 'PF' | 'C' | 'ANY';
 
-export const DARKROOM_ROUNDS: { slot: DarkroomSlot; label: string }[] = [
-  { slot: 'PG', label: 'Guard' },
-  { slot: 'SG', label: 'Guard' },
-  { slot: 'SF', label: 'Wing' },
-  { slot: 'PF', label: 'Forward' },
-  { slot: 'C', label: 'Big' },
-  { slot: 'PG', label: 'Guard' },
-  { slot: 'SG', label: 'Guard' },
-  { slot: 'SF', label: 'Wing' },
-  { slot: 'PF', label: 'Forward' },
-  { slot: 'C', label: 'Big' },
-  { slot: 'ANY', label: 'Wildcard' },
-  { slot: 'ANY', label: 'Wildcard' },
-  { slot: 'ANY', label: 'Wildcard' },
+export const DARKROOM_ROUNDS: { slot: DarkroomSlot; label: string; short: string }[] = [
+  { slot: 'PG', label: 'Point Guard', short: 'PG' },
+  { slot: 'SG', label: 'Shooting Guard', short: 'SG' },
+  { slot: 'SF', label: 'Small Forward', short: 'SF' },
+  { slot: 'PF', label: 'Power Forward', short: 'PF' },
+  { slot: 'C', label: 'Center', short: 'C' },
+  { slot: 'PG', label: 'Point Guard', short: 'PG' },
+  { slot: 'SG', label: 'Shooting Guard', short: 'SG' },
+  { slot: 'SF', label: 'Small Forward', short: 'SF' },
+  { slot: 'PF', label: 'Power Forward', short: 'PF' },
+  { slot: 'C', label: 'Center', short: 'C' },
+  { slot: 'ANY', label: 'Wildcard', short: 'WILD' },
+  { slot: 'ANY', label: 'Wildcard', short: 'WILD' },
+  { slot: 'ANY', label: 'Wildcard', short: 'WILD' },
 ];
 export const DARKROOM_TOTAL_ROUNDS = DARKROOM_ROUNDS.length;
 export const DARKROOM_PACK_SIZE = 5;
@@ -138,30 +138,24 @@ export interface DarkroomPack {
   cards: DarkroomDealtCard[];
 }
 
+/**
+ * Where the current round stands:
+ *  picking — the GMs lock in one card each, face-down (the first lock stays secret)
+ *  chosen  — both picks are flipped for both GMs
+ *  all     — someone pressed "reveal": the three cards nobody took flip too
+ * Then someone presses "next round".
+ */
+export type DarkroomStage = 'picking' | 'chosen' | 'all';
+
 /** Full deal, kept on the server (party) or in local state (solo). Never sent to a client as-is. */
 export interface DarkroomDeal {
   seed: number;
   packs: DarkroomPack[];
+  round: number;
+  stage: DarkroomStage;
+  /** Cards locked in this round but not yet flipped. */
+  pending: { A: string | null; B: string | null };
 }
-
-export const ROLE_LABELS: Record<DealRole, string> = {
-  bait: 'Bait',
-  sleeper: 'Sleeper',
-  double: 'Double bluff',
-  twin: 'Twin',
-  mirage: 'Era mirage',
-  blind: 'Blind',
-  honest: 'Straight deal',
-};
-
-export const THEME_LABELS: Record<DealTheme, string> = {
-  classic: 'Mixed bag',
-  twins: 'Lookalikes',
-  mirage: 'Era mirage',
-  ambush: 'Superstar ambush',
-  blind: 'Lights out',
-  minefield: 'Minefield',
-};
 
 interface PoolCard {
   card: PlayerCard;
@@ -467,35 +461,41 @@ export function dealDarkroom(seed: number, src: DarkroomPoolSource): DarkroomDea
     pack.cards.forEach((c) => used.add(byId.get(c.cardId)!.norm));
     packs.push(pack);
   });
-  return { seed, packs };
+  return { seed, packs, round: 0, stage: 'picking', pending: { A: null, B: null } };
 }
 
 // ---------------------------------------------------------------- what clients see
 
 export interface DarkroomCardView {
   letter: DarkroomLetter;
-  /** Real card id once the card has flipped, null while face-down. */
+  /** Real card id once the card is face-up, null while face-down. */
   cardId: string | null;
   /** Position printed on the card (the round's slot); null in wildcard rounds. */
   shownPos: Position | null;
+  /** Face-down: only the uncovered numbers. Face-up: every number. */
   line: VisibleStatLine;
+  /** Numbers the dealer covered (so a face-up card can show what was hidden). */
   hidden: DarkroomStatKey[];
+  /** Who locked in / took this card. */
   pickedBy: 'A' | 'B' | null;
-  /** Dealer's trick, revealed when the round ends. */
-  role: DealRole | null;
+  revealed: boolean;
 }
 
 export interface DarkroomPackView {
   round: number;
   slot: DarkroomSlot;
   label: string;
-  theme: DealTheme | null;
+  short: string;
+  /** Who picks first this round. */
+  firstPicker: 'A' | 'B';
   cards: DarkroomCardView[];
 }
 
 export interface DarkroomView {
   currentRound: number;
   totalRounds: number;
+  stage: DarkroomStage;
+  /** Every round dealt so far, current one last. */
   packs: DarkroomPackView[];
 }
 
@@ -506,63 +506,117 @@ export interface DarkroomProgress {
   teamBRoster: string[];
 }
 
-export function currentDarkroomRound(p: DarkroomProgress): number {
-  return Math.floor(p.pickIndex / 2);
+export function firstPickerOfRound(round: number): 'A' | 'B' {
+  return round % 2 === 0 ? 'A' : 'B';
 }
 
-/** The face-down view of a deal. Unflipped cards carry no id, name or rating. */
+/** The face-down view of a deal. Cards that are not face-up carry no id, name or rating. */
 export function buildDarkroomView(
   deal: DarkroomDeal,
   progress: DarkroomProgress,
   statsFor: (cardId: string) => SeasonStatLine | null
 ): DarkroomView {
-  const current = currentDarkroomRound(progress);
-  const draftDone = progress.pickIndex >= progress.draftOrder.length;
   const a = new Set(progress.teamARoster);
   const b = new Set(progress.teamBRoster);
-  const packs = deal.packs.slice(0, Math.min(current + 1, deal.packs.length)).map((pack) => {
-    const roundOver = draftDone || pack.round < current;
+  const packs = deal.packs.slice(0, Math.min(deal.round + 1, deal.packs.length)).map((pack) => {
+    const isCurrent = pack.round === deal.round;
     return {
       round: pack.round,
       slot: pack.slot,
       label: DARKROOM_ROUNDS[pack.round].label,
-      theme: roundOver ? pack.theme : null,
+      short: DARKROOM_ROUNDS[pack.round].short,
+      firstPicker: firstPickerOfRound(pack.round),
       cards: pack.cards.map((c) => {
-        const pickedBy = a.has(c.cardId) ? 'A' : b.has(c.cardId) ? 'B' : null;
-        const flipped = roundOver || pickedBy !== null;
+        let pickedBy: 'A' | 'B' | null = a.has(c.cardId) ? 'A' : b.has(c.cardId) ? 'B' : null;
+        if (isCurrent && !pickedBy) {
+          if (deal.pending.A === c.cardId) pickedBy = 'A';
+          else if (deal.pending.B === c.cardId) pickedBy = 'B';
+        }
+        const revealed = !isCurrent || deal.stage === 'all' || (deal.stage === 'chosen' && pickedBy !== null);
         const line = statsFor(c.cardId);
         return {
           letter: c.letter,
-          cardId: flipped ? c.cardId : null,
+          cardId: revealed ? c.cardId : null,
           shownPos: pack.slot === 'ANY' ? null : (pack.slot as Position),
-          // Once a card flips, every number is shown; `hidden` still says what was covered.
-          line: line ? visibleLine(line, flipped ? [] : c.hidden) : {},
+          line: line ? visibleLine(line, revealed ? [] : c.hidden) : {},
           hidden: c.hidden,
           pickedBy,
-          // The dealer's trick is only revealed when the whole round develops.
-          role: roundOver ? c.role : null,
+          revealed,
         } as DarkroomCardView;
       }),
     };
   });
-  return { currentRound: current, totalRounds: DARKROOM_TOTAL_ROUNDS, packs };
+  return { currentRound: deal.round, totalRounds: DARKROOM_TOTAL_ROUNDS, stage: deal.stage, packs };
 }
 
-/** Resolve a letter in the current round to the real card id (server/solo only). */
-export function resolveDarkroomPick(
-  deal: DarkroomDeal,
-  progress: DarkroomProgress,
+export interface DarkroomRoomFields extends DarkroomProgress {
+  darkroom?: DarkroomDeal;
+}
+
+type StepResult<T> = { error: string; status?: number } | ({ error?: undefined } & T);
+
+/**
+ * Lock in a card (by letter) for the GM whose turn it is. The first lock stays
+ * face-down; the second one flips both picks and adds them to the rosters.
+ */
+export function applyDarkroomPick(
+  room: DarkroomRoomFields,
   letter: string
-): { cardId?: string; error?: string } {
-  const round = currentDarkroomRound(progress);
-  const pack = deal.packs[round];
-  if (!pack) return { error: 'The darkroom draft is over.' };
-  const card = pack.cards.find((c) => c.letter === letter);
-  if (!card) return { error: 'No such card in this round.' };
-  if (progress.teamARoster.includes(card.cardId) || progress.teamBRoster.includes(card.cardId)) {
-    return { error: 'That card was already taken.' };
+): StepResult<Pick<DarkroomRoomFields, 'darkroom' | 'pickIndex' | 'teamARoster' | 'teamBRoster'>> {
+  const deal = room.darkroom;
+  if (!deal) return { error: 'Darkroom deal is missing.', status: 500 };
+  if (deal.stage !== 'picking') return { error: 'Both cards are in — reveal or move to the next round.', status: 409 };
+  const side = room.draftOrder[room.pickIndex];
+  if (!side) return { error: 'The darkroom draft is over.', status: 400 };
+  const pack = deal.packs[deal.round];
+  const card = pack?.cards.find((c) => c.letter === letter);
+  if (!card) return { error: 'No such card in this round.', status: 400 };
+  if (deal.pending.A === card.cardId || deal.pending.B === card.cardId) {
+    return { error: 'That card was already taken.', status: 409 };
   }
-  return { cardId: card.cardId };
+  const pending = { ...deal.pending, [side]: card.cardId };
+  let { teamARoster, teamBRoster } = room;
+  let stage: DarkroomStage = 'picking';
+  if (pending.A && pending.B) {
+    teamARoster = [...teamARoster, pending.A];
+    teamBRoster = [...teamBRoster, pending.B];
+    stage = 'chosen';
+    pending.A = null;
+    pending.B = null;
+  }
+  return {
+    darkroom: { ...deal, pending, stage },
+    pickIndex: room.pickIndex + 1,
+    teamARoster,
+    teamBRoster,
+  };
+}
+
+/**
+ * "Reveal remaining cards" and "Next round" — either GM may press them. `round` is the
+ * round the button was pressed in, so two presses at once count only once.
+ * Returns changed=false for such a duplicate press, finished=true after the last round.
+ */
+export function applyDarkroomStep(
+  deal: DarkroomDeal,
+  step: 'reveal' | 'next',
+  round: number
+): StepResult<{ darkroom: DarkroomDeal; changed: boolean; finished: boolean }> {
+  const same = { darkroom: deal, changed: false, finished: false };
+  if (round !== deal.round) return same;
+  if (step === 'reveal') {
+    if (deal.stage !== 'chosen') return same;
+    return { darkroom: { ...deal, stage: 'all' }, changed: true, finished: false };
+  }
+  if (deal.stage !== 'all') return same;
+  if (deal.round + 1 >= deal.packs.length) {
+    return { darkroom: deal, changed: true, finished: true };
+  }
+  return {
+    darkroom: { ...deal, round: deal.round + 1, stage: 'picking', pending: { A: null, B: null } },
+    changed: true,
+    finished: false,
+  };
 }
 
 // ---------------------------------------------------------------- CPU GM
@@ -593,7 +647,7 @@ export function darkroomCardScore(line: VisibleStatLine): number {
 }
 
 export function cpuPickDarkroomLetter(pack: DarkroomPackView, rng: Rng): DarkroomLetter | null {
-  const open = pack.cards.filter((c) => c.pickedBy === null);
+  const open = pack.cards.filter((c) => c.pickedBy === null && !c.revealed);
   if (open.length === 0) return null;
   const scored = open
     .map((c) => {

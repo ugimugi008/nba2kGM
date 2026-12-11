@@ -18,7 +18,8 @@ import {
   buildDarkroomView,
   darkroomDraftOrder,
   dealDarkroom,
-  resolveDarkroomPick,
+  applyDarkroomPick,
+  applyDarkroomStep,
 } from '../src/engine/darkroom.js';
 import { getSeasonStats } from '../src/data/seasonStats.js';
 
@@ -325,11 +326,14 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
   }
   if (!playerId) return { error: 'Missing playerId.', status: 400 };
   if (room.draftMode === 'darkroom') {
-    // Darkroom clients pick a face-down card by its letter; the server knows who it is.
-    if (!room.darkroom) return { error: 'Darkroom deal is missing.', status: 500 };
-    const resolved = resolveDarkroomPick(room.darkroom, room, playerId);
-    if (!resolved.cardId) return { error: resolved.error ?? 'Invalid card.', status: 409 };
-    playerId = resolved.cardId;
+    // Darkroom clients lock in a face-down card by its letter; the server knows who it is.
+    const result = applyDarkroomPick(room, playerId);
+    if (result.error !== undefined) return { error: result.error, status: result.status ?? 409 };
+    room.darkroom = result.darkroom;
+    room.pickIndex = result.pickIndex;
+    room.teamARoster = result.teamARoster;
+    room.teamBRoster = result.teamBRoster;
+    return {};
   }
   if (room.teamARoster.includes(playerId) || room.teamBRoster.includes(playerId)) {
     return { error: 'Player already drafted.', status: 409 };
@@ -387,6 +391,25 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
   if (room.pickIndex >= room.draftOrder.length) {
     room.status = 'lineup';
   }
+  return {};
+}
+
+/** Darkroom "Reveal remaining cards" / "Next round": either GM may press them. */
+export function applyDarkroomAction(
+  room: RoomState,
+  token: string,
+  step: 'reveal' | 'next',
+  round: number
+): ActionResult {
+  if (!isMember(room, token)) return { error: 'You are not in this party.', status: 403 };
+  if (room.status !== 'drafting' || room.draftMode !== 'darkroom' || !room.darkroom) {
+    return { changed: false };
+  }
+  const result = applyDarkroomStep(room.darkroom, step, round);
+  if (result.error !== undefined) return { error: result.error, status: result.status ?? 409 };
+  if (!result.changed) return { changed: false };
+  room.darkroom = result.darkroom;
+  if (result.finished) room.status = 'lineup';
   return {};
 }
 

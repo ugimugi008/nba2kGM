@@ -9,7 +9,9 @@ import {
   darkroomDraftOrder,
   dealDarkroom,
   fitsSlot,
-  resolveDarkroomPick,
+  applyDarkroomPick,
+  applyDarkroomStep,
+  type DarkroomDeal,
 } from './darkroom';
 import { createSeededRng } from './simEngine';
 import { normalizePlayerName } from './spinDraft';
@@ -65,55 +67,110 @@ test('the round-9 forward slot accepts combo forwards and multi-position players
   assert.ok(fitsSlot(lebron, 'PF') && fitsSlot(lebron, 'SG'));
 });
 
-test('face-down cards hide their identity until taken or until the round ends', () => {
-  const deal = dealDarkroom(9, SRC);
-  const progress = { pickIndex: 0, draftOrder: darkroomDraftOrder(), teamARoster: [] as string[], teamBRoster: [] as string[] };
-  let view = buildDarkroomView(deal, progress, getSeasonStats);
-  assert.equal(view.packs.length, 1);
-  for (const c of view.packs[0].cards) {
+type Room = { darkroom: DarkroomDeal; pickIndex: number; draftOrder: ('A' | 'B')[]; teamARoster: string[]; teamBRoster: string[] };
+const newRoom = (seed: number): Room => ({
+  darkroom: dealDarkroom(seed, SRC),
+  pickIndex: 0,
+  draftOrder: darkroomDraftOrder(),
+  teamARoster: [],
+  teamBRoster: [],
+});
+const pick = (room: Room, letter: string): Room => {
+  const r = applyDarkroomPick(room, letter);
+  if (r.error !== undefined) throw new Error(r.error);
+  return { ...room, ...r } as Room;
+};
+const step = (room: Room, s: 'reveal' | 'next'): Room => {
+  const r = applyDarkroomStep(room.darkroom, s, room.darkroom.round);
+  if (r.error !== undefined) throw new Error(r.error);
+  return { ...room, darkroom: r.darkroom };
+};
+const viewOf = (room: Room) => buildDarkroomView(room.darkroom, room, getSeasonStats);
+
+test('lock in, flip both picks, reveal the rest, next round', () => {
+  let room = newRoom(9);
+  let v = viewOf(room);
+  assert.equal(v.stage, 'picking');
+  assert.equal(v.packs.length, 1);
+  for (const c of v.packs[0].cards) {
     assert.equal(c.cardId, null);
-    assert.equal(c.role, null);
     for (const k of c.hidden) assert.ok(!(k in c.line), `covered ${k} leaked`);
   }
-  assert.equal(view.packs[0].theme, null);
+  assert.ok(!('role' in v.packs[0].cards[0]), 'dealer tricks are never shown');
 
-  const first = resolveDarkroomPick(deal, progress, 'C');
-  assert.ok(first.cardId);
-  progress.teamARoster.push(first.cardId!);
-  progress.pickIndex = 1;
-  view = buildDarkroomView(deal, progress, getSeasonStats);
-  const taken = view.packs[0].cards.find((c) => c.letter === 'C')!;
-  assert.equal(taken.cardId, first.cardId);
-  assert.equal(taken.pickedBy, 'A');
-  assert.equal(view.packs[0].cards.filter((c) => c.cardId).length, 1);
-  assert.equal(resolveDarkroomPick(deal, progress, 'C').error, 'That card was already taken.');
+  // P1 locks in: still face-down for everyone, not in a roster yet.
+  room = pick(room, 'C');
+  v = viewOf(room);
+  const locked = v.packs[0].cards.find((c) => c.letter === 'C')!;
+  assert.equal(locked.pickedBy, 'A');
+  assert.equal(locked.cardId, null);
+  assert.equal(room.teamARoster.length, 0);
+  assert.equal(applyDarkroomPick(room, 'C').error, 'That card was already taken.');
 
-  progress.teamBRoster.push(resolveDarkroomPick(deal, progress, 'A').cardId!);
-  progress.pickIndex = 2;
-  view = buildDarkroomView(deal, progress, getSeasonStats);
-  assert.equal(view.currentRound, 1);
-  assert.ok(view.packs[0].cards.every((c) => c.cardId && c.role)); // round 1 fully developed
-  assert.ok(view.packs[0].theme);
-  assert.ok(view.packs[1].cards.every((c) => c.cardId === null));
+  // P2 picks: both flip, the other three stay dark.
+  room = pick(room, 'A');
+  v = viewOf(room);
+  assert.equal(v.stage, 'chosen');
+  assert.equal(room.teamARoster.length, 1);
+  assert.equal(room.teamBRoster.length, 1);
+  assert.deepEqual(v.packs[0].cards.filter((c) => c.revealed).map((c) => c.letter).sort(), ['A', 'C']);
+  assert.ok(applyDarkroomPick(room, 'B').error, 'no picks while both cards are showing');
+
+  // Duplicate presses from two GMs count once.
+  assert.equal((applyDarkroomStep(room.darkroom, 'next', 0) as { changed: boolean }).changed, false);
+  room = step(room, 'reveal');
+  assert.equal((applyDarkroomStep(room.darkroom, 'reveal', 0) as { changed: boolean }).changed, false);
+  v = viewOf(room);
+  assert.ok(v.packs[0].cards.every((c) => c.revealed && c.cardId));
+  room = step(room, 'next');
+  assert.equal((applyDarkroomStep(room.darkroom, 'next', 0) as { changed: boolean }).changed, false);
+  v = viewOf(room);
+  assert.equal(v.currentRound, 1);
+  assert.equal(v.stage, 'picking');
+  assert.equal(v.packs[1].firstPicker, 'B');
+  assert.equal(room.draftOrder[room.pickIndex], 'B');
+  assert.ok(v.packs[1].cards.every((c) => c.cardId === null));
+});
+
+test('a full darkroom draft ends with 13 players each', () => {
+  let room = newRoom(31);
+  let finished = false;
+  for (let i = 0; i < 200 && !finished; i++) {
+    const d = room.darkroom;
+    if (d.stage === 'picking') {
+      const open = viewOf(room).packs[d.round].cards.find((c) => !c.pickedBy)!;
+      room = pick(room, open.letter);
+    } else {
+      const r = applyDarkroomStep(d, d.stage === 'chosen' ? 'reveal' : 'next', d.round);
+      if (r.error !== undefined) throw new Error(r.error);
+      finished = r.finished;
+      room = { ...room, darkroom: r.darkroom };
+    }
+  }
+  assert.ok(finished);
+  assert.equal(room.teamARoster.length, 13);
+  assert.equal(room.teamBRoster.length, 13);
+  assert.equal(new Set([...room.teamARoster, ...room.teamBRoster]).size, 26);
 });
 
 test('CPU reading only visible numbers beats random picking', () => {
   let cpu = 0;
   let rnd = 0;
   for (let g = 0; g < 40; g++) {
-    const deal = dealDarkroom(500 + g, SRC);
+    let room = newRoom(500 + g);
     const rng = createSeededRng(g);
-    const progress = { pickIndex: 0, draftOrder: darkroomDraftOrder(), teamARoster: [] as string[], teamBRoster: [] as string[] };
-    for (let i = 0; i < 26; i++) {
-      const pack = buildDarkroomView(deal, progress, getSeasonStats).packs[Math.floor(i / 2)];
-      const side = progress.draftOrder[i];
-      const open = pack.cards.filter((c) => !c.pickedBy);
-      const letter = side === 'A' ? cpuPickDarkroomLetter(pack, rng)! : open[Math.floor(rng() * open.length)].letter;
-      const id = resolveDarkroomPick(deal, progress, letter).cardId!;
-      (side === 'A' ? progress.teamARoster : progress.teamBRoster).push(id);
-      if (side === 'A') cpu += byId.get(id)!.ovr;
-      else rnd += byId.get(id)!.ovr;
-      progress.pickIndex++;
+    for (let r = 0; r < 13; r++) {
+      for (let k = 0; k < 2; k++) {
+        const pack = viewOf(room).packs[r];
+        const side = room.draftOrder[room.pickIndex];
+        const open = pack.cards.filter((c) => !c.pickedBy);
+        const letter = side === 'A' ? cpuPickDarkroomLetter(pack, rng)! : open[Math.floor(rng() * open.length)].letter;
+        const id = room.darkroom.packs[r].cards.find((c) => c.letter === letter)!.cardId;
+        room = pick(room, letter);
+        if (side === 'A') cpu += byId.get(id)!.ovr;
+        else rnd += byId.get(id)!.ovr;
+      }
+      room = step(step(room, 'reveal'), 'next');
     }
   }
   assert.ok(cpu > rnd, `cpu ${cpu} vs random ${rnd}`);
