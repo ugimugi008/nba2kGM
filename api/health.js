@@ -32527,6 +32527,18 @@ function statValue(line, key2) {
       return line[key2];
   }
 }
+function visibleLine(line, hidden) {
+  const out = {};
+  for (const key2 of DARKROOM_STAT_KEYS) {
+    if (hidden.includes(key2)) continue;
+    if (key2 === "record") {
+      out.record = line.teamW !== null && line.teamL !== null ? `${line.teamW}-${line.teamL}` : null;
+    } else {
+      out[key2] = line[key2];
+    }
+  }
+  return out;
+}
 var DARKROOM_ROUNDS = [
   { slot: "PG", label: "Point Guard", short: "PG" },
   { slot: "SG", label: "Shooting Guard", short: "SG" },
@@ -32747,6 +32759,22 @@ function dealPack(round, slot, pool, usedNames, rng, pct) {
     take(baitFrom("DE"), "bait");
     take(fromTiers("C"), "honest");
   }
+  const best = Math.max(...chosen.map((c) => c.pc.card.ovr));
+  if (chosen.filter((c) => Math.abs(c.pc.card.ovr - best) <= 3).length < 2) {
+    const costar = avail.find(
+      (p) => !chosenNames.has(p.norm) && Math.abs(p.card.ovr - best) <= 3
+    );
+    if (costar) {
+      if (chosen.length >= DARKROOM_PACK_SIZE) {
+        const idx = chosen.findIndex((c) => c.role === "honest" && c.pc.card.ovr < best - 3);
+        if (idx >= 0) {
+          chosenNames.delete(chosen[idx].pc.norm);
+          chosen.splice(idx, 1);
+        }
+      }
+      take(costar, theme === "mirage" ? "mirage" : rng() < 0.5 ? "sleeper" : "honest");
+    }
+  }
   const fillOrder = theme === "minefield" ? ["C", "BC", "D"] : ["C", "D", "BC", "E", "AB"];
   for (const tiers of fillOrder) {
     if (chosen.length >= DARKROOM_PACK_SIZE) break;
@@ -32762,7 +32790,37 @@ function dealPack(round, slot, pool, usedNames, rng, pct) {
     role: c.role,
     hidden: coversFor(c.pc, c.role, rng, pct, c.twinKeys)
   }));
+  balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
   return { round, slot, theme, cards };
+}
+function balanceLooks(cards, byId, pct) {
+  const weight = { ppg: 1, rpg: 0.75, apg: 1, spg: 2, bpg: 1.6 };
+  const avg = { ppg: 11, rpg: 5, apg: 2.6, spg: 0.9, bpg: 0.6 };
+  const lift = (line, k) => {
+    const v = statValue(line, k);
+    if (v === null) return -99;
+    if (k === "tsPct") return (v - 55) * 0.25;
+    if (k === "record") return (v - 0.5) * 10;
+    if (k === "threePct") return pct(k, v) - 0.5;
+    return (v - (avg[k] ?? 0)) * (weight[k] ?? 0);
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    const scored = cards.map((c) => ({ c, s: darkroomCardScore(visibleLine(byId.get(c.cardId).line, c.hidden)) })).sort((a, b) => b.s - a.s);
+    if (scored[0].s - scored[1].s <= 6) return;
+    const rival = scored[1].c;
+    const rivalLine = byId.get(rival.cardId).line;
+    const uncover = rival.hidden.filter((k) => QUALITY_KEYS.includes(k) && lift(rivalLine, k) > 1.5).sort((x, y) => lift(rivalLine, y) - lift(rivalLine, x))[0];
+    if (uncover) {
+      rival.hidden = rival.hidden.filter((k) => k !== uncover);
+      continue;
+    }
+    const leader = scored[0].c;
+    const line = byId.get(leader.cardId).line;
+    const visible = QUALITY_KEYS.filter((k) => !leader.hidden.includes(k) && statValue(line, k) !== null);
+    if (visible.length <= 3) return;
+    const pick = visible.sort((x, y) => lift(line, y) - lift(line, x))[0];
+    leader.hidden = DARKROOM_STAT_KEYS.filter((k) => k === pick || leader.hidden.includes(k));
+  }
 }
 function buildDarkroomPool(src) {
   const out = [];
@@ -32837,6 +32895,18 @@ function applyDarkroomStep(deal, step, round) {
     changed: true,
     finished: false
   };
+}
+function darkroomCardScore(line) {
+  const n = (k, fallback) => {
+    const v = line[k];
+    return typeof v === "number" ? v : fallback;
+  };
+  let winPct = 0.5;
+  if (typeof line.record === "string") {
+    const [w, l] = line.record.split("-").map(Number);
+    if (w + l > 0) winPct = w / (w + l);
+  }
+  return n("ppg", 11) * 1 + n("rpg", 5) * 0.75 + n("apg", 2.6) * 1 + n("spg", 0.9) * 2 + n("bpg", 0.6) * 1.6 + (n("tsPct", 55) - 55) * 0.25 + (winPct - 0.5) * 10;
 }
 
 // src/data/seasonStats.ts

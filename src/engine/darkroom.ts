@@ -407,6 +407,25 @@ function dealPack(
     take(fromTiers('C'), 'honest');
   }
 
+  // A co-star: someone within 3 OVR of the best card, so picking second still gets real value.
+  const best = Math.max(...chosen.map((c) => c.pc.card.ovr));
+  if (chosen.filter((c) => Math.abs(c.pc.card.ovr - best) <= 3).length < 2) {
+    const costar = avail.find(
+      (p) => !chosenNames.has(p.norm) && Math.abs(p.card.ovr - best) <= 3
+    );
+    if (costar) {
+      if (chosen.length >= DARKROOM_PACK_SIZE) {
+        // Swap out the weakest filler that is not part of the dealer's trick.
+        const idx = chosen.findIndex((c) => c.role === 'honest' && c.pc.card.ovr < best - 3);
+        if (idx >= 0) {
+          chosenNames.delete(chosen[idx].pc.norm);
+          chosen.splice(idx, 1);
+        }
+      }
+      take(costar, theme === 'mirage' ? 'mirage' : rng() < 0.5 ? 'sleeper' : 'honest');
+    }
+  }
+
   // Fill the rest with a spread of tiers, then anything.
   const fillOrder = theme === 'minefield' ? ['C', 'BC', 'D'] : ['C', 'D', 'BC', 'E', 'AB'];
   for (const tiers of fillOrder) {
@@ -424,7 +443,52 @@ function dealPack(
     role: c.role,
     hidden: coversFor(c.pc, c.role, rng, pct, (c as { twinKeys?: DarkroomStatKey[] }).twinKeys),
   }));
+  balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
   return { round, slot, theme, cards };
+}
+
+/**
+ * No card should be the obvious pick. While one card's visible line towers over the
+ * third-best looking card, the dealer covers that card's most eye-catching number.
+ */
+function balanceLooks(
+  cards: DarkroomDealtCard[],
+  byId: Map<string, PoolCard>,
+  pct: (key: DarkroomStatKey, v: number | null) => number
+) {
+  const weight: Partial<Record<DarkroomStatKey, number>> = { ppg: 1, rpg: 0.75, apg: 1, spg: 2, bpg: 1.6 };
+  const avg: Partial<Record<DarkroomStatKey, number>> = { ppg: 11, rpg: 5, apg: 2.6, spg: 0.9, bpg: 0.6 };
+  const lift = (line: SeasonStatLine, k: DarkroomStatKey) => {
+    const v = statValue(line, k);
+    if (v === null) return -99;
+    if (k === 'tsPct') return (v - 55) * 0.25;
+    if (k === 'record') return (v - 0.5) * 10;
+    if (k === 'threePct') return pct(k, v) - 0.5;
+    return (v - (avg[k] ?? 0)) * (weight[k] ?? 0);
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    const scored = cards
+      .map((c) => ({ c, s: darkroomCardScore(visibleLine(byId.get(c.cardId)!.line, c.hidden)) }))
+      .sort((a, b) => b.s - a.s);
+    if (scored[0].s - scored[1].s <= 6) return;
+    // First choice: let a rival show a strong number the dealer had covered…
+    const rival = scored[1].c;
+    const rivalLine = byId.get(rival.cardId)!.line;
+    const uncover = rival.hidden
+      .filter((k) => QUALITY_KEYS.includes(k) && lift(rivalLine, k) > 1.5)
+      .sort((x, y) => lift(rivalLine, y) - lift(rivalLine, x))[0];
+    if (uncover) {
+      rival.hidden = rival.hidden.filter((k) => k !== uncover);
+      continue;
+    }
+    // …otherwise cover the standout's most eye-catching number.
+    const leader = scored[0].c;
+    const line = byId.get(leader.cardId)!.line;
+    const visible = QUALITY_KEYS.filter((k) => !leader.hidden.includes(k) && statValue(line, k) !== null);
+    if (visible.length <= 3) return;
+    const pick = visible.sort((x, y) => lift(line, y) - lift(line, x))[0];
+    leader.hidden = DARKROOM_STAT_KEYS.filter((k) => k === pick || leader.hidden.includes(k));
+  }
 }
 
 export interface DarkroomPoolSource {
