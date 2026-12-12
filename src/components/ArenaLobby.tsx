@@ -267,28 +267,6 @@ export function ArenaLobby({
             alt="Basketball collage: Jordan dunking, game balls and newspaper front pages"
             className="absolute inset-0 w-full h-full object-cover object-[center_38%]"
           />
-          <div
-            className="absolute inset-0 bg-gradient-to-t from-[#0B0F17] via-[#0B0F17]/55 to-transparent"
-            aria-hidden="true"
-          />
-          <div className="relative p-6 flex items-end justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-xs text-slate-300">
-                Neutral Floor Rules · No Home-Court Advantage
-              </div>
-              <div className="font-display text-2xl font-bold text-white">
-                5 Core Ratings + Real Chemistry
-              </div>
-              <p className="text-xs text-slate-300">
-                Inside, Shooting, Playmaking, Defense, Rebounding, plus 3PT era discipline and fatigue curves.
-              </p>
-            </div>
-            <img
-              src="/src/assets/images/gm_trophy_emblem_1795580443520.jpg"
-              alt="Championship trophy emblem"
-              className="w-16 h-16 rounded-lg object-cover border border-white/15 shrink-0"
-            />
-          </div>
         </div>
       </section>
 
