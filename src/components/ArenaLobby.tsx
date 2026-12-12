@@ -263,9 +263,9 @@ export function ArenaLobby({
         {/* Visual Arena Anchor */}
         <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-[#131A26] min-h-[260px] flex flex-col justify-end">
           <img
-            src="/hero-collage.jpg"
-            alt="Basketball collage: Jordan dunking, game balls and newspaper front pages"
-            className="absolute inset-0 w-full h-full object-cover object-[center_38%]"
+            src="/hero-poster.jpg"
+            alt="History Within Reach: vintage NBA legends going up for a jump ball"
+            className="absolute inset-0 w-full h-full object-cover object-[center_42%]"
           />
         </div>
       </section>
