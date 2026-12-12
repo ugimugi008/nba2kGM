@@ -261,14 +261,12 @@ export function ArenaLobby({
         </div>
 
         {/* Visual Arena Anchor */}
-        <div className="lg:col-span-5 rounded-xl border border-white/15 bg-[#131A26] p-2 min-h-[420px] lg:min-h-[260px] flex">
-          <div className="relative flex-1 rounded-lg overflow-hidden ring-1 ring-white/10 bg-black">
-            <img
-              src="/hero-arena.jpg"
-              alt="Empty arena set for the NBA Finals, seen from the stands"
-              className="absolute inset-0 w-full h-full object-cover object-top"
-            />
-          </div>
+        <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-[#131A26] min-h-[420px] lg:min-h-[260px]">
+          <img
+            src="/hero-arena.jpg"
+            alt="Empty arena set for the NBA Finals, seen from the stands"
+            className="absolute inset-0 w-full h-full object-cover object-top"
+          />
         </div>
       </section>
 
