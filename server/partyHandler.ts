@@ -125,7 +125,8 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
             code,
             token,
             body.step === 'next' ? 'next' : 'reveal',
-            Number(body.round)
+            Number(body.round),
+            body.ready !== false
           )
         );
       case 'lineup':

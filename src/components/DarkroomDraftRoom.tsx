@@ -1,4 +1,5 @@
-import { ArrowRight, Eye, Lock, Zap } from 'lucide-react';
+import { ArrowRight, Check, Eye, Lock, Zap } from 'lucide-react';
+import { ReadyChips } from './ReadyChips';
 import { PlayerCard } from '../types/game';
 import {
   DARKROOM_ROUNDS,
@@ -20,6 +21,8 @@ interface DarkroomDraftRoomProps {
   /** 'rookie' = Rookie Mayhem: rookie-season lines, prime cards. */
   variant?: DarkroomVariant;
   rookieSeasonFor?: (cardId: string) => RookieSeasonInfo | null;
+  /** Party play: both GMs tick Reveal / Next Round before it happens (null in solo play). */
+  stepReady?: { me: boolean; opponent: boolean; myName: string; opponentName: string } | null;
   view: DarkroomView | null;
   playersMap: Record<string, PlayerCard>;
   draftOrder: ('A' | 'B')[];
@@ -227,6 +230,7 @@ function MysteryCard({
 export function DarkroomDraftRoom({
   variant = 'darkroom',
   rookieSeasonFor,
+  stepReady = null,
   view,
   playersMap,
   draftOrder,
@@ -260,6 +264,15 @@ export function DarkroomDraftRoom({
   const first = pack.firstPicker;
   const second: 'A' | 'B' = first === 'A' ? 'B' : 'A';
 
+  // Party ready check: a short line under the button saying who we're waiting for.
+  const stepHint = !stepReady
+    ? null
+    : stepReady.me
+      ? `Waiting for ${stepReady.opponentName} · tap to undo`
+      : stepReady.opponent
+        ? `${stepReady.opponentName} is ready`
+        : null;
+
   const actions = (
     <>
           {stage === 'picking' && (
@@ -276,24 +289,50 @@ export function DarkroomDraftRoom({
                   : `Waiting for ${sideName(otherSide)} to pick...`}
             </div>
           )}
+          {stage !== 'picking' && stepReady && (
+            <ReadyChips
+              compact
+              testId="darkroom-ready"
+              waitingText=""
+              players={[
+                { name: stepReady.myName, ready: stepReady.me, isYou: true },
+                { name: stepReady.opponentName, ready: stepReady.opponent },
+              ]}
+            />
+          )}
           {stage === 'chosen' && (
             <button
               type="button"
+              data-testid="darkroom-reveal-button"
+              aria-pressed={stepReady ? stepReady.me : undefined}
               onClick={onRevealRemaining}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm whitespace-nowrap"
+              className={`inline-flex flex-col items-center justify-center px-5 py-2 rounded-lg font-bold text-sm whitespace-nowrap ${
+                stepReady?.me ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+              }`}
             >
-              <Eye className="w-4 h-4 shrink-0" />
-              Reveal Remaining Cards
+              <span className="inline-flex items-center gap-2">
+                {stepReady?.me ? <Check className="w-4 h-4 shrink-0" strokeWidth={3} /> : <Eye className="w-4 h-4 shrink-0" />}
+                Reveal Remaining Cards
+              </span>
+              {stepHint && <span className="text-[11px] font-medium opacity-80">{stepHint}</span>}
             </button>
           )}
           {stage === 'all' && (
             <button
               type="button"
+              data-testid="darkroom-next-button"
+              aria-pressed={stepReady ? stepReady.me : undefined}
               onClick={onNextRound}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-sm whitespace-nowrap"
+              className={`inline-flex flex-col items-center justify-center px-5 py-2 rounded-lg font-bold text-sm whitespace-nowrap ${
+                stepReady?.me ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-orange-500 hover:bg-orange-400 text-slate-950'
+              }`}
             >
-              {isFinalRound ? 'Finish Draft & Set Lineups' : `Next Round: ${nextLabel}`}
-              <ArrowRight className="w-4 h-4 shrink-0" />
+              <span className="inline-flex items-center gap-2">
+                {stepReady?.me && <Check className="w-4 h-4 shrink-0" strokeWidth={3} />}
+                {isFinalRound ? 'Finish Draft & Set Lineups' : `Next Round: ${nextLabel}`}
+                {!stepReady?.me && <ArrowRight className="w-4 h-4 shrink-0" />}
+              </span>
+              {stepHint && <span className="text-[11px] font-medium opacity-80">{stepHint}</span>}
             </button>
           )}
     </>
@@ -388,7 +427,7 @@ export function DarkroomDraftRoom({
             {sideName(first)} picks first this round · {sideName(second)} picks second
           </p>
         </div>
-        <div className="flex items-center gap-3">{actions}</div>
+        <div className="flex flex-wrap items-center justify-end gap-3">{actions}</div>
       </div>
 
       {/* The five cards */}
@@ -412,7 +451,7 @@ export function DarkroomDraftRoom({
       </div>
 
       {/* On phones the buttons repeat under the cards, so nobody has to scroll back up. */}
-      <div className="flex justify-center lg:hidden">{actions}</div>
+      <div className="flex flex-wrap justify-center items-center gap-3 lg:hidden">{actions}</div>
 
       {/* Rosters, round by round — scroll down to see them */}
       <section className="bg-[#141820]/95 border border-white/10 rounded-xl p-4 sm:p-6" data-testid="darkroom-rosters">

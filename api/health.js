@@ -35959,12 +35959,24 @@ function applyPick(room, token, playerId) {
   }
   return {};
 }
-function applyDarkroomAction(room, token, step, round) {
+function applyDarkroomAction(room, token, step, round, ready = true) {
   if (!isMember(room, token)) return { error: "You are not in this party.", status: 403 };
   if (room.status !== "drafting" || !isDarkroomMode(room.draftMode) || !room.darkroom) {
     return { changed: false };
   }
-  const result = applyDarkroomStep(room.darkroom, step, round);
+  const deal = room.darkroom;
+  const wanted = deal.stage === "chosen" ? "reveal" : deal.stage === "all" ? "next" : null;
+  if (step !== wanted || round !== deal.round) return { changed: false };
+  const side = token === room.hostUid ? "A" : "B";
+  const marks = { A: false, B: false, ...room.darkroomReady ?? {} };
+  if (marks[side] === ready) return { changed: false };
+  marks[side] = ready;
+  if (!(marks.A && marks.B)) {
+    room.darkroomReady = marks;
+    return {};
+  }
+  room.darkroomReady = null;
+  const result = applyDarkroomStep(deal, step, round);
   if (result.error !== void 0) return { error: result.error, status: result.status ?? 409 };
   if (!result.changed) return { changed: false };
   room.darkroom = result.darkroom;
@@ -36124,7 +36136,7 @@ function createPartyService(storage) {
     startDraft: (code, token, payload) => mutate(code, (room) => applyStart(room, token, payload)),
     spinReels: (code, token, spinState) => mutate(code, (room) => applySpin(room, token, spinState)),
     pickPlayer: (code, token, playerId) => mutate(code, (room) => applyPick(room, token, playerId)),
-    darkroomStep: (code, token, step, round) => mutate(code, (room) => applyDarkroomAction(room, token, step, round)),
+    darkroomStep: (code, token, step, round, ready = true) => mutate(code, (room) => applyDarkroomAction(room, token, step, round, ready)),
     lockLineup: (code, token, lineup) => mutate(code, (room) => applyLineup(room, token, lineup)),
     tipoff: (code, token) => mutate(code, (room) => applyTipoff(room, token)),
     nextSeriesGame: (code, token, expectedGame, winner, ready = true) => mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),

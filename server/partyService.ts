@@ -111,8 +111,8 @@ export function createPartyService(storage: RoomStorage) {
       mutate(code, (room) => applySpin(room, token, spinState)),
     pickPlayer: (code: string, token: string, playerId: string) =>
       mutate(code, (room) => applyPick(room, token, playerId)),
-    darkroomStep: (code: string, token: string, step: 'reveal' | 'next', round: number) =>
-      mutate(code, (room) => applyDarkroomAction(room, token, step, round)),
+    darkroomStep: (code: string, token: string, step: 'reveal' | 'next', round: number, ready = true) =>
+      mutate(code, (room) => applyDarkroomAction(room, token, step, round, ready)),
     lockLineup: (code: string, token: string, lineup: unknown) =>
       mutate(code, (room) => applyLineup(room, token, lineup)),
     tipoff: (code: string, token: string) => mutate(code, (room) => applyTipoff(room, token)),

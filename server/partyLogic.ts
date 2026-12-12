@@ -411,13 +411,28 @@ export function applyDarkroomAction(
   room: RoomState,
   token: string,
   step: 'reveal' | 'next',
-  round: number
+  round: number,
+  ready = true
 ): ActionResult {
   if (!isMember(room, token)) return { error: 'You are not in this party.', status: 403 };
   if (room.status !== 'drafting' || !isDarkroomMode(room.draftMode) || !room.darkroom) {
     return { changed: false };
   }
-  const result = applyDarkroomStep(room.darkroom, step, round);
+  // Only the step that is on screen right now can be ticked; a stale press does nothing.
+  const deal = room.darkroom;
+  const wanted = deal.stage === 'chosen' ? 'reveal' : deal.stage === 'all' ? 'next' : null;
+  if (step !== wanted || round !== deal.round) return { changed: false };
+  // Ready check: the step happens only once both players have ticked it.
+  const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
+  const marks = { A: false, B: false, ...(room.darkroomReady ?? {}) };
+  if (marks[side] === ready) return { changed: false };
+  marks[side] = ready;
+  if (!(marks.A && marks.B)) {
+    room.darkroomReady = marks;
+    return {};
+  }
+  room.darkroomReady = null;
+  const result = applyDarkroomStep(deal, step, round);
   if (result.error !== undefined) return { error: result.error, status: result.status ?? 409 };
   if (!result.changed) return { changed: false };
   room.darkroom = result.darkroom;

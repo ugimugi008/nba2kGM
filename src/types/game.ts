@@ -173,6 +173,11 @@ export interface RoomState {
    * player unlocking during the countdown clears it.
    */
   tipoffAt?: number | null;
+  /**
+   * Party ready check in Darkroom / Rookie Mayhem: who has ticked the current
+   * "Reveal Remaining Cards" / "Next Round" step. Cleared whenever the step happens.
+   */
+  darkroomReady?: { A: boolean; B: boolean } | null;
   /** Party ready check after a series game: who is ready for the next one. */
   nextReady?: { A: boolean; B: boolean } | null;
   /** Darkroom draft: the full deal. Kept on the server (party) or locally (solo); never sent to clients. */

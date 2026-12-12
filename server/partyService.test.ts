@@ -296,10 +296,25 @@ test('darkroom party: server deals, keeps cards face-down for clients, picks by 
       }
     }
     assert.equal(room.darkroomView.packs[r].cards.filter((c) => c.cardId).length, 2);
-    // Either GM can press reveal / next; a second press of the same button does nothing.
+    // Ready check: reveal / next happen only once BOTH GMs have ticked them.
+    type Ready = { darkroomReady?: { A: boolean; B: boolean } | null };
     room = ((await req('darkroom', { playerToken: GUEST, step: 'reveal', round: r })).body as { room: ClientRoom }).room;
+    assert.equal(room.darkroomView.packs[r].cards.filter((c) => c.cardId).length, 2, 'one tick must not reveal');
+    assert.deepEqual((room as ClientRoom & Ready).darkroomReady, { A: false, B: true });
+    if (r === 0) {
+      // A tick can be taken back; a press for a step that isn't on screen does nothing.
+      room = ((await req('darkroom', { playerToken: GUEST, step: 'reveal', round: r, ready: false })).body as { room: ClientRoom }).room;
+      assert.deepEqual((room as ClientRoom & Ready).darkroomReady, { A: false, B: false });
+      room = ((await req('darkroom', { playerToken: HOST, step: 'next', round: r })).body as { room: ClientRoom }).room;
+      assert.deepEqual((room as ClientRoom & Ready).darkroomReady, { A: false, B: false });
+      room = ((await req('darkroom', { playerToken: GUEST, step: 'reveal', round: r })).body as { room: ClientRoom }).room;
+    }
+    room = ((await req('darkroom', { playerToken: HOST, step: 'reveal', round: r })).body as { room: ClientRoom }).room;
     assert.equal(room.darkroomView.packs[r].cards.filter((c) => c.cardId).length, 5);
+    assert.equal((room as ClientRoom & Ready).darkroomReady, null);
     room = ((await req('darkroom', { playerToken: HOST, step: 'next', round: r })).body as { room: ClientRoom }).room;
+    if (r < 12) assert.equal((room.darkroomView as View).currentRound, r, 'one tick must not move on');
+    room = ((await req('darkroom', { playerToken: GUEST, step: 'next', round: r })).body as { room: ClientRoom }).room;
     const dup = ((await req('darkroom', { playerToken: GUEST, step: 'next', round: r })).body as { room: ClientRoom }).room;
     assert.equal((dup.darkroomView as View).currentRound, Math.min(r + 1, 12));
   }

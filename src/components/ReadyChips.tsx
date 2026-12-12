@@ -14,15 +14,18 @@ export function ReadyChips({
   players,
   waitingText,
   testId = 'ready-chips',
+  compact = false,
 }: {
   players: ReadyChipPlayer[];
   waitingText: string;
   testId?: string;
+  /** Just the tick boxes and names (no "Ready" / waiting text). */
+  compact?: boolean;
 }) {
   return (
     <div
       data-testid={testId}
-      className="flex flex-col gap-1.5 px-3 py-2 bg-[#0B0F17] border border-white/10 rounded-xl min-w-[210px]"
+      className={`flex flex-col gap-1.5 px-3 py-2 bg-[#0B0F17] border border-white/10 rounded-xl ${compact ? '' : 'min-w-[210px]'}`}
     >
       {players.map((p) => (
         <div
@@ -43,9 +46,11 @@ export function ReadyChips({
             {p.name}
             {p.isYou ? ' (you)' : ''}
           </span>
-          <span className={`ml-auto pl-2 whitespace-nowrap ${p.ready ? 'text-emerald-300' : 'text-slate-400'}`}>
-            {p.ready ? 'Ready' : waitingText}
-          </span>
+          {!compact && (
+            <span className={`ml-auto pl-2 whitespace-nowrap ${p.ready ? 'text-emerald-300' : 'text-slate-400'}`}>
+              {p.ready ? 'Ready' : waitingText}
+            </span>
+          )}
           <span className="sr-only">{p.ready ? 'is ready' : 'is not ready yet'}</span>
         </div>
       ))}

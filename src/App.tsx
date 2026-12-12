@@ -948,8 +948,10 @@ export default function App() {
       return;
     }
     if (partyRoom) {
+      // Ready check: pressing ticks (or unticks) this step; it happens once both GMs ticked it.
       const round = partyRoom.darkroomView?.currentRound ?? 0;
-      await sendPartyAction(partyRoom.id, 'darkroom', { step, round }, 'Darkroom sync error.');
+      const ready = !partyRoom.darkroomReady?.[mySide];
+      await sendPartyAction(partyRoom.id, 'darkroom', { step, round, ready }, 'Darkroom sync error.');
     }
   };
 
@@ -1481,6 +1483,16 @@ export default function App() {
         <DarkroomDraftRoom
           variant={activeSession.draftMode}
           rookieSeasonFor={rookieStatsMod ? rookieStatsMod.getRookieSeason : undefined}
+          stepReady={
+            !isPracticeMode && partyRoom
+              ? {
+                  me: Boolean(partyRoom.darkroomReady?.[mySide]),
+                  opponent: Boolean(partyRoom.darkroomReady?.[mySide === 'A' ? 'B' : 'A']),
+                  myName: (mySide === 'A' ? partyRoom.hostName : partyRoom.guestName) || 'You',
+                  opponentName: (mySide === 'A' ? partyRoom.guestName : partyRoom.hostName) || 'Friend',
+                }
+              : null
+          }
           view={darkroomView}
           playersMap={playersMap}
           draftOrder={activeSession.draftOrder}
