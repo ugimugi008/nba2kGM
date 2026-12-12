@@ -216,7 +216,6 @@ export default function App() {
   );
 
   // Player Vault + Custom Overrides + Session Rivalry Ledger
-  const [customPlayers, setCustomPlayers] = useState<PlayerCard[]>([]);
   const [localMatchHistory, setLocalMatchHistory] = useState<MatchRecord[]>([]);
   const [inspectedPlayer, setInspectedPlayer] = useState<PlayerCard | null>(null);
 
@@ -268,13 +267,9 @@ export default function App() {
     .trim()
     .toUpperCase();
 
-  // Combined player map (custom overrides replace base cards by ID or add new ones)
-  const allPlayers = useMemo(() => {
-    const map = new Map<string, PlayerCard>();
-    for (const p of BASE_PLAYERS) map.set(p.id, p);
-    for (const c of customPlayers) map.set(c.id, c);
-    return Array.from(map.values());
-  }, [customPlayers]);
+  // The official cards only: ratings are read-only for everyone (the Player Vault just shows them),
+  // so both party screens always simulate with exactly the same numbers.
+  const allPlayers = BASE_PLAYERS;
 
   const playersMap = useMemo(
     () => Object.fromEntries(allPlayers.map((p) => [p.id, p])),
@@ -1372,18 +1367,6 @@ export default function App() {
     }
   };
 
-  const handleSaveCustomPlayer = async (card: PlayerCard) => {
-    setCustomPlayers((prev) => {
-      const idx = prev.findIndex((p) => p.id === card.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = card;
-        return copy;
-      }
-      return [card, ...prev];
-    });
-  };
-
   const handleToggleYear = (year: number) => {
     setSelectedYears((prev) => {
       if (prev.includes(year)) {
@@ -1652,7 +1635,6 @@ export default function App() {
           includeHistoric={includeHistoric}
           onToggleHistoric={setIncludeHistoric}
           onInspectPlayer={setInspectedPlayer}
-          onCreateCustomPlayer={handleSaveCustomPlayer}
         />
       )}
 
@@ -1666,9 +1648,8 @@ export default function App() {
       <PlayerDetailModal
         key={inspectedPlayer?.id ?? 'closed'}
         player={inspectedPlayer}
-        canEdit={true}
+        canEdit={false}
         onClose={() => setInspectedPlayer(null)}
-        onSaveCustom={handleSaveCustomPlayer}
       />
     </div>
   );

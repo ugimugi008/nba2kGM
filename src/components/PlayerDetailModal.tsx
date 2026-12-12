@@ -3,13 +3,14 @@ import { PlayerCard, Position } from '../types/game';
 import { formatPlayerPositions } from '../data/positions';
 import { getPlayerFtPct } from '../data/freeThrows';
 import { PlayerAvatar } from './PlayerAvatar';
-import { X, Save } from 'lucide-react';
+import { X, Save, Lock } from 'lucide-react';
 
 interface PlayerDetailModalProps {
   player: PlayerCard | null;
   canEdit: boolean;
   onClose: () => void;
-  onSaveCustom: (updated: PlayerCard) => void;
+  /** Only used when canEdit is true (ratings are read-only in the app). */
+  onSaveCustom?: (updated: PlayerCard) => void;
 }
 
 export function PlayerDetailModal({
@@ -52,6 +53,12 @@ export function PlayerDetailModal({
                 <span aria-hidden="true">·</span>
                 <span>{draft.teamAbbr}</span>
               </div>
+              {!canEdit && (
+                <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                  <Lock className="w-3 h-3" aria-hidden="true" />
+                  Official ratings · view only
+                </div>
+              )}
             </div>
           </div>
 
@@ -215,7 +222,7 @@ export function PlayerDetailModal({
             <button
               type="button"
               onClick={() => {
-                onSaveCustom({ ...draft, isCustom: true });
+                onSaveCustom?.({ ...draft, isCustom: true });
                 onClose();
               }}
               className="min-h-[44px] px-4 py-2 bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
