@@ -47,9 +47,17 @@ export function HeaderNav({
           <button
             type="button"
             onClick={() => onNavigate('arena')}
-            className="font-display text-xl md:text-2xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 hover:text-orange-400 transition-colors"
+            aria-label="2K Court — home"
+            className="shrink-0 rounded-md transition-[filter] hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
           >
-            Hardwood GM
+            <img
+              src="/logo-2k-court.png"
+              alt="2K Court"
+              width={461}
+              height={120}
+              className="h-9 md:h-11 w-auto select-none"
+              draggable={false}
+            />
           </button>
 
           {/* Zone 2: 4 Single-line Nav Links */}
