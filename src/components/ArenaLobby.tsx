@@ -263,9 +263,9 @@ export function ArenaLobby({
         {/* Visual Arena Anchor */}
         <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-black min-h-[420px] lg:min-h-[260px] flex flex-col justify-end">
           <img
-            src="/hero-why-we-play.jpg"
-            alt="This Is Why We Play: NBA stars going up for the ball"
-            className="absolute inset-0 w-full h-full object-cover object-[center_24%] lg:object-[center_30%]"
+            src="/hero-arena.jpg"
+            alt="Empty arena set for the NBA Finals, seen from the stands"
+            className="absolute inset-0 w-full h-full object-cover object-top"
           />
         </div>
       </section>
