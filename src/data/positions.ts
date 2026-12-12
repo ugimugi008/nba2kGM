@@ -435,7 +435,7 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Sandro Mamukelashvili': ['PF', 'C'],
   'Bob Pettit': ['PF', 'C'],
   'Wilt Chamberlain': ['C', 'PF'],
-  "Shaquille O'Neal": ['C', 'PF'],
+  "Shaquille O'Neal": ['C'],
   'Karl Malone': ['PF', 'C'],
   'Rudy LaRusso': ['PF', 'C'],
   'Kevin Willis': ['PF', 'C'],
