@@ -3,7 +3,7 @@
  * season stat line with some numbers covered by the dealer. Both GMs pick one card
  * per round (snake order: A,B · B,A · A,B …); picked cards flip at once, the other
  * three flip when the round ends. After the draft both rosters go to the normal
- * Hardwood lineup screen and SimCast.
+ * lineup screen and SimCast.
  *
  * The dealer is deliberately sneaky. Every card gets a hidden role:
  *  - bait:    weaker player, the covers hide his bad numbers and leave the shiny ones

@@ -45,7 +45,7 @@ async function startServer() {
     });
   }
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Hardwood GM listening on http://localhost:${PORT}`);
+    console.log(`2K Court listening on http://localhost:${PORT}`);
   });
 }
 

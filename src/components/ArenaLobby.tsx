@@ -456,7 +456,7 @@ export function ArenaLobby({
           >
             <div className="font-semibold text-violet-300">Darkroom draft (13 rounds, 5 face-down cards each)</div>
             <div>
-              Every card is a real NBA season from the whole Hardwood vault. You see the stat line, not the name, and the
+              Every card is a real NBA season from the whole Player Vault. You see the stat line, not the name, and the
               dealer covers some numbers. Each round the first GM locks in a card face-down, the second GM picks, then both
               picks flip. Either of you can reveal the other three cards and move to the next round; the first pick
               alternates each round. Rounds: PG, SG, SF, PF, C — twice — then three wildcards. Afterwards set your lineup

@@ -1,4 +1,4 @@
-# Hardwood GM
+# 2K Court
 
 Head-to-head NBA spin-draft game: spin a franchise + season, draft a 13-man roster 1-by-1, set your rotation, and watch SimCast Live play it out. Play a friend with a **Party Code** (no sign-in) or practice against a CPU GM.
 

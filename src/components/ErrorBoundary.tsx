@@ -51,7 +51,7 @@ export class ErrorBoundary extends React.Component<
               onClick={() => window.location.reload()}
               className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-500 text-white text-sm font-semibold rounded-lg transition-colors"
             >
-              Reload Hardwood GM
+              Reload 2K Court
             </button>
           </div>
         </div>

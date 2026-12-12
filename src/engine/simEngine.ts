@@ -517,7 +517,7 @@ export function simulateMatchup(
     720,
     'NEUTRAL',
     'quarter',
-    'Tip-Off at Neutral Hardwood',
+    'Tip-Off at Neutral Court',
     `Chemistry Check: Team A (${chemistryA.chemistryScore}) vs Team B (${chemistryB.chemistryScore})`
   );
 
