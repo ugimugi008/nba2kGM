@@ -283,3 +283,40 @@ test('darkroom party: server deals, keeps cards face-down for clients, picks by 
   const again = await req('pick', { playerToken: HOST, letter: 'A' });
   assert.equal(again.status, 400);
 });
+
+test('rookie mayhem party: server deals prime cards with rookie lines, face-down', async () => {
+  const svc = createPartyService(createMemoryStorage());
+  const created = await handlePartyRequest(
+    { method: 'POST', segments: [], body: { hostToken: HOST, hostName: 'Ugi', draftMode: 'rookie' }, query: {} },
+    svc
+  );
+  const code = (created.body as { room: { id: string; draftMode: string } }).room.id;
+  assert.equal((created.body as { room: { draftMode: string } }).room.draftMode, 'rookie');
+  await handlePartyRequest({ method: 'POST', segments: [code, 'join'], body: { guestToken: GUEST, guestName: 'Friend' }, query: {} }, svc);
+  const started = await handlePartyRequest(
+    { method: 'POST', segments: [code, 'start'], body: { playerToken: HOST, draftMode: 'rookie', draftOrder: ['A', 'B'] }, query: {} },
+    svc
+  );
+  assert.equal(started.status, 200);
+  type ClientRoom = {
+    darkroom?: unknown;
+    draftMode: string;
+    darkroomView: { packs: { cards: { letter: string; cardId: string | null; line: Record<string, unknown> }[] }[] };
+  };
+  let room = (started.body as { room: ClientRoom }).room;
+  assert.equal(room.draftMode, 'rookie');
+  assert.equal(room.darkroom, undefined);
+  assert.ok(room.darkroomView.packs[0].cards.every((c) => c.cardId === null));
+  const req = (action: string, body: Record<string, unknown>) =>
+    handlePartyRequest({ method: 'POST', segments: [code, action], body, query: {} }, svc);
+  room = ((await req('pick', { playerToken: HOST, letter: 'A' })).body as { room: ClientRoom }).room;
+  room = ((await req('pick', { playerToken: GUEST, letter: 'B' })).body as { room: ClientRoom }).room;
+  const flipped = room.darkroomView.packs[0].cards.filter((c) => c.cardId);
+  assert.equal(flipped.length, 2);
+  const { getRookieLine, getRookiePrimeCards } = await import('../src/data/rookieStats.js');
+  const primes = new Set(getRookiePrimeCards().map((c) => c.id));
+  for (const c of flipped) {
+    assert.ok(primes.has(c.cardId!));
+    assert.equal(c.line.ppg, getRookieLine(c.cardId!)!.ppg);
+  }
+});

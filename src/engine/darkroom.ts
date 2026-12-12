@@ -148,8 +148,18 @@ export interface DarkroomPack {
 export type DarkroomStage = 'picking' | 'chosen' | 'all';
 
 /** Full deal, kept on the server (party) or in local state (solo). Never sent to a client as-is. */
+/** Darkroom shows each card's own season; Rookie Mayhem shows the player's rookie season. */
+export type DarkroomVariant = 'darkroom' | 'rookie';
+
+/** Draft modes that run on the face-down card flow (Darkroom and Rookie Mayhem). */
+export function isDarkroomMode(mode: string | undefined | null): mode is DarkroomVariant {
+  return mode === 'darkroom' || mode === 'rookie';
+}
+
 export interface DarkroomDeal {
   seed: number;
+  /** Absent on deals made before Rookie Mayhem existed: treat as 'darkroom'. */
+  variant?: DarkroomVariant;
   packs: DarkroomPack[];
   round: number;
   stage: DarkroomStage;
@@ -161,6 +171,8 @@ interface PoolCard {
   card: PlayerCard;
   line: SeasonStatLine;
   norm: string;
+  /** Season the shown line is from (the card's season, or the rookie season in Rookie Mayhem). */
+  year: number;
 }
 
 type Rng = () => number;
@@ -227,7 +239,8 @@ function coversFor(
   role: DealRole,
   rng: Rng,
   pct: (key: DarkroomStatKey, v: number | null) => number,
-  twinKeys: DarkroomStatKey[] = []
+  twinKeys: DarkroomStatKey[] = [],
+  gentle = false
 ): DarkroomStatKey[] {
   const ranked = QUALITY_KEYS.filter((k) => statValue(pc.line, k) !== null).sort(
     (a, b) => pct(a, statValue(pc.line, a)) - pct(b, statValue(pc.line, b))
@@ -241,13 +254,13 @@ function coversFor(
   };
   switch (role) {
     case 'bait': {
-      const n = 2 + Math.floor(rng() * 3);
+      const n = (gentle ? 1 : 2) + Math.floor(rng() * (gentle ? 2 : 3));
       ranked.slice(0, n).forEach((k) => hidden.add(k));
       if (rng() < 0.5) hidden.add('age');
       break;
     }
     case 'sleeper': {
-      const n = 2 + Math.floor(rng() * 2);
+      const n = (gentle ? 1 : 2) + Math.floor(rng() * 2);
       [...ranked].reverse().slice(0, n).forEach((k) => hidden.add(k));
       if (rng() < 0.4) hidden.add('record');
       break;
@@ -265,7 +278,7 @@ function coversFor(
       if (rng() < 0.5) hidden.add(pickOne(['tsPct', 'record', 'gp'] as DarkroomStatKey[], rng)!);
       break;
     case 'blind':
-      addRandom(5 + Math.floor(rng() * 3));
+      addRandom((gentle ? 4 : 5) + Math.floor(rng() * (gentle ? 2 : 3)));
       break;
     default:
       addRandom(randomCoverCount(rng));
@@ -277,7 +290,7 @@ function coversFor(
     }
   }
   // A 2026-27 card is a season still in progress: 18 games and an 11-11 record give it away.
-  if (pc.card.year === CURRENT_SEASON_YEAR) {
+  if (pc.year === CURRENT_SEASON_YEAR) {
     if (rng() < 0.85) hidden.add('gp');
     if (rng() < 0.85) hidden.add('record');
   }
@@ -302,6 +315,26 @@ function chooseTheme(rng: Rng, slot: DarkroomSlot): DealTheme {
   return 'minefield';
 }
 
+/**
+ * How many cards in a pack are of the same top calibre (within 3 OVR of the best card).
+ *  none   — no star at all: the best card is 84 or lower
+ *  pair   — two cards share the top
+ *  trio / quad — three or four of them
+ *  loaded — all five are stars of nearly the same rating
+ * Varies from round to round so the shape of a pack gives nothing away.
+ */
+export type DealCalibre = 'none' | 'pair' | 'trio' | 'quad' | 'loaded';
+const CALIBRE_TOP: Record<DealCalibre, number> = { none: 2, pair: 2, trio: 3, quad: 4, loaded: 5 };
+
+function chooseCalibre(rng: Rng): DealCalibre {
+  const r = rng();
+  if (r < 0.13) return 'none';
+  if (r < 0.43) return 'pair';
+  if (r < 0.68) return 'trio';
+  if (r < 0.86) return 'quad';
+  return 'loaded';
+}
+
 const tierOf = (ovr: number) => (ovr >= 90 ? 'A' : ovr >= 85 ? 'B' : ovr >= 80 ? 'C' : ovr >= 74 ? 'D' : 'E');
 
 function dealPack(
@@ -310,12 +343,17 @@ function dealPack(
   pool: PoolCard[],
   usedNames: Set<string>,
   rng: Rng,
-  pct: (key: DarkroomStatKey, v: number | null) => number
+  pct: (key: DarkroomStatKey, v: number | null) => number,
+  variant: DarkroomVariant = 'darkroom'
 ): DarkroomPack {
-  const avail = shuffle(
+  const open = shuffle(
     pool.filter((p) => !usedNames.has(p.norm) && fitsSlot(p.card, slot)),
     rng
   );
+  let calibre = chooseCalibre(rng);
+  const modest = open.filter((p) => p.card.ovr <= 84);
+  if (calibre === 'none' && modest.length < 12) calibre = 'pair';
+  const avail = calibre === 'none' ? modest : open;
   const chosen: { pc: PoolCard; role: DealRole }[] = [];
   const chosenNames = new Set<string>();
   const take = (pc: PoolCard | undefined, role: DealRole) => {
@@ -328,20 +366,42 @@ function dealPack(
     avail.find((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr)));
   // Bait: the flashiest box score among the weaker cards (volume scorers on bad teams…).
   const flashy = (pc: PoolCard) => pct('ppg', pc.line.ppg) * 2 + pct('apg', pc.line.apg) + pct('rpg', pc.line.rpg);
+  // In Rookie Mayhem the rookie line is the only real clue, so the dealer doesn't go
+  // hunting for the most misleading ones — a random weaker / stronger card plays the part.
+  const hunt = variant !== 'rookie';
   const baitFrom = (tiers: string) =>
     avail
       .filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr)))
-      .slice(0, 40)
+      .slice(0, hunt ? 40 : 1)
       .sort((a, b) => flashy(b) - flashy(a))[0];
   // Sleeper: the quietest box score among the strong cards (defenders, low-usage stars).
   const sleeperFrom = (tiers: string) =>
     avail
       .filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr)))
-      .slice(0, 30)
+      .slice(0, hunt ? 30 : 1)
       .sort((a, b) => flashy(a) - flashy(b))[0];
   let theme = chooseTheme(rng, slot);
 
-  if (theme === 'twins') {
+  if (calibre === 'loaded') {
+    // Five stars within a couple of points of each other: every pick is a good one,
+    // the covers decide who reads the room best.
+    const anchors = avail.filter((p) => p.card.ovr >= 86);
+    const anchor = pickOne(anchors, rng);
+    const band = anchor ? avail.filter((p) => Math.abs(p.card.ovr - anchor.card.ovr) <= 2) : [];
+    const names = new Set(band.map((p) => p.norm));
+    if (anchor && names.size >= DARKROOM_PACK_SIZE) {
+      theme = 'classic';
+      const roles: DealRole[] = shuffle(['double', 'sleeper', 'sleeper', 'blind', 'honest'], rng);
+      take(anchor, roles[0]);
+      for (const p of band) take(p, roles[chosen.length] ?? 'honest');
+    } else {
+      calibre = 'quad';
+    }
+  }
+
+  if (calibre === 'loaded') {
+    // already dealt
+  } else if (theme === 'twins') {
     const anchor = avail.find((p) => 'BCD'.includes(tierOf(p.card.ovr)));
     const twin = anchor
       ? avail
@@ -371,9 +431,9 @@ function dealPack(
     }
   }
 
-  if (theme === 'mirage') {
-    const old = avail.filter((p) => p.card.year <= 1985);
-    const modern = avail.filter((p) => p.card.year >= 2000);
+  if (calibre !== 'loaded' && theme === 'mirage') {
+    const old = avail.filter((p) => p.year <= 1985);
+    const modern = avail.filter((p) => p.year >= 2000);
     if (old.length >= 2 && modern.length >= 3) {
       take(old.find((p) => 'AB'.includes(tierOf(p.card.ovr))) ?? old[0], 'mirage');
       take(old.find((p) => !chosenNames.has(p.norm) && 'DE'.includes(tierOf(p.card.ovr))) ?? old[1], 'mirage');
@@ -384,7 +444,7 @@ function dealPack(
     }
   }
 
-  if (theme === 'ambush') {
+  if (calibre !== 'loaded' && theme === 'ambush') {
     const stars = avail.filter((p) => tierOf(p.card.ovr) === 'A');
     if (stars.length >= 2) {
       take(stars[0], 'double');
@@ -395,19 +455,19 @@ function dealPack(
     }
   }
 
-  if (theme === 'minefield') {
+  if (calibre !== 'loaded' && theme === 'minefield') {
     take(sleeperFrom('B'), 'sleeper');
     take(baitFrom('DE'), 'bait');
     take(baitFrom('CD'), 'bait');
   }
 
-  if (theme === 'blind') {
+  if (calibre !== 'loaded' && theme === 'blind') {
     take(fromTiers('AB'), 'blind');
     take(fromTiers('DE'), 'blind');
     take(fromTiers('C'), rng() < 0.5 ? 'blind' : 'honest');
   }
 
-  if (theme === 'classic') {
+  if (calibre !== 'loaded' && theme === 'classic') {
     const r = rng();
     if (r < 0.45) take(sleeperFrom('AB'), 'sleeper');
     else take(fromTiers('AB'), r < 0.7 ? 'double' : 'honest');
@@ -415,24 +475,39 @@ function dealPack(
     take(fromTiers('C'), 'honest');
   }
 
-  // A co-star: someone within 3 OVR of the best card, so picking second still gets real value.
-  const best = Math.max(...chosen.map((c) => c.pc.card.ovr));
-  if (chosen.filter((c) => Math.abs(c.pc.card.ovr - best) <= 3).length < 2) {
-    const costar = avail.find(
-      (p) => !chosenNames.has(p.norm) && Math.abs(p.card.ovr - best) <= 3
-    );
-    if (costar) {
-      if (chosen.length >= DARKROOM_PACK_SIZE) {
-        // Swap out the weakest filler that is not part of the dealer's trick.
-        const idx = chosen.findIndex((c) => c.role === 'honest' && c.pc.card.ovr < best - 3);
-        if (idx >= 0) {
-          chosenNames.delete(chosen[idx].pc.norm);
-          chosen.splice(idx, 1);
-        }
+  // Make sure the pack has its calibre: k cards within 3 OVR of the best one, so
+  // picking second still gets real value — and some rounds are stacked all the way.
+  if (chosen.length === 0) take(fromTiers('ABC') ?? avail[0], 'honest');
+  const wantTop = CALIBRE_TOP[calibre];
+  const dropOrder: DealRole[] = ['honest', 'blind', 'bait', 'mirage', 'twin', 'sleeper', 'double'];
+  const ensureTop = () => {
+    for (let guard = 0; guard < 2 * DARKROOM_PACK_SIZE; guard++) {
+      const best = Math.max(...chosen.map((c) => c.pc.card.ovr));
+      if (chosen.filter((c) => best - c.pc.card.ovr <= 3).length >= wantTop) return;
+      const costar = avail.find(
+        (p) => !chosenNames.has(p.norm) && p.card.ovr <= best && best - p.card.ovr <= 3
+      );
+      if (!costar) {
+        // Nobody close to the top card is left: take the top card out instead.
+        if (chosen.length <= 1) return;
+        const top = chosen.find((c) => c.pc.card.ovr === best)!;
+        chosenNames.delete(top.pc.norm);
+        chosen.splice(chosen.indexOf(top), 1);
+        continue;
       }
-      take(costar, theme === 'mirage' ? 'mirage' : rng() < 0.5 ? 'sleeper' : 'honest');
+      if (chosen.length >= DARKROOM_PACK_SIZE) {
+        const out = chosen
+          .filter((c) => best - c.pc.card.ovr > 3)
+          .sort((x, y) => dropOrder.indexOf(x.role) - dropOrder.indexOf(y.role) || x.pc.card.ovr - y.pc.card.ovr)[0];
+        if (!out) return;
+        chosenNames.delete(out.pc.norm);
+        chosen.splice(chosen.indexOf(out), 1);
+      }
+      const r = rng();
+      take(costar, theme === 'mirage' ? 'mirage' : r < 0.4 ? 'sleeper' : r < 0.6 ? 'blind' : 'honest');
     }
-  }
+  };
+  ensureTop();
 
   // Fill the rest with a spread of tiers, then anything.
   const fillOrder = theme === 'minefield' ? ['C', 'BC', 'D'] : ['C', 'D', 'BC', 'E', 'AB'];
@@ -444,12 +519,22 @@ function dealPack(
     if (chosen.length >= DARKROOM_PACK_SIZE) break;
     take(p, 'honest');
   }
+  // The fill may have brought in a new top card: check the calibre once more.
+  ensureTop();
+  // Top up (if the check took a card out) without bringing in a new top card.
+  const top = Math.max(...chosen.map((c) => c.pc.card.ovr));
+  for (const p of [...avail.filter((x) => x.card.ovr <= top), ...avail]) {
+    if (chosen.length >= DARKROOM_PACK_SIZE) break;
+    take(p, 'honest');
+  }
 
   const cards = shuffle(chosen, rng).map((c, i) => ({
     letter: LETTERS[i],
     cardId: c.pc.card.id,
     role: c.role,
-    hidden: coversFor(c.pc, c.role, rng, pct, (c as { twinKeys?: DarkroomStatKey[] }).twinKeys),
+    // Rookie lines already mislead on their own (Kobe scored 7.6 as a rookie), so the
+    // dealer covers a little less there.
+    hidden: coversFor(c.pc, c.role, rng, pct, (c as { twinKeys?: DarkroomStatKey[] }).twinKeys, variant === 'rookie'),
   }));
   balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
   return { round, slot, theme, cards };
@@ -502,6 +587,8 @@ function balanceLooks(
 export interface DarkroomPoolSource {
   cards: PlayerCard[];
   statsFor: (cardId: string) => SeasonStatLine | null;
+  /** Season each line is from; defaults to the card's own year. */
+  yearFor?: (cardId: string) => number | null;
 }
 
 /** Cards that can be dealt: every card with a real season line (custom cards excluded). */
@@ -511,29 +598,33 @@ export function buildDarkroomPool(src: DarkroomPoolSource): PoolCard[] {
     if (card.isCustom) continue;
     const line = src.statsFor(card.id);
     if (!line || line.gp <= 0) continue;
-    out.push({ card, line, norm: normalizePlayerName(card.name) });
+    const norm = card.name === 'Mike Dunleavy' ? `mikedunleavy${card.year < 2000 ? 'sr' : 'jr'}` : normalizePlayerName(card.name);
+    out.push({ card, line, norm, year: src.yearFor?.(card.id) ?? card.year });
   }
   return out;
 }
 
-let cachedPct: { key: unknown; fn: (key: DarkroomStatKey, v: number | null) => number } | null = null;
+const cachedPct = new Map<unknown, (key: DarkroomStatKey, v: number | null) => number>();
 
-export function dealDarkroom(seed: number, src: DarkroomPoolSource): DarkroomDeal {
+export function dealDarkroom(
+  seed: number,
+  src: DarkroomPoolSource,
+  variant: DarkroomVariant = 'darkroom'
+): DarkroomDeal {
   const pool = buildDarkroomPool(src);
-  if (!cachedPct || cachedPct.key !== src.cards) {
-    cachedPct = { key: src.cards, fn: buildPercentiles(pool.map((p) => p.line)) };
-  }
-  const pct = cachedPct.fn;
+  // Percentiles per card set (Darkroom and Rookie Mayhem each keep their own).
+  if (!cachedPct.has(src.cards)) cachedPct.set(src.cards, buildPercentiles(pool.map((p) => p.line)));
+  const pct = cachedPct.get(src.cards)!;
   const rng = createSeededRng(seed);
   const used = new Set<string>();
   const packs: DarkroomPack[] = [];
   DARKROOM_ROUNDS.forEach((r, i) => {
-    const pack = dealPack(i, r.slot, pool, used, rng, pct);
+    const pack = dealPack(i, r.slot, pool, used, rng, pct, variant);
     const byId = new Map(pool.map((p) => [p.card.id, p]));
     pack.cards.forEach((c) => used.add(byId.get(c.cardId)!.norm));
     packs.push(pack);
   });
-  return { seed, packs, round: 0, stage: 'picking', pending: { A: null, B: null } };
+  return { seed, variant, packs, round: 0, stage: 'picking', pending: { A: null, B: null } };
 }
 
 // ---------------------------------------------------------------- what clients see
@@ -718,9 +809,57 @@ export function darkroomCardScore(line: VisibleStatLine): number {
   );
 }
 
-export function cpuPickDarkroomLetter(pack: DarkroomPackView, rng: Rng): DarkroomLetter | null {
+/**
+ * Rookie Mayhem: how a rookie line predicts the player's prime rating. A least-squares
+ * fit over every player in the game (rookie season → best card): youth, steals, blocks
+ * and playmaking say far more than raw rookie scoring does. Covered numbers count as average.
+ */
+/** How much each covered number lowers the CPU's trust in a rookie line (tuned in simulation). */
+const ROOKIE_DOUBT = 0.2;
+export function rookieCardScore(line: VisibleStatLine): number {
+  const n = (k: DarkroomStatKey, fallback: number) => {
+    const v = line[k];
+    return typeof v === 'number' ? v : fallback;
+  };
+  let winPct = 0.47;
+  if (typeof line.record === 'string') {
+    const [w, l] = line.record.split('-').map(Number);
+    if (w + l > 0) winPct = w / (w + l);
+  }
+  return (
+    84.9 +
+    0.42 * (n('ppg', 9.2) - 9.2) +
+    0.12 * (n('rpg', 4.2) - 4.2) +
+    0.58 * (n('apg', 2) - 2) +
+    1.23 * (n('spg', 0.75) - 0.75) +
+    1.59 * (n('bpg', 0.5) - 0.5) +
+    0.023 * (n('tsPct', 51.8) - 51.8) +
+    0.015 * (n('gp', 64) - 64) -
+    0.81 * (n('age', 21.6) - 21.6) +
+    9.3 * (winPct - 0.47)
+  );
+}
+
+export function cpuPickDarkroomLetter(
+  pack: DarkroomPackView,
+  rng: Rng,
+  variant: DarkroomVariant = 'darkroom'
+): DarkroomLetter | null {
   const open = pack.cards.filter((c) => c.pickedBy === null && !c.revealed);
   if (open.length === 0) return null;
+  if (variant === 'rookie') {
+    const best = open
+      .map((c) => {
+        // Read the dealer: the more numbers he covered, the less the visible ones can
+        // be trusted (shiny lines with covers are often bait, quiet ones hide stars).
+        const covered = c.hidden.filter((k) => k !== 'gp' && k !== 'record').length;
+        const base = rookieCardScore(c.line);
+        let s = 84.9 + (base - 84.9) * (1 - ROOKIE_DOUBT * covered) + (rng() - 0.5) * 2;
+        return { c, s };
+      })
+      .sort((x, y) => y.s - x.s);
+    return best[0].c.letter;
+  }
   const scored = open
     .map((c) => {
       let s = darkroomCardScore(c.line) + (rng() - 0.5) * 4;

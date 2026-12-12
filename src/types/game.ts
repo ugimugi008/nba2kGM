@@ -109,7 +109,8 @@ export interface SimGameResult {
 
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
 export type SeriesMode = 'single' | 'bo7';
-export type DraftMode = 'spin' | 'open' | 'darkroom';
+/** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
+export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie';
 export type SimSpeed = 1 | 4 | 16;
 
 export interface SpinState {

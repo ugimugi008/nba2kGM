@@ -78,7 +78,10 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
         await svc.createRoom({
           hostToken: str(body.hostToken),
           hostName: str(body.hostName),
-          draftMode: body.draftMode === 'open' ? 'open' : body.draftMode === 'darkroom' ? 'darkroom' : 'spin',
+          draftMode:
+            body.draftMode === 'open' || body.draftMode === 'darkroom' || body.draftMode === 'rookie'
+              ? body.draftMode
+              : 'spin',
           spiralMode: Boolean(body.spiralMode),
           ceiling85Mode: Boolean(body.ceiling85Mode),
           ceiling80Mode: Boolean(body.ceiling80Mode),

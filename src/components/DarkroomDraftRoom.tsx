@@ -4,11 +4,22 @@ import {
   DARKROOM_ROUNDS,
   DarkroomCardView,
   DarkroomStatKey,
+  DarkroomVariant,
   DarkroomView,
 } from '../engine/darkroom';
 import { PlayerAvatar } from './PlayerAvatar';
 
+/** Where a player's rookie season was (Rookie Mayhem). */
+export interface RookieSeasonInfo {
+  year: number;
+  team: string;
+  league: string;
+}
+
 interface DarkroomDraftRoomProps {
+  /** 'rookie' = Rookie Mayhem: rookie-season lines, prime cards. */
+  variant?: DarkroomVariant;
+  rookieSeasonFor?: (cardId: string) => RookieSeasonInfo | null;
   view: DarkroomView | null;
   playersMap: Record<string, PlayerCard>;
   draftOrder: ('A' | 'B')[];
@@ -47,8 +58,12 @@ function formatStat(key: DarkroomStatKey, v: number | string | null | undefined)
   return v.toFixed(1);
 }
 
+const seasonLabel = (year: number) => `${year - 1}-${String(year).slice(2)}`;
+
 function MysteryCard({
   card,
+  variant,
+  rookieSeason,
   shortSlot,
   canPick,
   mySide,
@@ -59,6 +74,8 @@ function MysteryCard({
   onInspect,
 }: {
   card: DarkroomCardView;
+  variant: DarkroomVariant;
+  rookieSeason: RookieSeasonInfo | null;
   shortSlot: string | null;
   canPick: boolean;
   mySide: 'A' | 'B';
@@ -121,6 +138,7 @@ function MysteryCard({
             </div>
             <div className="font-mono text-[11px] text-slate-300 mt-0.5 flex items-center justify-between gap-1">
               <span className="truncate">
+                {variant === 'rookie' && <span className="text-slate-500">Prime </span>}
                 {player.teamAbbr} · {player.editionLabel}
               </span>
               <span className="sm:hidden font-bold text-orange-400 text-sm tabular-nums">{player.ovr}</span>
@@ -142,6 +160,13 @@ function MysteryCard({
         </div>
       )}
 
+      {variant === 'rookie' && rookieSeason && (
+        <div className="font-mono text-[10px] text-slate-400 text-center -mt-1" data-testid="rookie-season">
+          Rookie {seasonLabel(rookieSeason.year)} · {rookieSeason.league !== 'NBA' ? `${rookieSeason.league} ` : ''}
+          {rookieSeason.team}
+        </div>
+      )}
+
       {ownerLabel && (
         <div
           className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded text-center truncate flex items-center justify-center gap-1 ${
@@ -153,6 +178,9 @@ function MysteryCard({
         </div>
       )}
 
+      {variant === 'rookie' && (
+        <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500 text-center">Rookie season</div>
+      )}
       <div className="flex flex-col gap-1.5">
         {STAT_ROWS.map(({ key, label }) => {
           const wasHidden = hidden.has(key);
@@ -197,6 +225,8 @@ function MysteryCard({
 }
 
 export function DarkroomDraftRoom({
+  variant = 'darkroom',
+  rookieSeasonFor,
   view,
   playersMap,
   draftOrder,
@@ -346,6 +376,11 @@ export function DarkroomDraftRoom({
       {/* Round title + status / buttons */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 pb-3">
         <div>
+          {variant === 'rookie' && (
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-orange-400 mb-1" data-testid="rookie-mayhem-tag">
+              Rookie Mayhem · rookie stats, prime cards
+            </div>
+          )}
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-wide text-white uppercase leading-none">
             {pack.label}
           </h1>
@@ -362,6 +397,8 @@ export function DarkroomDraftRoom({
           <MysteryCard
             key={`${view.currentRound}-${card.letter}`}
             card={card}
+            variant={variant}
+            rookieSeason={card.revealed && card.cardId && rookieSeasonFor ? rookieSeasonFor(card.cardId) : null}
             shortSlot={pack.slot === 'ANY' ? null : pack.short}
             canPick={isMyTurn}
             mySide={mySide}

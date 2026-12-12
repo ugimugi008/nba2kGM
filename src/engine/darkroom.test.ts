@@ -175,3 +175,83 @@ test('CPU reading only visible numbers beats random picking', () => {
   }
   assert.ok(cpu > rnd, `cpu ${cpu} vs random ${rnd}`);
 });
+
+test('packs vary how many cards share the top: none, 2, 3, 4 or all 5', () => {
+  const near: Record<number, number> = {};
+  let starless = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    for (const pack of dealDarkroom(seed, SRC).packs) {
+      const ovrs = pack.cards.map((c) => byId.get(c.cardId)!.ovr).sort((a, b) => b - a);
+      const n = ovrs.filter((o) => ovrs[0] - o <= 3).length;
+      near[n] = (near[n] ?? 0) + 1;
+      if (ovrs[0] <= 84) starless++;
+      assert.ok(n >= 2 || ovrs[0] - ovrs[1] <= 4, `pack with a lone standout: ${ovrs}`);
+    }
+  }
+  for (const n of [2, 3, 4, 5]) assert.ok((near[n] ?? 0) >= 30, `only ${near[n] ?? 0} packs with ${n} cards at the top`);
+  assert.ok(starless >= 15, `only ${starless} star-less packs`);
+});
+
+// ---------------------------------------------------------------- Rookie Mayhem
+
+import { getRookieLine, getRookiePrimeCards, getRookieSeason, rookiePoolSource } from '../data/rookieStats';
+
+test('rookie lines: every card has one, and each player is dealt at his prime', () => {
+  for (const p of BASE_PLAYERS) if (!p.isCustom) assert.ok(getRookieLine(p.id), p.id);
+  const jordan = BASE_PLAYERS.find((p) => p.name === 'Michael Jordan')!;
+  assert.equal(getRookieLine(jordan.id)!.ppg, 28.2);
+  assert.deepEqual(getRookieSeason(jordan.id), { year: 1985, team: 'CHI', league: 'NBA' });
+  const erving = BASE_PLAYERS.find((p) => p.name === 'Julius Erving')!;
+  assert.equal(getRookieSeason(erving.id)!.league, 'ABA');
+  // A token first season (Lowry played 10 games in 2006-07) gives way to the first real one.
+  assert.equal(getRookieSeason(BASE_PLAYERS.find((p) => p.name === 'Kyle Lowry')!.id)!.year, 2008);
+  // Two players named Mike Dunleavy keep their own rookie years.
+  const dun = BASE_PLAYERS.filter((p) => p.name === 'Mike Dunleavy').map((p) => getRookieSeason(p.id)!.year);
+  assert.deepEqual([...new Set(dun)].sort(), [1977, 2003]);
+
+  const primes = getRookiePrimeCards();
+  for (const prime of primes) {
+    for (const c of BASE_PLAYERS) {
+      if (c.name === prime.name && !c.isCustom && (c.name !== 'Mike Dunleavy' || (c.year < 2000) === (prime.year < 2000))) {
+        assert.ok(c.ovr <= prime.ovr, `${c.id} (${c.ovr}) beats prime ${prime.id} (${prime.ovr})`);
+      }
+    }
+  }
+  assert.equal(primes.find((p) => p.name === 'Michael Jordan')!.ovr, 99);
+});
+
+test('a full Rookie Mayhem draft: prime cards only, rookie lines on the cards, CPU beats random', () => {
+  const src = rookiePoolSource();
+  const primeIds = new Set(src.cards.map((c) => c.id));
+  let cpu = 0;
+  let rnd = 0;
+  for (let g = 0; g < 30; g++) {
+    let room: Room = { ...newRoom(0), darkroom: dealDarkroom(900 + g, src, 'rookie') };
+    assert.equal(room.darkroom.variant, 'rookie');
+    const rng = createSeededRng(g);
+    const view = () => buildDarkroomView(room.darkroom, room, getRookieLine);
+    for (let r = 0; r < 13; r++) {
+      const v = view().packs[r];
+      for (const c of v.cards) {
+        const dealt = room.darkroom.packs[r].cards.find((x) => x.letter === c.letter)!;
+        assert.ok(primeIds.has(dealt.cardId));
+        if (typeof c.line.ppg === 'number') assert.equal(c.line.ppg, getRookieLine(dealt.cardId)!.ppg);
+      }
+      for (let k = 0; k < 2; k++) {
+        const pack = view().packs[r];
+        const side = room.draftOrder[room.pickIndex];
+        const open = pack.cards.filter((c) => !c.pickedBy);
+        const letter =
+          side === 'A' ? cpuPickDarkroomLetter(pack, rng, 'rookie')! : open[Math.floor(rng() * open.length)].letter;
+        const id = room.darkroom.packs[r].cards.find((c) => c.letter === letter)!.cardId;
+        room = pick(room, letter);
+        if (side === 'A') cpu += byId.get(id)!.ovr;
+        else rnd += byId.get(id)!.ovr;
+      }
+      room = step(step(room, 'reveal'), 'next');
+    }
+    const names = [...room.teamARoster, ...room.teamBRoster].map((id) => byId.get(id)!.name);
+    assert.equal(new Set(names).size, 26);
+  }
+  assert.ok(cpu > rnd, `cpu ${cpu} vs random ${rnd}`);
+});

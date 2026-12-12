@@ -20,8 +20,16 @@ import {
   dealDarkroom,
   applyDarkroomPick,
   applyDarkroomStep,
+  isDarkroomMode,
+  type DarkroomDeal,
 } from '../src/engine/darkroom.js';
 import { getSeasonStats } from '../src/data/seasonStats.js';
+import { getRookieLine, rookiePoolSource } from '../src/data/rookieStats.js';
+
+/** Which stat lines a face-down deal shows: the card's season, or the player's rookie season. */
+function statsForDeal(deal: DarkroomDeal) {
+  return deal.variant === 'rookie' ? getRookieLine : getSeasonStats;
+}
 
 const PLAYER_NORM_NAME_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, normalizePlayerName(p.name)]));
 const PLAYER_OVR_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p.ovr]));
@@ -71,7 +79,7 @@ function emptyLineup(): TeamLineup {
 }
 
 function parseDraftMode(raw: unknown): DraftMode {
-  return raw === 'open' ? 'open' : raw === 'darkroom' ? 'darkroom' : 'spin';
+  return raw === 'open' ? 'open' : raw === 'darkroom' ? 'darkroom' : raw === 'rookie' ? 'rookie' : 'spin';
 }
 
 function randomSeed(): number {
@@ -91,7 +99,7 @@ function randomSeed(): number {
 export function roomForClient(room: RoomState): RoomState {
   if (!room.darkroom) return room;
   const { darkroom, ...rest } = room;
-  return { ...rest, darkroomView: buildDarkroomView(darkroom, room, getSeasonStats) };
+  return { ...rest, darkroomView: buildDarkroomView(darkroom, room, statsForDeal(darkroom)) };
 }
 
 function cleanName(raw: unknown, fallback: string): string {
@@ -260,14 +268,17 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   room.teamBRoster = [];
   delete room.darkroom;
   delete room.darkroomView;
-  if (room.draftMode === 'darkroom') {
-    // Darkroom uses every card, its own pick order, and no Spiral / Ceiling caps.
+  if (isDarkroomMode(room.draftMode)) {
+    // Darkroom / Rookie Mayhem use every card, its own pick order, and no Spiral / Ceiling caps.
     room.spiralMode = false;
     room.ceiling80Mode = false;
     room.ceiling85Mode = false;
     room.poolIds = [];
     room.draftOrder = darkroomDraftOrder();
-    room.darkroom = dealDarkroom(randomSeed(), { cards: BASE_PLAYERS, statsFor: getSeasonStats });
+    room.darkroom =
+      room.draftMode === 'rookie'
+        ? dealDarkroom(randomSeed(), rookiePoolSource(), 'rookie')
+        : dealDarkroom(randomSeed(), { cards: BASE_PLAYERS, statsFor: getSeasonStats });
   }
   return {};
 }
@@ -325,7 +336,7 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
     return { error: 'Not your turn to draft.', status: 403 };
   }
   if (!playerId) return { error: 'Missing playerId.', status: 400 };
-  if (room.draftMode === 'darkroom') {
+  if (isDarkroomMode(room.draftMode)) {
     // Darkroom clients lock in a face-down card by its letter; the server knows who it is.
     const result = applyDarkroomPick(room, playerId);
     if (result.error !== undefined) return { error: result.error, status: result.status ?? 409 };
@@ -402,7 +413,7 @@ export function applyDarkroomAction(
   round: number
 ): ActionResult {
   if (!isMember(room, token)) return { error: 'You are not in this party.', status: 403 };
-  if (room.status !== 'drafting' || room.draftMode !== 'darkroom' || !room.darkroom) {
+  if (room.status !== 'drafting' || !isDarkroomMode(room.draftMode) || !room.darkroom) {
     return { changed: false };
   }
   const result = applyDarkroomStep(room.darkroom, step, round);

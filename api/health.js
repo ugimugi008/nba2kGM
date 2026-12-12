@@ -32623,6 +32623,9 @@ function darkroomDraftOrder() {
   }
   return order;
 }
+function isDarkroomMode(mode) {
+  return mode === "darkroom" || mode === "rookie";
+}
 function shuffle(arr, rng) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -32670,7 +32673,7 @@ function randomCoverCount(rng) {
   if (r < 0.96) return 4;
   return 5;
 }
-function coversFor(pc, role, rng, pct, twinKeys = []) {
+function coversFor(pc, role, rng, pct, twinKeys = [], gentle = false) {
   const ranked = QUALITY_KEYS.filter((k) => statValue(pc.line, k) !== null).sort(
     (a, b) => pct(a, statValue(pc.line, a)) - pct(b, statValue(pc.line, b))
   );
@@ -32683,13 +32686,13 @@ function coversFor(pc, role, rng, pct, twinKeys = []) {
   };
   switch (role) {
     case "bait": {
-      const n = 2 + Math.floor(rng() * 3);
+      const n = (gentle ? 1 : 2) + Math.floor(rng() * (gentle ? 2 : 3));
       ranked.slice(0, n).forEach((k) => hidden.add(k));
       if (rng() < 0.5) hidden.add("age");
       break;
     }
     case "sleeper": {
-      const n = 2 + Math.floor(rng() * 2);
+      const n = (gentle ? 1 : 2) + Math.floor(rng() * 2);
       [...ranked].reverse().slice(0, n).forEach((k) => hidden.add(k));
       if (rng() < 0.4) hidden.add("record");
       break;
@@ -32707,7 +32710,7 @@ function coversFor(pc, role, rng, pct, twinKeys = []) {
       if (rng() < 0.5) hidden.add(pickOne(["tsPct", "record", "gp"], rng));
       break;
     case "blind":
-      addRandom(5 + Math.floor(rng() * 3));
+      addRandom((gentle ? 4 : 5) + Math.floor(rng() * (gentle ? 2 : 3)));
       break;
     default:
       addRandom(randomCoverCount(rng));
@@ -32717,7 +32720,7 @@ function coversFor(pc, role, rng, pct, twinKeys = []) {
       if (statValue(pc.line, k) === null && rng() < 0.7) hidden.add(k);
     }
   }
-  if (pc.card.year === CURRENT_SEASON_YEAR) {
+  if (pc.year === CURRENT_SEASON_YEAR) {
     if (rng() < 0.85) hidden.add("gp");
     if (rng() < 0.85) hidden.add("record");
   }
@@ -32739,12 +32742,25 @@ function chooseTheme(rng, slot) {
   if (r < 0.9) return "blind";
   return "minefield";
 }
+var CALIBRE_TOP = { none: 2, pair: 2, trio: 3, quad: 4, loaded: 5 };
+function chooseCalibre(rng) {
+  const r = rng();
+  if (r < 0.13) return "none";
+  if (r < 0.43) return "pair";
+  if (r < 0.68) return "trio";
+  if (r < 0.86) return "quad";
+  return "loaded";
+}
 var tierOf = (ovr) => ovr >= 90 ? "A" : ovr >= 85 ? "B" : ovr >= 80 ? "C" : ovr >= 74 ? "D" : "E";
-function dealPack(round, slot, pool, usedNames, rng, pct) {
-  const avail = shuffle(
+function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") {
+  const open = shuffle(
     pool.filter((p) => !usedNames.has(p.norm) && fitsSlot(p.card, slot)),
     rng
   );
+  let calibre = chooseCalibre(rng);
+  const modest = open.filter((p) => p.card.ovr <= 84);
+  if (calibre === "none" && modest.length < 12) calibre = "pair";
+  const avail = calibre === "none" ? modest : open;
   const chosen = [];
   const chosenNames = /* @__PURE__ */ new Set();
   const take = (pc, role) => {
@@ -32755,10 +32771,26 @@ function dealPack(round, slot, pool, usedNames, rng, pct) {
   };
   const fromTiers = (tiers) => avail.find((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr)));
   const flashy = (pc) => pct("ppg", pc.line.ppg) * 2 + pct("apg", pc.line.apg) + pct("rpg", pc.line.rpg);
-  const baitFrom = (tiers) => avail.filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr))).slice(0, 40).sort((a, b) => flashy(b) - flashy(a))[0];
-  const sleeperFrom = (tiers) => avail.filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr))).slice(0, 30).sort((a, b) => flashy(a) - flashy(b))[0];
+  const hunt = variant !== "rookie";
+  const baitFrom = (tiers) => avail.filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr))).slice(0, hunt ? 40 : 1).sort((a, b) => flashy(b) - flashy(a))[0];
+  const sleeperFrom = (tiers) => avail.filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr))).slice(0, hunt ? 30 : 1).sort((a, b) => flashy(a) - flashy(b))[0];
   let theme = chooseTheme(rng, slot);
-  if (theme === "twins") {
+  if (calibre === "loaded") {
+    const anchors = avail.filter((p) => p.card.ovr >= 86);
+    const anchor = pickOne(anchors, rng);
+    const band = anchor ? avail.filter((p) => Math.abs(p.card.ovr - anchor.card.ovr) <= 2) : [];
+    const names = new Set(band.map((p) => p.norm));
+    if (anchor && names.size >= DARKROOM_PACK_SIZE) {
+      theme = "classic";
+      const roles = shuffle(["double", "sleeper", "sleeper", "blind", "honest"], rng);
+      take(anchor, roles[0]);
+      for (const p of band) take(p, roles[chosen.length] ?? "honest");
+    } else {
+      calibre = "quad";
+    }
+  }
+  if (calibre === "loaded") {
+  } else if (theme === "twins") {
     const anchor = avail.find((p) => "BCD".includes(tierOf(p.card.ovr)));
     const twin = anchor ? avail.filter((p) => p.norm !== anchor.norm && Math.abs(p.card.ovr - anchor.card.ovr) >= 6).sort((a, b) => lineDistance(a.line, anchor.line) - lineDistance(b.line, anchor.line))[0] : void 0;
     if (anchor && twin && lineDistance(anchor.line, twin.line) < 2.2) {
@@ -32778,9 +32810,9 @@ function dealPack(round, slot, pool, usedNames, rng, pct) {
       theme = "classic";
     }
   }
-  if (theme === "mirage") {
-    const old = avail.filter((p) => p.card.year <= 1985);
-    const modern = avail.filter((p) => p.card.year >= 2e3);
+  if (calibre !== "loaded" && theme === "mirage") {
+    const old = avail.filter((p) => p.year <= 1985);
+    const modern = avail.filter((p) => p.year >= 2e3);
     if (old.length >= 2 && modern.length >= 3) {
       take(old.find((p) => "AB".includes(tierOf(p.card.ovr))) ?? old[0], "mirage");
       take(old.find((p) => !chosenNames.has(p.norm) && "DE".includes(tierOf(p.card.ovr))) ?? old[1], "mirage");
@@ -32790,7 +32822,7 @@ function dealPack(round, slot, pool, usedNames, rng, pct) {
       theme = "classic";
     }
   }
-  if (theme === "ambush") {
+  if (calibre !== "loaded" && theme === "ambush") {
     const stars = avail.filter((p) => tierOf(p.card.ovr) === "A");
     if (stars.length >= 2) {
       take(stars[0], "double");
@@ -32800,39 +32832,51 @@ function dealPack(round, slot, pool, usedNames, rng, pct) {
       theme = "classic";
     }
   }
-  if (theme === "minefield") {
+  if (calibre !== "loaded" && theme === "minefield") {
     take(sleeperFrom("B"), "sleeper");
     take(baitFrom("DE"), "bait");
     take(baitFrom("CD"), "bait");
   }
-  if (theme === "blind") {
+  if (calibre !== "loaded" && theme === "blind") {
     take(fromTiers("AB"), "blind");
     take(fromTiers("DE"), "blind");
     take(fromTiers("C"), rng() < 0.5 ? "blind" : "honest");
   }
-  if (theme === "classic") {
+  if (calibre !== "loaded" && theme === "classic") {
     const r = rng();
     if (r < 0.45) take(sleeperFrom("AB"), "sleeper");
     else take(fromTiers("AB"), r < 0.7 ? "double" : "honest");
     take(baitFrom("DE"), "bait");
     take(fromTiers("C"), "honest");
   }
-  const best = Math.max(...chosen.map((c) => c.pc.card.ovr));
-  if (chosen.filter((c) => Math.abs(c.pc.card.ovr - best) <= 3).length < 2) {
-    const costar = avail.find(
-      (p) => !chosenNames.has(p.norm) && Math.abs(p.card.ovr - best) <= 3
-    );
-    if (costar) {
-      if (chosen.length >= DARKROOM_PACK_SIZE) {
-        const idx = chosen.findIndex((c) => c.role === "honest" && c.pc.card.ovr < best - 3);
-        if (idx >= 0) {
-          chosenNames.delete(chosen[idx].pc.norm);
-          chosen.splice(idx, 1);
-        }
+  if (chosen.length === 0) take(fromTiers("ABC") ?? avail[0], "honest");
+  const wantTop = CALIBRE_TOP[calibre];
+  const dropOrder = ["honest", "blind", "bait", "mirage", "twin", "sleeper", "double"];
+  const ensureTop = () => {
+    for (let guard = 0; guard < 2 * DARKROOM_PACK_SIZE; guard++) {
+      const best = Math.max(...chosen.map((c) => c.pc.card.ovr));
+      if (chosen.filter((c) => best - c.pc.card.ovr <= 3).length >= wantTop) return;
+      const costar = avail.find(
+        (p) => !chosenNames.has(p.norm) && p.card.ovr <= best && best - p.card.ovr <= 3
+      );
+      if (!costar) {
+        if (chosen.length <= 1) return;
+        const top2 = chosen.find((c) => c.pc.card.ovr === best);
+        chosenNames.delete(top2.pc.norm);
+        chosen.splice(chosen.indexOf(top2), 1);
+        continue;
       }
-      take(costar, theme === "mirage" ? "mirage" : rng() < 0.5 ? "sleeper" : "honest");
+      if (chosen.length >= DARKROOM_PACK_SIZE) {
+        const out = chosen.filter((c) => best - c.pc.card.ovr > 3).sort((x, y) => dropOrder.indexOf(x.role) - dropOrder.indexOf(y.role) || x.pc.card.ovr - y.pc.card.ovr)[0];
+        if (!out) return;
+        chosenNames.delete(out.pc.norm);
+        chosen.splice(chosen.indexOf(out), 1);
+      }
+      const r = rng();
+      take(costar, theme === "mirage" ? "mirage" : r < 0.4 ? "sleeper" : r < 0.6 ? "blind" : "honest");
     }
-  }
+  };
+  ensureTop();
   const fillOrder = theme === "minefield" ? ["C", "BC", "D"] : ["C", "D", "BC", "E", "AB"];
   for (const tiers of fillOrder) {
     if (chosen.length >= DARKROOM_PACK_SIZE) break;
@@ -32842,11 +32886,19 @@ function dealPack(round, slot, pool, usedNames, rng, pct) {
     if (chosen.length >= DARKROOM_PACK_SIZE) break;
     take(p, "honest");
   }
+  ensureTop();
+  const top = Math.max(...chosen.map((c) => c.pc.card.ovr));
+  for (const p of [...avail.filter((x) => x.card.ovr <= top), ...avail]) {
+    if (chosen.length >= DARKROOM_PACK_SIZE) break;
+    take(p, "honest");
+  }
   const cards = shuffle(chosen, rng).map((c, i) => ({
     letter: LETTERS[i],
     cardId: c.pc.card.id,
     role: c.role,
-    hidden: coversFor(c.pc, c.role, rng, pct, c.twinKeys)
+    // Rookie lines already mislead on their own (Kobe scored 7.6 as a rookie), so the
+    // dealer covers a little less there.
+    hidden: coversFor(c.pc, c.role, rng, pct, c.twinKeys, variant === "rookie")
   }));
   balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
   return { round, slot, theme, cards };
@@ -32886,27 +32938,26 @@ function buildDarkroomPool(src) {
     if (card.isCustom) continue;
     const line = src.statsFor(card.id);
     if (!line || line.gp <= 0) continue;
-    out.push({ card, line, norm: normalizePlayerName(card.name) });
+    const norm = card.name === "Mike Dunleavy" ? `mikedunleavy${card.year < 2e3 ? "sr" : "jr"}` : normalizePlayerName(card.name);
+    out.push({ card, line, norm, year: src.yearFor?.(card.id) ?? card.year });
   }
   return out;
 }
-var cachedPct = null;
-function dealDarkroom(seed, src) {
+var cachedPct = /* @__PURE__ */ new Map();
+function dealDarkroom(seed, src, variant = "darkroom") {
   const pool = buildDarkroomPool(src);
-  if (!cachedPct || cachedPct.key !== src.cards) {
-    cachedPct = { key: src.cards, fn: buildPercentiles(pool.map((p) => p.line)) };
-  }
-  const pct = cachedPct.fn;
+  if (!cachedPct.has(src.cards)) cachedPct.set(src.cards, buildPercentiles(pool.map((p) => p.line)));
+  const pct = cachedPct.get(src.cards);
   const rng = createSeededRng(seed);
   const used = /* @__PURE__ */ new Set();
   const packs = [];
   DARKROOM_ROUNDS.forEach((r, i) => {
-    const pack = dealPack(i, r.slot, pool, used, rng, pct);
+    const pack = dealPack(i, r.slot, pool, used, rng, pct, variant);
     const byId = new Map(pool.map((p) => [p.card.id, p]));
     pack.cards.forEach((c) => used.add(byId.get(c.cardId).norm));
     packs.push(pack);
   });
-  return { seed, packs, round: 0, stage: "picking", pending: { A: null, B: null } };
+  return { seed, variant, packs, round: 0, stage: "picking", pending: { A: null, B: null } };
 }
 function applyDarkroomPick(room, letter) {
   const deal = room.darkroom;
@@ -34643,6 +34694,981 @@ function getSeasonStats(cardId) {
 }
 var SEASON_STATS_CARD_COUNT = Object.keys(ROWS).length;
 
+// src/data/rookieStats.ts
+var RAW = {
+  "Bob Pettit": [1955, "MLH", 72, 20.4, 13.8, 3.2, null, null, 48, null, null, 22, 26, 46],
+  "Cliff Hagan": [1957, "STL", 67, 5.5, 3.7, 1.3, null, null, 42.3, null, null, 25, 34, 38],
+  "Ed Macauley": [1950, "STB", 67, 16.1, null, 3, null, null, 48.5, null, null, 21, 26, 42],
+  "Slater Martin": [1950, "MNL", 67, 4, null, 2.2, null, null, 39.5, null, null, 24, 51, 17],
+  "Jack McMahon": [1953, "ROC", 70, 7.2, 2.6, 2.7, null, null, 39.7, null, null, 24, 44, 26],
+  "Bob Cousy": [1951, "BOS", 69, 15.6, 6.9, 4.9, null, null, 41.5, null, null, 22, 39, 30],
+  "Bill Russell": [1957, "BOS", 48, 14.7, 19.6, 1.8, null, null, 45, null, null, 22, 44, 28],
+  "Bill Sharman": [1951, "WSC", 31, 12.2, 3.5, 1.3, null, null, 44.1, null, null, 24, 10, 25],
+  "Tom Heinsohn": [1957, "BOS", 72, 16.2, 9.8, 1.6, null, null, 45.6, null, null, 22, 44, 28],
+  "Jim Loscutoff": [1956, "BOS", 71, 8.3, 8.8, 0.9, null, null, 41.1, null, null, 25, 39, 33],
+  "George Mikan": [1949, "BAA:MNL", 60, 28.3, null, 3.6, null, null, 49.8, null, null, 24, 44, 16],
+  "Jim Pollard": [1949, "BAA:MNL", 53, 14.8, null, 2.7, null, null, 44, null, null, 26, 44, 16],
+  "Vern Mikkelsen": [1950, "MNL", 68, 11.6, null, 1.8, null, null, 46.6, null, null, 21, 51, 17],
+  "Arnie Ferrin": [1949, "BAA:MNL", 47, 7.3, null, 1.6, null, null, 39.7, null, null, 23, 44, 16],
+  "Don Carlson": [1947, "BAA:CHS", 59, 10.7, null, 1, null, null, 34.4, null, null, 27, 39, 22],
+  "Wilt Chamberlain": [1960, "PHW", 72, 37.6, 27, 2.3, null, null, 49.3, null, null, 23, 49, 26],
+  "John Havlicek": [1963, "BOS", 80, 14.3, 6.7, 2.2, null, null, 47.9, null, null, 22, 58, 22],
+  "Sam Jones": [1958, "BOS", 56, 4.6, 2.9, 0.7, null, null, 48.2, null, null, 24, 49, 23],
+  "K.C. Jones": [1959, "BOS", 49, 3.5, 2.6, 1.4, null, null, 38.5, null, null, 26, 52, 20],
+  "Hal Greer": [1959, "SYR", 68, 11.1, 2.9, 1.5, null, null, 49.8, null, null, 22, 35, 37],
+  "Chet Walker": [1963, "SYR", 78, 12.3, 7.2, 1.1, null, null, 52.6, null, null, 22, 48, 32],
+  "Billy Cunningham": [1966, "PHI", 80, 14.3, 7.5, 2.6, null, null, 47.4, null, null, 22, 55, 25],
+  "Jerry West": [1961, "LAL", 79, 17.6, 7.7, 4.2, null, null, 46.8, null, null, 22, 36, 43],
+  "Elgin Baylor": [1959, "MNL", 70, 24.9, 15, 4.1, null, null, 48.8, null, null, 24, 33, 39],
+  "Rudy LaRusso": [1960, "MNL", 71, 13.7, 9.6, 1.2, null, null, 45.6, null, null, 22, 25, 50],
+  "Dick Barnett": [1960, "SYR", 57, 12.4, 2.7, 2.8, null, null, 45.2, null, null, 23, 45, 30],
+  "Darrall Imhoff": [1961, "NYK", 62, 4.7, 4.8, 0.8, null, null, 41.6, null, null, 22, 21, 58],
+  "Guy Rodgers": [1959, "PHW", 45, 10.7, 6.2, 5.8, null, null, 41.3, null, null, 23, 32, 40],
+  "Tom Meschery": [1962, "PHW", 80, 12.1, 9.1, 1.8, null, null, 46.3, null, null, 23, 49, 31],
+  "Tom Gola": [1956, "PHW", 68, 10.8, 9.1, 5.9, null, null, 49.6, null, null, 23, 45, 27],
+  "Willie Naulls": [1957, "NYK", 71, 10.1, 8.7, 1.2, null, null, 39.6, null, null, 22, 36, 36],
+  "Al Attles": [1961, "PHW", 77, 7, 2.8, 2.3, null, null, 44, null, null, 24, 46, 33],
+  "Wayne Hightower": [1963, "SFW", 66, 7.4, 5.4, 0.8, null, null, 39.6, null, null, 23, 31, 49],
+  "Gary Phillips": [1962, "BOS", 67, 4, 1.6, 1, null, null, 38.8, null, null, 22, 60, 20],
+  "Zelmo Beaty": [1963, "STL", 80, 10.2, 8.3, 1.1, null, null, 50.1, null, null, 23, 48, 32],
+  "Lou Hudson": [1967, "STL", 80, 18.4, 5.4, 1.2, null, null, 50, null, null, 22, 39, 42],
+  "Bill Bridges": [1963, "STL", 27, 6.1, 5.3, 0.9, null, null, 44.9, null, null, 23, 48, 32],
+  "Joe Caldwell": [1965, "DET", 66, 10.7, 6.7, 1.8, null, null, 40.8, null, null, 23, 31, 49],
+  "Walt Hazzard": [1965, "LAL", 66, 4.2, 1.7, 2.1, null, null, 41.5, null, null, 22, 49, 31],
+  "Paul Silas": [1965, "STL", 79, 4.6, 7.3, 0.6, null, null, 40.6, null, null, 21, 45, 35],
+  "Don Ohl": [1961, "DET", 79, 13.3, 3.2, 3.4, null, null, 43.7, null, null, 24, 34, 45],
+  "Jim Davis": [1968, "STL", 50, 2.9, 2.5, 0.3, null, null, 44, null, null, 26, 56, 26],
+  "Richie Guerin": [1957, "NYK", 72, 9.7, 4.6, 2.5, null, null, 42, null, null, 24, 36, 36],
+  "Lenny Wilkens": [1961, "STL", 75, 11.7, 4.5, 2.8, null, null, 48.1, null, null, 23, 51, 28],
+  "Chico Vaughn": [1963, "STL", 77, 10.1, 3.4, 3.3, null, null, 47.3, null, null, 22, 48, 32],
+  "Rod Thorn": [1964, "BAL", 75, 14.4, 4.8, 3.7, null, null, 46.1, null, null, 22, 31, 49],
+  "Jim Washington": [1966, "STL", 65, 5.9, 5.4, 0.7, null, null, 43.1, null, null, 22, 36, 44],
+  "Kareem Abdul-Jabbar": [1970, "MIL", 82, 28.8, 14.5, 4.1, null, null, 55.2, null, null, 22, 56, 26],
+  "Oscar Robertson": [1961, "CIN", 71, 30.5, 10.1, 9.7, null, null, 55.5, null, null, 22, 33, 46],
+  "Bob Dandridge": [1970, "MIL", 81, 13.2, 7.7, 3.6, null, null, 52.8, null, null, 22, 56, 26],
+  "Jon McGlocklin": [1966, "CIN", 72, 5.1, 1.8, 1.2, null, null, 46.3, null, null, 22, 45, 35],
+  "Gail Goodrich": [1966, "LAL", 65, 7.8, 2, 1.6, null, null, 44.8, null, null, 22, 45, 35],
+  "Jim McMillian": [1971, "LAL", 81, 8.4, 4.1, 1.6, null, null, 49.4, null, null, 22, 48, 34],
+  "Keith Erickson": [1966, "SFW", 64, 3.6, 2.5, 0.6, null, null, 39.4, null, null, 21, 35, 45],
+  "Julius Erving": [1972, "ABA:VIR", 84, 27.3, 15.7, 4, null, null, 54.5, 18.8, 0.2, 21, 45, 39],
+  "George McGinnis": [1972, "ABA:INA", 73, 16.9, 9.7, 1.9, null, null, 51.3, 15.8, 0.5, 21, 47, 37],
+  "Doug Collins": [1974, "PHI", 25, 8, 1.8, 1.6, 0.5, 0.1, 44.1, null, null, 22, 25, 57],
+  "Henry Bibby": [1973, "NYK", 55, 4.2, 1.5, 1.2, null, null, 47.2, null, null, 23, 57, 25],
+  "World B. Free": [1976, "PHI", 71, 8.3, 1.8, 1.5, 0.5, 0.1, 48, null, null, 22, 46, 36],
+  "Walt Frazier": [1968, "NYK", 74, 9, 4.2, 4.1, null, null, 49.6, null, null, 22, 43, 39],
+  "Jerry Lucas": [1964, "CIN", 79, 17.7, 17.4, 2.6, null, null, 57.8, null, null, 23, 55, 25],
+  "Dave DeBusschere": [1963, "DET", 80, 12.7, 8.7, 2.6, null, null, 47.6, null, null, 22, 34, 46],
+  "Willis Reed": [1965, "NYK", 80, 19.5, 14.7, 1.7, null, null, 47.7, null, null, 22, 31, 49],
+  "Bill Bradley": [1968, "NYK", 45, 8, 2.5, 3, null, null, 46.5, null, null, 24, 43, 39],
+  "Earl Monroe": [1968, "BAL", 82, 24.3, 5.7, 4.3, null, null, 51.8, null, null, 23, 36, 46],
+  "Bill Walton": [1975, "POR", 35, 12.8, 12.6, 4.8, 0.8, 2.7, 55.3, null, null, 22, 38, 44],
+  "Maurice Lucas": [1975, "ABA:SSL", 80, 13.2, 10.2, 3.6, 1.1, 0.8, 51, 22.2, 0.1, 22, 32, 52],
+  "Lionel Hollins": [1976, "POR", 74, 10.8, 2.4, 4.1, 1.8, 0.4, 47.2, null, null, 22, 37, 45],
+  "Bob Gross": [1976, "POR", 76, 6.8, 4, 2.1, 1.2, 0.6, 55.7, null, null, 22, 37, 45],
+  "Dave Twardzik": [1973, "ABA:VIR", 80, 5.8, 2, 2.3, null, null, 57.9, 22.2, 0.1, 22, 42, 42],
+  "Cazzie Russell": [1967, "NYK", 77, 11.3, 3.3, 2.4, null, null, 48.7, null, null, 22, 36, 45],
+  "Mike Riordan": [1969, "NYK", 54, 2.3, 1.1, 0.9, null, null, 38.8, null, null, 23, 54, 28],
+  "Dave Stallworth": [1966, "NYK", 80, 12.6, 6.2, 2.3, null, null, 50.9, null, null, 24, 30, 50],
+  "Rick Barry": [1966, "SFW", 80, 25.7, 10.6, 2.2, null, null, 51.8, null, null, 21, 35, 45],
+  "Jamaal Wilkes": [1975, "GSW", 82, 14.2, 8.2, 2.2, 1.3, 0.3, 47.3, null, null, 21, 48, 34],
+  "Butch Beard": [1970, "ATL", 72, 7, 1.9, 1.7, null, null, 54, null, null, 22, 48, 34],
+  "Clifford Ray": [1972, "CHI", 82, 7, 10.6, 3.1, null, null, 53.4, null, null, 23, 57, 25],
+  "Charlie Johnson": [1973, "GSW", 70, 5.4, 1.9, 1.7, null, null, 44.6, null, null, 23, 47, 35],
+  "Derrek Dickey": [1974, "GSW", 66, 4.3, 5.1, 0.8, 0.3, 0.2, 53.6, null, null, 22, 44, 38],
+  "George Johnson": [1973, "GSW", 56, 1.6, 2.5, 0.1, null, null, 41.4, null, null, 24, 47, 35],
+  "Phil Smith": [1975, "GSW", 74, 7.7, 1.9, 1.8, 0.8, 0, 53.3, null, null, 22, 48, 34],
+  "Gus Williams": [1976, "GSW", 77, 11.7, 2.1, 3.1, 1.8, 0.3, 47.3, null, null, 22, 59, 23],
+  "Dennis Johnson": [1977, "SEA", 81, 9.2, 3.7, 1.5, 1.5, 0.7, 54.1, null, null, 22, 40, 42],
+  "Jack Sikma": [1978, "SEA", 82, 10.7, 8.3, 1.6, 0.8, 0.5, 50.9, null, null, 22, 47, 35],
+  "Fred Brown": [1972, "SEA", 33, 4.2, 1.1, 1.8, 0.5, 0.2, 36.3, null, null, 23, 47, 35],
+  "John Johnson": [1971, "CLE", 67, 16.6, 6.8, 4.8, null, null, 47.7, null, null, 23, 15, 67],
+  "Lonnie Shelton": [1977, "NYK", 82, 11.6, 7.7, 1.8, 1.5, 1.2, 51.1, null, null, 21, 40, 42],
+  "Tom LaGarde": [1978, "DEN", 77, 4, 2.8, 0.6, 0.2, 0.2, 50.5, null, null, 22, 48, 34],
+  "Lucius Allen": [1970, "SEA", 81, 9.8, 2.6, 4.2, null, null, 49.5, null, null, 22, 36, 46],
+  "Donnie Freeman": [1968, "ABA:MNM", 69, 16.3, 4.7, 2.8, null, null, 47, 0, 0.1, 23, 50, 28],
+  "Cornell Warner": [1971, "BUF", 65, 6, 7, 0.8, null, null, 44.5, null, null, 22, 22, 60],
+  "Don Ford": [1976, "LAL", 76, 9.6, 4.4, 1.5, 0.7, 0.2, 47.1, null, null, 23, 40, 42],
+  "Corky Calhoun": [1973, "PHO", 82, 6, 4.1, 0.9, null, null, 50.1, null, null, 22, 38, 44],
+  "Pete Maravich": [1971, "ATL", 81, 23.2, 3.7, 4.4, null, null, 51.2, null, null, 23, 36, 46],
+  "Nate Williams": [1972, "CIN", 81, 11.9, 4.6, 2.1, null, null, 46.1, null, null, 21, 30, 52],
+  "Jim McElroy": [1976, "NOJ", 51, 7.5, 2.2, 2.1, 0.9, 0.1, 55.6, null, null, 22, 38, 44],
+  "E.C. Coleman": [1974, "HOU", 58, 5.2, 4.3, 1.3, 0.6, 0.3, 53.6, null, null, 23, 32, 50],
+  "Aaron James": [1975, "NOJ", 76, 11.7, 4.8, 0.9, 0.5, 0.2, 51.6, null, null, 22, 23, 59],
+  "Otto Moore": [1969, "DET", 74, 7.7, 7.1, 0.9, null, null, 46.1, null, null, 22, 32, 50],
+  "Freddie Boyd": [1973, "PHI", 82, 10.5, 2.6, 3.7, null, null, 42.5, null, null, 22, 9, 73],
+  "Happy Hairston": [1965, "CIN", 61, 6.1, 4.8, 0.4, null, null, 43.9, null, null, 22, 48, 32],
+  "Mel Counts": [1965, "BOS", 54, 4.8, 4.9, 0.4, null, null, 42.4, null, null, 23, 62, 18],
+  "Dick Garrett": [1970, "LAL", 73, 11.6, 3.2, 2.5, null, null, 47.7, null, null, 23, 46, 36],
+  "Rick Roberson": [1970, "LAL", 74, 8.7, 9.1, 1.2, null, null, 47.4, null, null, 22, 46, 36],
+  "Johnny Egan": [1962, "DET", 58, 5.5, 1.5, 1.8, null, null, 47.3, null, null, 23, 37, 43],
+  "Truck Robinson": [1975, "WSB", 76, 5.8, 4, 0.5, 0.5, 0.4, 49.8, null, null, 23, 60, 22],
+  "Rich Kelley": [1976, "NOJ", 75, 7, 7, 2.1, 0.7, 0.8, 56.2, null, null, 22, 38, 44],
+  "Joe Meriweather": [1976, "HOU", 81, 10.2, 6.4, 1, 0.4, 1.5, 52.6, null, null, 22, 40, 42],
+  "Slick Watts": [1974, "SEA", 62, 8, 2.9, 5.7, 1.9, 0.2, 42.9, null, null, 22, 36, 46],
+  "Paul Griffin": [1977, "NOJ", 81, 5.2, 6.1, 2.1, 0.6, 0.5, 61.7, null, null, 23, 35, 47],
+  "Magic Johnson": [1980, "LAL", 77, 18, 7.7, 7.3, 2.4, 0.5, 60.2, 22.6, 0.4, 20, 60, 22],
+  "Larry Bird": [1980, "BOS", 82, 21.3, 10.4, 4.5, 1.7, 0.6, 53.8, 40.6, 1.7, 23, 61, 21],
+  "Isiah Thomas": [1982, "DET", 72, 17, 2.9, 7.8, 2.1, 0.2, 48.7, 28.8, 0.8, 20, 39, 43],
+  "Kevin McHale": [1981, "BOS", 82, 10, 4.4, 0.7, 0.3, 1.8, 55.6, 0, 0, 23, 62, 20],
+  "Robert Parish": [1977, "GSW", 77, 9.1, 7.1, 1, 0.7, 1.2, 53.8, null, null, 23, 46, 36],
+  "James Worthy": [1983, "LAL", 77, 13.4, 5.2, 1.7, 1.2, 0.8, 59.4, 25, 0.1, 21, 58, 24],
+  "Byron Scott": [1984, "LAL", 74, 10.6, 2.2, 2.4, 1.1, 0.3, 52.5, 23.5, 0.5, 22, 54, 28],
+  "Joe Dumars": [1986, "DET", 82, 9.4, 1.5, 4.8, 0.8, 0.1, 54.8, 31.3, 0.2, 22, 46, 36],
+  "Dennis Rodman": [1987, "DET", 77, 6.5, 4.3, 0.7, 0.5, 0.6, 56, 0, 0, 25, 52, 30],
+  "Bill Laimbeer": [1981, "CLE", 81, 9.8, 8.6, 2.7, 0.7, 1, 53.6, null, null, 23, 28, 54],
+  "Moses Malone": [1975, "ABA:UTS", 83, 18.8, 14.6, 1, 1, 1.5, 60.1, 0, 0, 19, 38, 46],
+  "Maurice Cheeks": [1979, "PHI", 82, 8.4, 3.1, 5.3, 2.1, 0.1, 54.1, null, null, 22, 47, 35],
+  "Andrew Toney": [1981, "PHI", 75, 12.9, 1.9, 3.6, 0.8, 0.1, 53.5, 31, 0.4, 23, 62, 20],
+  "Bobby Jones": [1975, "ABA:DNA", 84, 14.8, 8.2, 3.6, 2, 1.8, 62.6, 0, 0, 23, 65, 19],
+  "Danny Ainge": [1982, "BOS", 53, 4.1, 1.1, 1.6, 0.7, 0.1, 43.9, 29.4, 0.3, 22, 63, 19],
+  "Michael Cooper": [1980, "LAL", 82, 8.8, 2.8, 2.7, 1, 0.5, 56.3, 25, 0.2, 23, 60, 22],
+  "Sidney Moncrief": [1980, "MIL", 77, 8.5, 4.4, 1.7, 0.9, 0.2, 56.4, 0, 0, 22, 49, 33],
+  "Terry Cummings": [1983, "SDC", 70, 23.7, 10.6, 2.5, 1.8, 0.9, 55.7, 0, 0, 21, 25, 57],
+  "Paul Pressey": [1983, "MIL", 79, 6.7, 3.6, 2.6, 1.3, 0.6, 48.9, 11.1, 0.1, 24, 51, 31],
+  "Alton Lister": [1982, "MIL", 80, 4.5, 4.8, 1.1, 0.2, 1.5, 53.1, null, null, 23, 55, 27],
+  "Ricky Pierce": [1983, "DET", 39, 2.2, 0.9, 0.4, 0.2, 0.1, 41.6, 14.3, 0.2, 23, 37, 45],
+  "Randy Breuer": [1984, "MIL", 57, 2.9, 1.9, 0.3, 0.2, 0.7, 42.6, null, null, 23, 50, 32],
+  "Charles Davis": [1982, "WSB", 54, 3.8, 2.5, 0.6, 0.2, 0.2, 51.4, 0, 0, 23, 43, 39],
+  "Dominique Wilkins": [1983, "ATL", 82, 17.5, 5.8, 1.6, 1, 0.8, 52.4, 18.2, 0.1, 23, 43, 39],
+  "Doc Rivers": [1984, "ATL", 81, 9.3, 2.7, 3.9, 1.6, 0.4, 55.3, 16.7, 0.1, 22, 40, 42],
+  "Kevin Willis": [1985, "ATL", 82, 9.3, 6.4, 0.4, 0.4, 0.6, 49.7, 22.2, 0.1, 22, 34, 48],
+  "Tree Rollins": [1978, "ATL", 80, 7.6, 6.9, 1, 0.7, 2.7, 52.1, null, null, 22, 41, 41],
+  "Spud Webb": [1986, "ATL", 79, 7.8, 1.6, 4.3, 1, 0.1, 57.8, 18.2, 0.1, 22, 50, 32],
+  "Michael Jordan": [1985, "CHI", 82, 28.2, 6.5, 5.9, 2.4, 0.8, 59.2, 17.3, 0.6, 21, 38, 44],
+  "Horace Grant": [1988, "CHI", 81, 7.7, 5.5, 1.1, 0.6, 0.7, 53, 0, 0, 22, 50, 32],
+  "Scottie Pippen": [1988, "CHI", 79, 7.9, 3.8, 2.1, 1.2, 0.7, 48.9, 17.4, 0.3, 22, 50, 32],
+  "Bill Cartwright": [1980, "NYK", 82, 21.7, 8.9, 2, 0.6, 1.2, 60.8, null, null, 22, 39, 43],
+  "Craig Hodges": [1983, "SDC", 76, 9.9, 1.6, 3.6, 1.1, 0.1, 49.3, 22.2, 1.2, 22, 25, 57],
+  "Charles Barkley": [1985, "PHI", 82, 14, 8.6, 1.9, 1.2, 1, 59.9, 16.7, 0.1, 21, 58, 24],
+  "Mike Gminski": [1981, "NJN", 56, 13.2, 7.5, 1.3, 1, 1.8, 47.4, 0, 0, 21, 24, 58],
+  "Cliff Robinson": [1980, "NJN", 70, 13.6, 7.2, 1.4, 0.9, 0.5, 50.6, 25, 0.1, 19, 34, 48],
+  "Hersey Hawkins": [1989, "PHI", 79, 15.1, 2.8, 3, 1.5, 0.5, 54.4, 42.8, 2.1, 22, 46, 36],
+  "Alex English": [1977, "MIL", 60, 5.2, 2.8, 0.4, 0.3, 0.3, 51.1, null, null, 23, 30, 52],
+  "Calvin Natt": [1980, "NJN", 78, 19.9, 8.9, 2.2, 1.3, 0.4, 52.4, 33.3, 0.1, 23, 34, 48],
+  "Fat Lever": [1983, "POR", 81, 7.8, 2.8, 5.3, 1.9, 0.2, 47.7, 33.3, 0.2, 22, 46, 36],
+  "Wayne Cooper": [1979, "GSW", 65, 4.6, 4.3, 0.3, 0.1, 0.7, 46.4, null, null, 22, 38, 44],
+  "T.R. Dunn": [1978, "POR", 63, 3.8, 2.3, 0.7, 0.7, 0.1, 44.8, null, null, 22, 58, 24],
+  "George Gervin": [1973, "ABA:VIR", 30, 14.1, 4.3, 1.1, null, null, 54, 23.1, 0.9, 20, 42, 42],
+  "Charles Oakley": [1986, "CHI", 77, 9.6, 8.6, 1.7, 0.9, 0.4, 56.1, 0, 0, 22, 30, 52],
+  "Sidney Green": [1984, "CHI", 49, 5.2, 3.6, 0.5, 0.4, 0.3, 48.7, null, null, 23, 27, 55],
+  "Quintin Dailey": [1983, "CHI", 76, 15.1, 3.4, 3.7, 0.9, 0.1, 50.8, 20, 0.3, 22, 28, 54],
+  "Norm Nixon": [1978, "LAL", 81, 13.7, 3, 6.8, 1.7, 0.1, 51.8, null, null, 22, 45, 37],
+  "Jim Chones": [1973, "ABA:NYA", 82, 11.4, 7.1, 1.2, null, null, 53.3, 0, 0, 23, 30, 54],
+  "Spencer Haywood": [1970, "ABA:DNR", 84, 30, 19.5, 2.3, null, null, 54.6, 0, 0.1, 20, 51, 33],
+  "Cedric Maxwell": [1978, "BOS", 72, 7.3, 5.3, 0.9, 0.7, 0.7, 62, null, null, 22, 32, 50],
+  "Nate Archibald": [1971, "CIN", 82, 16, 3, 5.5, null, null, 50.7, null, null, 22, 33, 49],
+  "Gerald Henderson Sr.": [1980, "BOS", 76, 6.2, 1.1, 1.9, 0.6, 0.2, 53.9, 33.3, 0.1, 24, 61, 21],
+  "Quinn Buckner": [1977, "MIL", 79, 8.6, 3.3, 4.7, 2.4, 0.3, 45, null, null, 22, 30, 52],
+  "Scott Wedman": [1975, "KCO", 80, 11.1, 6.1, 1.6, 1, 0.3, 50.5, null, null, 22, 44, 38],
+  "Sedale Threatt": [1984, "PHI", 45, 3.3, 0.9, 0.9, 0.3, 0, 46.2, 12.5, 0.2, 22, 52, 30],
+  "Bob McAdoo": [1973, "BUF", 80, 18, 9.1, 1.7, null, 2.7, 49.8, null, null, 21, 21, 61],
+  "Terry Catledge": [1986, "PHI", 64, 7.7, 4.3, 0.3, 0.5, 0.1, 50.2, 0, 0.1, 22, 54, 28],
+  "Hakeem Olajuwon": [1985, "HOU", 82, 20.6, 11.9, 1.4, 1.2, 2.7, 56.4, null, null, 22, 48, 34],
+  "Ralph Sampson": [1984, "HOU", 82, 21, 11.1, 2, 0.9, 2.4, 55.1, 25, 0, 23, 29, 53],
+  "John Lucas": [1977, "HOU", 82, 11.1, 2.7, 5.6, 1.5, 0.2, 51.2, null, null, 23, 49, 33],
+  "Lewis Lloyd": [1983, "GSW", 73, 9.4, 3.6, 1.8, 0.8, 0.4, 54.8, 25, 0.1, 23, 30, 52],
+  "Rodney McCray": [1984, "HOU", 79, 10.8, 5.7, 2.2, 0.7, 0.7, 54.6, 25, 0.1, 22, 29, 53],
+  "Robert Reid": [1978, "HOU", 80, 7.3, 4.5, 1.5, 0.8, 0.6, 47.5, null, null, 22, 28, 54],
+  "Allen Leavell": [1980, "HOU", 77, 10.9, 2.4, 5.4, 1.6, 0.4, 56, 15.8, 0.2, 22, 41, 41],
+  "Jim Petersen": [1985, "HOU", 60, 3.2, 2.5, 0.5, 0.2, 0.5, 54.9, null, null, 22, 48, 34],
+  "Adrian Dantley": [1977, "BUF", 77, 20.3, 7.6, 1.9, 1.2, 0.2, 60.1, null, null, 21, 30, 52],
+  "Darrell Griffith": [1981, "UTA", 81, 20.6, 3.6, 2.4, 1.3, 0.5, 49.6, 19.2, 0.6, 22, 28, 54],
+  "Rickey Green": [1978, "GSW", 76, 4.5, 1.5, 2, 0.8, 0, 41, null, null, 23, 43, 39],
+  "Jeff Wilkins": [1981, "UTA", 56, 4.7, 4.9, 0.7, 0.6, 0.8, 47, null, null, 25, 28, 54],
+  "Danny Schayes": [1982, "UTA", 82, 7.9, 5.2, 1.8, 0.6, 0.9, 53.2, 0, 0, 22, 25, 57],
+  "Ben Poquette": [1978, "DET", 52, 4.5, 2.8, 0.4, 0.2, 0.4, 46.1, null, null, 22, 38, 44],
+  "James Hardy": [1979, "NOJ", 68, 6.7, 4.6, 1, 0.8, 0.9, 48.7, null, null, 22, 26, 56],
+  "Carl Nicks": [1981, "UTA", 67, 6.2, 1.6, 2.2, 0.9, 0, 50.1, 0, 0.1, 22, 28, 54],
+  "Dave Cowens": [1971, "BOS", 81, 17, 15, 2.8, null, null, 46.8, null, null, 22, 44, 38],
+  "Chris Ford": [1973, "DET", 74, 6.4, 3.6, 2.6, null, null, 50.1, null, null, 24, 40, 42],
+  "M.L. Carr": [1976, "ABA:SSL", 74, 12.2, 6.2, 3, 1.7, 0.6, 51.7, 37.5, 0.3, 25, 35, 49],
+  "Rick Robey": [1979, "IND", 79, 10.4, 6.5, 1.7, 0.6, 0.2, 53, null, null, 23, 38, 44],
+  "Jeff Judkins": [1979, "BOS", 81, 8.8, 2.4, 1.8, 1, 0.1, 54.4, null, null, 22, 29, 53],
+  "Mark Aguirre": [1982, "DAL", 51, 18.7, 4.9, 3.2, 0.7, 0.4, 51.4, 35.2, 1.4, 22, 28, 54],
+  "Vinnie Johnson": [1980, "SEA", 38, 3.2, 1.4, 1.4, 0.5, 0.1, 45.8, 0, 0, 23, 56, 26],
+  "John Stockton": [1985, "UTA", 82, 5.6, 1.3, 5.1, 1.3, 0.1, 54.8, 18.2, 0.1, 22, 41, 41],
+  "Karl Malone": [1986, "UTA", 81, 14.9, 8.9, 2.9, 1.3, 0.5, 50.4, 0, 0, 22, 42, 40],
+  "Gary Payton": [1991, "SEA", 82, 7.2, 3, 6.4, 2, 0.2, 47.6, 7.7, 0.2, 22, 41, 41],
+  "Kevin Johnson": [1988, "CLE", 80, 9.2, 2.4, 5.5, 1.3, 0.3, 53.1, 20.8, 0.3, 21, 42, 40],
+  "Dan Majerle": [1989, "PHO", 54, 8.6, 3.9, 2.4, 1.2, 0.3, 47.9, 32.9, 1.5, 23, 55, 27],
+  "Richard Dumas": [1993, "PHO", 48, 15.8, 4.6, 1.3, 1.8, 0.8, 56.4, 33.3, 0.1, 23, 62, 20],
+  "Otis Thorpe": [1985, "KCK", 82, 12.8, 6.8, 1.4, 0.4, 0.5, 62, 0, 0, 22, 31, 51],
+  "Kenny Smith": [1988, "SAC", 61, 13.8, 2.3, 7.1, 1.5, 0.1, 53.7, 30.8, 0.6, 22, 24, 58],
+  "Vernon Maxwell": [1989, "SAS", 79, 11.7, 2.6, 3.8, 1.1, 0.1, 49.6, 24.8, 1.6, 23, 21, 61],
+  "Toni Kukoc": [1994, "CHI", 75, 10.9, 4, 3.4, 1.1, 0.4, 49.7, 27.1, 1.6, 25, 55, 27],
+  "Shawn Kemp": [1990, "SEA", 81, 6.5, 4.3, 0.3, 0.6, 0.9, 53.1, 16.7, 0.1, 20, 41, 41],
+  "Detlef Schrempf": [1986, "DAL", 64, 6.2, 3.1, 1.4, 0.4, 0.2, 52, 42.9, 0.1, 23, 44, 38],
+  "Jeff Hornacek": [1987, "PHO", 80, 5.3, 2.3, 4.5, 0.9, 0.1, 52.6, 27.9, 0.5, 23, 36, 46],
+  "Bryon Russell": [1994, "UTA", 67, 5, 2.7, 0.8, 1, 0.3, 51.6, 9.1, 0.3, 23, 53, 29],
+  "John Paxson": [1984, "SAS", 49, 2.9, 0.7, 3, 0.2, 0, 47.8, 18.2, 0.4, 23, 37, 45],
+  "Shaquille O'Neal": [1993, "ORL", 81, 23.4, 13.9, 1.9, 0.7, 3.5, 58.4, 0, 0, 20, 41, 41],
+  "Penny Hardaway": [1994, "ORL", 82, 16, 5.4, 6.6, 2.3, 0.6, 53.1, 26.7, 2.3, 22, 50, 32],
+  "Nick Anderson": [1990, "ORL", 81, 11.5, 3.9, 1.5, 0.9, 0.4, 53.6, 5.9, 0.2, 22, 18, 64],
+  "Reggie Miller": [1988, "IND", 82, 10, 2.3, 1.6, 0.6, 0.2, 58, 35.5, 2.1, 22, 38, 44],
+  "Rik Smits": [1989, "IND", 82, 11.7, 6.1, 0.9, 0.5, 1.8, 55.7, 0, 0, 22, 28, 54],
+  "Mark Jackson": [1988, "NYK", 82, 13.6, 4.8, 10.6, 2.5, 0.1, 49.3, 25.4, 1.5, 22, 38, 44],
+  "Chris Mullin": [1986, "GSW", 55, 14, 2.1, 1.9, 1.3, 0.4, 53.9, 18.5, 0.5, 22, 30, 52],
+  "Tim Duncan": [1998, "SAS", 82, 21.1, 11.9, 2.7, 0.7, 2.5, 57.7, 0, 0.1, 21, 56, 26],
+  "David Robinson": [1990, "SAS", 82, 24.3, 12, 2, 1.7, 3.9, 59.7, 0, 0, 24, 56, 26],
+  "Sean Elliott": [1990, "SAS", 81, 10, 3.7, 1.9, 0.6, 0.2, 54.6, 11.1, 0.1, 21, 56, 26],
+  "Allan Houston": [1994, "DET", 79, 8.5, 1.5, 1.3, 0.4, 0.2, 46.5, 29.9, 1.5, 22, 20, 62],
+  "Latrell Sprewell": [1993, "GSW", 77, 15.4, 3.5, 3.8, 1.6, 0.7, 54.1, 36.9, 2.6, 22, 34, 48],
+  "Patrick Ewing": [1986, "NYK", 50, 20, 9, 2, 1.1, 2.1, 52.6, 0, 0.1, 23, 23, 59],
+  "Larry Johnson": [1992, "CHH", 82, 19.2, 11, 3.6, 1, 0.6, 54.8, 22.7, 0.3, 22, 31, 51],
+  "Marcus Camby": [1997, "TOR", 63, 14.8, 6.3, 1.5, 1, 2.1, 52.3, 14.3, 0.2, 22, 30, 52],
+  "Charlie Ward": [1996, "NYK", 62, 3.9, 1.6, 2.1, 0.9, 0.1, 50.5, 33.3, 1.6, 25, 47, 35],
+  "Tom Chambers": [1982, "SDC", 81, 17.2, 6.9, 1.8, 0.7, 0.6, 55.3, 0, 0, 22, 17, 65],
+  "Cedric Ceballos": [1991, "PHO", 63, 8.2, 2.4, 0.6, 0.3, 0.1, 52.7, 16.7, 0.1, 21, 55, 27],
+  "Mark West": [1984, "DAL", 34, 1.1, 1.4, 0.4, 0, 0.4, 35.8, null, null, 23, 43, 39],
+  "Johnny Dawkins": [1987, "SAS", 81, 10.3, 2.1, 3.6, 0.8, 0, 49.2, 29.8, 0.6, 23, 28, 54],
+  "Armon Gilliam": [1988, "PHO", 55, 14.8, 7.9, 1.3, 1.1, 0.5, 50.6, null, null, 23, 28, 54],
+  "Rick Mahorn": [1981, "WSB", 52, 4.8, 4.1, 0.5, 0.4, 0.8, 52.6, null, null, 22, 39, 43],
+  "Alonzo Mourning": [1993, "CHH", 78, 21, 10.3, 1, 0.3, 3.5, 58.6, 0, 0, 22, 44, 38],
+  "Muggsy Bogues": [1988, "WSB", 79, 5, 1.7, 5.1, 1.6, 0, 42.9, 18.8, 0.2, 23, 38, 44],
+  "Dell Curry": [1987, "UTA", 67, 4.9, 1.2, 0.9, 0.4, 0.1, 47.4, 28.3, 0.9, 22, 44, 38],
+  "Kendall Gill": [1991, "CHH", 82, 11, 3.2, 3.7, 1.3, 0.5, 49.4, 14.3, 0.2, 22, 26, 56],
+  "Johnny Newman": [1987, "CLE", 59, 5, 1.2, 0.5, 0.3, 0.1, 47.5, 4.5, 0.4, 23, 31, 51],
+  "Kurt Thomas": [1996, "MIA", 74, 9, 5.9, 0.6, 0.6, 0.5, 53.3, 0, 0, 23, 42, 40],
+  "Clyde Drexler": [1984, "POR", 82, 7.7, 2.9, 1.9, 1.3, 0.4, 49.6, 25, 0, 21, 48, 34],
+  "Terry Porter": [1986, "POR", 79, 7.1, 1.5, 2.5, 1, 0, 54.5, 31, 0.5, 22, 40, 42],
+  "Jerome Kersey": [1985, "POR", 77, 6.1, 2.7, 0.8, 0.6, 0.4, 52.4, 0, 0, 22, 42, 40],
+  "Clifford Robinson": [1990, "POR", 82, 9.1, 3.8, 0.9, 0.6, 0.6, 43.3, 27.3, 0.5, 23, 59, 23],
+  "Buck Williams": [1982, "NJN", 82, 15.5, 12.3, 1.3, 1, 1, 60.3, 0, 0, 21, 44, 38],
+  "Walter Davis": [1978, "PHO", 81, 24.2, 6, 3.4, 1.4, 0.2, 57.7, null, null, 23, 49, 33],
+  "Mark Price": [1987, "CLE", 67, 6.9, 1.7, 3, 0.6, 0.1, 48.9, 32.9, 1, 22, 31, 51],
+  "Larry Nance": [1982, "PHO", 80, 6.6, 3.2, 1, 0.5, 0.9, 54.3, 0, 0, 22, 46, 36],
+  "Brad Daugherty": [1987, "CLE", 80, 15.7, 8.1, 3.8, 0.6, 0.8, 57.9, null, null, 21, 31, 51],
+  "Hot Rod Williams": [1987, "CLE", 80, 14.6, 7.9, 1.9, 0.7, 2.1, 54.4, 0, 0, 24, 31, 51],
+  "Craig Ehlo": [1985, "HOU", 45, 1.9, 0.6, 0.6, 0.2, 0.1, 52.9, 0, 0.1, 23, 48, 34],
+  "Tim Hardaway": [1990, "GSW", 79, 14.7, 3.9, 8.7, 2.1, 0.2, 52.5, 27.4, 1.1, 23, 37, 45],
+  "P.J. Brown": [1994, "NJN", 79, 5.7, 6.2, 1.2, 0.9, 1.2, 48, 16.7, 0.1, 24, 45, 37],
+  "Jamal Mashburn": [1994, "DAL", 79, 19.2, 4.5, 3.4, 1.1, 0.2, 48, 28.4, 3.8, 21, 13, 69],
+  "Isaac Austin": [1992, "UTA", 31, 2, 1.1, 0.2, 0.1, 0.1, 51.5, null, null, 22, 55, 27],
+  "Reggie Lewis": [1988, "BOS", 49, 4.5, 1.3, 0.5, 0.3, 0.3, 50.4, 0, 0.1, 22, 57, 25],
+  "Kevin Gamble": [1989, "BOS", 44, 4.3, 1, 0.8, 0.3, 0.1, 58.4, 18.2, 0.3, 23, 42, 40],
+  "Dee Brown": [1991, "BOS", 82, 8.7, 2.2, 4.2, 1, 0.2, 52.3, 20.6, 0.4, 22, 56, 26],
+  "Ed Pinckney": [1986, "PHO", 80, 8.5, 3.9, 1.1, 0.9, 0.5, 59.9, 0, 0, 22, 32, 50],
+  "John Bagley": [1983, "CLE", 68, 5.7, 1.4, 2.5, 0.8, 0.1, 47.1, 0, 0.2, 22, 23, 59],
+  "Rick Fox": [1992, "BOS", 81, 8, 2.7, 1.6, 1, 0.4, 53.1, 32.9, 0.9, 22, 51, 31],
+  "John Starks": [1989, "GSW", 36, 4.1, 1.1, 0.8, 0.6, 0.1, 49.4, 38.5, 0.7, 23, 43, 39],
+  "Derek Harper": [1984, "DAL", 82, 5.7, 2.1, 2.9, 1.2, 0.3, 47.5, 11.5, 0.3, 22, 43, 39],
+  "Anthony Mason": [1990, "NJN", 21, 1.8, 1.6, 0.3, 0.1, 0.1, 39.7, null, null, 23, 17, 65],
+  "Charles Smith": [1989, "LAC", 71, 16.3, 6.5, 1.5, 1, 1.3, 55, 0, 0, 23, 21, 61],
+  "Hubert Davis": [1993, "NYK", 50, 5.4, 1.1, 1.7, 0.4, 0.1, 49, 31.6, 0.4, 22, 60, 22],
+  "Greg Anthony": [1992, "NYK", 82, 5.5, 1.7, 3.8, 0.7, 0.1, 44.3, 14.5, 0.7, 24, 51, 31],
+  "Mitch Richmond": [1989, "GSW", 79, 22, 5.9, 4.2, 1, 0.2, 54.1, 36.7, 1.1, 23, 43, 39],
+  "Sarunas Marciulionis": [1990, "GSW", 75, 12.1, 2.9, 1.6, 1.3, 0.1, 61.6, 25.6, 0.5, 25, 37, 45],
+  "Rod Higgins": [1983, "CHI", 82, 10.3, 4.5, 2.1, 0.8, 0.8, 52.1, 31.7, 0.5, 23, 28, 54],
+  "Tom Tolbert": [1990, "GSW", 70, 8.8, 5.2, 0.8, 0.3, 0.4, 56.2, 27.8, 0.3, 24, 37, 45],
+  "Tyrone Hill": [1991, "GSW", 74, 5.3, 5.2, 0.3, 0.4, 0.4, 53.3, null, null, 22, 44, 38],
+  "Robert Horry": [1993, "HOU", 79, 10.1, 5, 2.4, 1, 1.1, 52, 25.5, 0.6, 22, 55, 27],
+  "Sam Cassell": [1994, "HOU", 66, 6.7, 2, 2.9, 0.9, 0.1, 50.6, 29.5, 1.3, 24, 58, 24],
+  "Mario Elie": [1991, "GSW", 33, 7.2, 3.3, 1.4, 0.6, 0.3, 59.8, 40, 0.3, 27, 44, 38],
+  "Carl Herrera": [1992, "HOU", 43, 4.4, 2.3, 0.6, 0.4, 0.6, 52.9, 0, 0, 25, 42, 40],
+  "Eddie Jones": [1995, "LAL", 64, 14, 3.9, 2, 2, 0.6, 54.8, 37, 3.8, 23, 48, 34],
+  "Kobe Bryant": [1997, "LAL", 71, 7.6, 1.9, 1.3, 0.7, 0.3, 54.4, 37.5, 1.9, 18, 56, 26],
+  "Nick Van Exel": [1994, "LAL", 81, 13.6, 2.9, 5.8, 1, 0.1, 48.5, 33.8, 4.5, 22, 33, 49],
+  "Elden Campbell": [1991, "LAL", 52, 2.8, 1.8, 0.2, 0.2, 0.7, 49.8, null, null, 22, 58, 24],
+  "Derek Fisher": [1997, "LAL", 80, 3.9, 1.2, 1.5, 0.5, 0.1, 49.1, 30.1, 0.9, 22, 56, 26],
+  "Ron Anderson": [1985, "CLE", 36, 5.8, 2.4, 0.9, 0.3, 0.2, 48.4, 50, 0.1, 26, 36, 46],
+  "Charles Shackleford": [1989, "NJN", 60, 3.1, 2.6, 0.4, 0.3, 0.3, 50.1, 0, 0, 22, 26, 56],
+  "Manute Bol": [1986, "WSB", 80, 3.7, 6, 0.3, 0.4, 5, 47.2, 0, 0, 23, 39, 43],
+  "Greg Grant": [1990, "PHO", 67, 3.1, 0.9, 2.5, 0.5, 0, 43, 18.8, 0.2, 23, 54, 28],
+  "Kevin Garnett": [1996, "MIN", 80, 10.4, 6.3, 1.8, 1.1, 1.6, 52.2, 28.6, 0.4, 19, 26, 56],
+  "Dwyane Wade": [2004, "MIA", 61, 16.2, 4, 4.5, 1.4, 0.6, 53, 30.2, 0.9, 22, 42, 40],
+  "Allen Iverson": [1997, "PHI", 76, 23.5, 4.1, 7.5, 2.1, 0.3, 51.3, 34.1, 6, 21, 22, 60],
+  "Steve Nash": [1997, "PHO", 65, 3.3, 1, 2.1, 0.3, 0, 53.9, 41.8, 0.8, 22, 40, 42],
+  "Tracy McGrady": [1998, "TOR", 64, 7, 4.2, 1.5, 0.8, 1, 50.5, 34.1, 0.6, 18, 16, 66],
+  "Ben Wallace": [1997, "WSB", 34, 1.1, 1.7, 0.1, 0.2, 0.3, 34.7, null, null, 22, 44, 38],
+  "Vince Carter": [1999, "TOR", 50, 18.3, 5.7, 3, 1.1, 1.5, 51.6, 28.8, 1.3, 22, 23, 27],
+  "Jason Kidd": [1995, "DAL", 79, 11.7, 5.4, 7.7, 1.9, 0.3, 47.1, 27.2, 3.3, 21, 36, 46],
+  "Ray Allen": [1997, "MIL", 82, 13.4, 4, 2.6, 0.9, 0.1, 54.1, 39.3, 3.6, 21, 33, 49],
+  "Paul Pierce": [1999, "BOS", 48, 16.5, 6.4, 2.4, 1.7, 1, 54, 41.2, 4.3, 21, 19, 31],
+  "Dikembe Mutombo": [1992, "DEN", 71, 16.6, 12.3, 2.2, 0.6, 3, 54, null, null, 25, 24, 58],
+  "Aaron McKie": [1995, "POR", 45, 6.5, 2.9, 2, 0.8, 0.4, 50, 39.3, 0.6, 22, 44, 38],
+  "Eric Snow": [1996, "SEA", 43, 2.7, 1, 1.7, 0.7, 0, 47.3, 20, 0.2, 22, 64, 18],
+  "Chris Webber": [1994, "GSW", 76, 17.5, 9.1, 3.6, 1.2, 2.2, 55.9, 0, 0.2, 20, 50, 32],
+  "Peja Stojakovic": [1999, "SAC", 48, 8.4, 3, 1.5, 0.9, 0.1, 49.6, 32, 3.7, 21, 27, 23],
+  "Mike Bibby": [1999, "VAN", 50, 13.2, 2.7, 6.5, 1.6, 0.1, 48.7, 20.3, 1.5, 20, 8, 42],
+  "Vlade Divac": [1990, "LAL", 82, 8.5, 6.2, 0.9, 1, 1.4, 54.4, 0, 0.1, 21, 63, 19],
+  "Kenyon Martin": [2001, "NJN", 68, 12, 7.4, 1.9, 1.1, 1.7, 47.2, 9.1, 0.2, 23, 26, 56],
+  "Kerry Kittles": [1997, "NJN", 82, 16.4, 3.9, 3, 1.9, 0.4, 52.3, 37.7, 5.1, 22, 26, 56],
+  "Richard Jefferson": [2002, "NJN", 79, 9.4, 3.7, 1.8, 0.8, 0.6, 52.4, 23.2, 0.7, 21, 52, 30],
+  "Tony Parker": [2002, "SAS", 77, 9.2, 2.6, 4.3, 1.2, 0.1, 49.7, 32.3, 2.5, 19, 58, 24],
+  "Manu Ginobili": [2003, "SAS", 69, 7.6, 2.3, 2, 1.4, 0.2, 55.6, 34.5, 2.1, 25, 60, 22],
+  "Bruce Bowen": [1998, "BOS", 61, 5.6, 2.9, 1.3, 1.4, 0.5, 48.3, 33.9, 1, 26, 36, 46],
+  "Chauncey Billups": [1998, "BOS", 80, 11.2, 2.4, 3.9, 1.3, 0.1, 51.6, 32.9, 4.1, 21, 36, 46],
+  "Richard Hamilton": [2e3, "WAS", 71, 9, 1.8, 1.5, 0.4, 0.1, 48.2, 36.4, 1.1, 21, 29, 53],
+  "Rasheed Wallace": [1996, "WSB", 65, 10.1, 4.7, 1.3, 0.6, 0.8, 53, 32.9, 1.3, 21, 39, 43],
+  "Udonis Haslem": [2004, "MIA", 75, 7.3, 6.3, 0.7, 0.4, 0.3, 52.1, 0, 0, 23, 42, 40],
+  "Jason Williams": [1999, "SAC", 50, 12.8, 3.1, 6, 1.9, 0, 48.3, 31, 6.5, 23, 27, 23],
+  "Shawn Marion": [2e3, "PHO", 51, 10.2, 6.5, 1.4, 0.7, 1, 51.1, 18.2, 0.4, 21, 53, 29],
+  "Boris Diaw": [2004, "ATL", 76, 4.5, 4.5, 2.4, 0.8, 0.5, 48.3, 23.1, 0.3, 21, 28, 54],
+  "Raja Bell": [2002, "PHI", 74, 3.4, 1.5, 1, 0.3, 0.1, 48.6, 27.3, 0.6, 25, 43, 39],
+  "Rajon Rondo": [2007, "BOS", 78, 6.4, 3.7, 3.8, 1.6, 0.1, 47.2, 20.7, 0.4, 20, 24, 58],
+  "Pau Gasol": [2002, "MEM", 82, 17.6, 8.9, 2.7, 0.5, 2.1, 56.6, 20, 0.1, 21, 23, 59],
+  "Lamar Odom": [2e3, "LAC", 76, 16.6, 7.8, 4.2, 1.2, 1.3, 52.1, 36, 2.2, 20, 15, 67],
+  "Andrew Bynum": [2006, "LAL", 46, 1.6, 1.7, 0.2, 0.1, 0.5, 39.4, null, null, 18, 45, 37],
+  "Antonio Davis": [1994, "IND", 81, 7.7, 6.2, 0.7, 0.6, 1, 56.1, 0, 0, 25, 47, 35],
+  "Arvydas Sabonis": [1996, "POR", 73, 14.5, 8.1, 1.8, 0.9, 1.1, 61.7, 37.5, 1.4, 31, 44, 38],
+  "Damon Stoudamire": [1996, "TOR", 70, 19, 4, 9.3, 1.4, 0.3, 52.8, 39.5, 4.8, 22, 21, 61],
+  "Dirk Nowitzki": [1999, "DAL", 47, 8.2, 3.4, 1, 0.6, 0.6, 49.1, 20.6, 1.4, 20, 19, 31],
+  "Michael Finley": [1996, "PHO", 82, 15, 4.6, 3.5, 1, 0.4, 55.1, 32.8, 2.3, 22, 41, 41],
+  "Grant Hill": [1995, "DET", 70, 19.9, 6.4, 5, 1.8, 0.9, 54.1, 14.8, 0.4, 22, 28, 54],
+  "Mike Miller": [2001, "ORL", 82, 11.9, 4, 1.7, 0.6, 0.2, 54.1, 40.7, 4.4, 20, 43, 39],
+  "Drew Gooden": [2003, "MEM", 70, 12.5, 6.5, 1.2, 0.8, 0.5, 50.3, 29.2, 0.7, 21, 28, 54],
+  "Rashard Lewis": [1999, "SEA", 20, 2.4, 1.3, 0.2, 0.4, 0.1, 40.4, 16.7, 0.3, 19, 25, 25],
+  "Luke Ridnour": [2004, "SEA", 69, 5.5, 1.6, 2.4, 0.8, 0.1, 49.6, 33.8, 1.2, 22, 37, 45],
+  "Chris Wilcox": [2003, "LAC", 46, 3.7, 2.3, 0.5, 0.2, 0.3, 52.8, null, null, 20, 27, 55],
+  "Josh Howard": [2004, "DAL", 67, 8.6, 5.5, 1.4, 1, 0.8, 48.5, 30.3, 1, 23, 52, 30],
+  "Jason Terry": [2e3, "ATL", 81, 8.1, 2, 4.3, 1.1, 0.1, 49.7, 29.3, 1.9, 22, 28, 54],
+  "Devin Harris": [2005, "DAL", 76, 5.7, 1.3, 2.2, 1, 0.3, 53, 33.6, 1.7, 21, 58, 24],
+  "Amar'e Stoudemire": [2003, "PHO", 82, 13.5, 8.8, 1, 0.8, 1.1, 53, 20, 0.1, 20, 44, 38],
+  "Leandro Barbosa": [2004, "PHO", 70, 7.9, 1.8, 2.4, 1.3, 0.1, 55.3, 39.5, 3, 21, 29, 53],
+  "Chris Bosh": [2004, "TOR", 75, 11.5, 7.4, 1, 0.8, 1.4, 51.3, 35.7, 0.2, 19, 33, 49],
+  "Jose Calderon": [2006, "TOR", 64, 5.5, 2.2, 4.5, 0.7, 0.1, 49.5, 16.3, 0.7, 24, 27, 55],
+  "Andrea Bargnani": [2007, "TOR", 65, 11.6, 3.9, 0.8, 0.5, 0.8, 54.6, 37.3, 4.1, 21, 47, 35],
+  "Chris Paul": [2006, "NOK", 78, 16.1, 5.1, 7.8, 2.2, 0.1, 54.6, 28.2, 2.3, 20, 38, 44],
+  "David West": [2004, "NOH", 71, 3.8, 4.2, 0.8, 0.4, 0.4, 51.9, 0, 0, 23, 41, 41],
+  "Tyson Chandler": [2002, "CHI", 71, 6.1, 4.8, 0.8, 0.4, 1.3, 54.3, null, null, 19, 21, 61],
+  "Michael Beasley": [2009, "MIA", 81, 13.9, 5.4, 1, 0.5, 0.5, 52.8, 40.7, 1, 20, 43, 39],
+  "Mario Chalmers": [2009, "MIA", 82, 10, 2.8, 4.9, 2, 0.1, 54.8, 36.7, 3.8, 22, 43, 39],
+  "Carmelo Anthony": [2004, "DEN", 82, 21, 6.1, 2.8, 1.2, 0.5, 50.9, 32.2, 2.6, 19, 43, 39],
+  "JR Smith": [2005, "NOH", 76, 10.3, 2, 1.9, 0.7, 0.1, 47.8, 28.8, 3.7, 19, 18, 64],
+  "Dwight Howard": [2005, "ORL", 82, 12, 10, 0.9, 0.9, 1.7, 57.1, 0, 0, 19, 36, 46],
+  "Hedo Turkoglu": [2001, "SAC", 74, 5.3, 2.8, 0.9, 0.7, 0.3, 50.9, 32.6, 1.2, 21, 55, 27],
+  "Jameer Nelson": [2005, "ORL", 79, 8.7, 2.4, 3, 1, 0, 51, 31.2, 1.8, 22, 36, 46],
+  "LeBron James": [2004, "CLE", 79, 20.9, 5.5, 5.9, 1.6, 0.7, 48.8, 29, 2.7, 19, 35, 47],
+  "Mo Williams": [2004, "UTA", 57, 5, 1.3, 1.3, 0.5, 0, 43.3, 25.6, 0.7, 21, 42, 40],
+  "Zydrunas Ilgauskas": [1998, "CLE", 82, 13.9, 8.8, 0.9, 0.6, 1.6, 56.4, 25, 0, 22, 47, 35],
+  "Baron Davis": [2e3, "CHH", 82, 5.9, 2, 3.8, 1.2, 0.2, 48.6, 22.5, 1.4, 20, 49, 33],
+  "Al Harrington": [1999, "IND", 21, 2.1, 1.9, 0.2, 0.2, 0.1, 35.9, 0, 0.2, 18, 33, 17],
+  "Monta Ellis": [2006, "GSW", 49, 6.8, 2.1, 1.6, 0.7, 0.2, 48.6, 34.1, 1.7, 20, 34, 48],
+  "Jason Richardson": [2002, "GSW", 80, 14.4, 4.3, 3, 1.3, 0.4, 48.7, 33.3, 3.1, 21, 21, 61],
+  "Stephen Jackson": [2001, "NJN", 77, 8.2, 2.7, 1.8, 1.1, 0.2, 50.3, 33.5, 2, 22, 26, 56],
+  "Mickael Pietrus": [2004, "GSW", 53, 5.3, 2.2, 0.5, 0.6, 0.2, 52.8, 33.3, 2, 21, 37, 45],
+  "Adonal Foyle": [1998, "GSW", 55, 3, 3.3, 0.3, 0.2, 0.9, 41.8, 0, 0, 22, 19, 63],
+  "Matt Barnes": [2004, "LAC", 38, 4.5, 4, 1.3, 0.7, 0.1, 51.9, 15.4, 0.3, 23, 28, 54],
+  "Tayshaun Prince": [2003, "DET", 42, 3.3, 1.1, 0.6, 0.2, 0.3, 54.6, 42.6, 1.1, 22, 50, 32],
+  "Corliss Williamson": [1996, "SAC", 53, 5.6, 2.2, 0.4, 0.2, 0.2, 48.7, 0, 0.1, 22, 39, 43],
+  "Mehmet Okur": [2003, "DET", 72, 6.9, 4.7, 1, 0.3, 0.5, 51.4, 33.9, 1.6, 23, 50, 32],
+  "Mike James": [2003, "MIA", 78, 7.8, 1.9, 3.2, 0.8, 0.1, 46.9, 29.4, 2.9, 27, 25, 57],
+  "Stephon Marbury": [1997, "MIN", 67, 15.8, 2.7, 7.8, 1, 0.3, 51.9, 35.4, 4.3, 19, 40, 42],
+  "Tom Gugliotta": [1993, "WSB", 81, 14.7, 9.6, 3.8, 1.7, 0.4, 47.2, 28.1, 1.7, 23, 22, 60],
+  "Bo Outlaw": [1994, "LAC", 37, 6.9, 5.7, 1, 1, 1, 60.5, 0, 0.1, 22, 27, 55],
+  "Steve Smith": [1992, "MIA", 61, 12, 3.1, 4.6, 1, 0.3, 51.3, 32, 2, 22, 38, 44],
+  "Stacey Augmon": [1992, "ATL", 82, 13.3, 5.1, 2.5, 1.5, 0.3, 52.6, 16.7, 0.1, 23, 38, 44],
+  "Gilbert Arenas": [2002, "GSW", 47, 10.9, 2.8, 3.7, 1.5, 0.2, 56.2, 34.5, 2.4, 20, 21, 61],
+  "Caron Butler": [2003, "MIA", 78, 15.4, 5.1, 2.7, 1.8, 0.4, 50.2, 31.8, 1.4, 22, 25, 57],
+  "Antawn Jamison": [1999, "GSW", 47, 9.6, 6.4, 0.7, 0.8, 0.3, 48.7, 30, 0.2, 22, 21, 29],
+  "Antonio Daniels": [1998, "VAN", 74, 7.8, 1.9, 4.5, 0.7, 0.1, 46.5, 21.2, 0.7, 22, 19, 63],
+  "Brendan Haywood": [2002, "WAS", 62, 5.1, 5.2, 0.5, 0.3, 1.5, 54, null, null, 22, 37, 45],
+  "Etan Thomas": [2002, "WAS", 47, 4.3, 3.9, 0.1, 0.4, 0.7, 55.3, null, null, 23, 37, 45],
+  "Darius Songaila": [2004, "SAC", 73, 4.6, 3.1, 0.7, 0.6, 0.2, 54.1, null, null, 25, 55, 27],
+  "Andray Blatche": [2006, "WAS", 29, 2.2, 1.3, 0.3, 0.2, 0.2, 45, 23.1, 0.4, 19, 42, 40],
+  "Devean George": [2e3, "LAL", 49, 3.2, 1.5, 0.2, 0.2, 0.1, 47.8, 34, 1, 22, 67, 15],
+  "Yao Ming": [2003, "HOU", 82, 13.5, 8.2, 1.7, 0.4, 1.8, 57, 50, 0, 22, 43, 39],
+  "Shane Battier": [2002, "MEM", 78, 14.4, 5.4, 2.8, 1.6, 1, 51.8, 37.3, 3.5, 23, 23, 59],
+  "Rafer Alston": [2e3, "MIL", 27, 2.2, 0.9, 2.6, 0.4, 0, 31, 21.4, 0.5, 23, 42, 40],
+  "Luis Scola": [2008, "HOU", 82, 10.3, 6.4, 1.3, 0.7, 0.2, 54.8, 0, 0, 27, 55, 27],
+  "Carl Landry": [2008, "HOU", 42, 8.1, 4.9, 0.5, 0.4, 0.2, 64.1, 0, 0, 24, 55, 27],
+  "Bobby Jackson": [1998, "DEN", 68, 11.6, 4.4, 4.7, 1.5, 0.2, 45.3, 25.9, 1.2, 24, 11, 71],
+  "Aaron Brooks": [2008, "HOU", 51, 5.2, 1.1, 1.7, 0.3, 0.1, 53.5, 33, 2.1, 23, 55, 27],
+  "Glenn Robinson": [1995, "MIL", 80, 21.9, 6.4, 2.5, 1.4, 0.3, 53.8, 32.1, 3.4, 22, 34, 48],
+  "Tim Thomas": [1998, "PHI", 77, 11, 3.7, 1.2, 0.7, 0.2, 53.8, 36.3, 2.2, 20, 31, 51],
+  "Lindsey Hunter": [1994, "DET", 82, 10.3, 2.3, 4.8, 1.5, 0.1, 44.1, 33.3, 2.5, 23, 20, 62],
+  "Ervin Johnson": [1994, "SEA", 45, 2.6, 2.6, 0.2, 0.2, 0.5, 46.3, null, null, 26, 63, 19],
+  "Jason Caffey": [1996, "CHI", 57, 3.2, 1.9, 0.4, 0.2, 0.1, 47.4, 0, 0, 22, 72, 10],
+  "Scott Williams": [1991, "CHI", 51, 2.5, 1.9, 0.3, 0.2, 0.3, 54.6, 50, 0, 22, 61, 21],
+  "Chucky Atkins": [2e3, "ORL", 82, 9.5, 1.5, 3.7, 0.6, 0, 48.9, 35, 2, 25, 41, 41],
+  "Chris Mihm": [2001, "CLE", 59, 7.6, 4.7, 0.3, 0.3, 0.9, 50, 0, 0, 21, 30, 52],
+  "Jumaine Jones": [2e3, "PHI", 33, 1.7, 1.2, 0.2, 0.2, 0.2, 43.2, 50, 0.1, 20, 49, 33],
+  "Brian Cook": [2004, "LAL", 35, 4.4, 2.9, 0.6, 0.5, 0.5, 50.5, 0, 0.1, 23, 56, 26],
+  "Brian Grant": [1995, "SAC", 80, 13.2, 7.5, 1.2, 0.6, 1.5, 54.6, 25, 0.1, 22, 39, 43],
+  "Al Jefferson": [2005, "BOS", 71, 6.7, 4.4, 0.3, 0.3, 0.8, 55.4, 0, 0, 20, 45, 37],
+  "Wally Szczerbiak": [2e3, "MIN", 73, 11.6, 3.7, 2.8, 0.8, 0.3, 57.1, 35.9, 1.1, 22, 50, 32],
+  "Delonte West": [2005, "BOS", 39, 4.5, 1.7, 1.4, 0.5, 0.2, 52.4, 35.8, 1.7, 21, 45, 37],
+  "Ryan Gomes": [2006, "BOS", 61, 7.6, 4.9, 1, 0.6, 0.1, 54.8, 33.3, 0.1, 23, 33, 49],
+  "Tony Allen": [2005, "BOS", 77, 6.4, 2.9, 0.8, 1, 0.3, 54.2, 38.7, 0.4, 23, 45, 37],
+  "Gerald Green": [2006, "BOS", 32, 5.2, 1.3, 0.6, 0.4, 0.1, 54.1, 30, 0.6, 20, 33, 49],
+  "Kendrick Perkins": [2005, "BOS", 60, 2.5, 2.9, 0.4, 0.2, 0.6, 51.5, null, null, 20, 45, 37],
+  "Ricky Davis": [1999, "CHH", 46, 4.5, 1.8, 1.3, 0.7, 0.2, 46.2, 16.7, 0.3, 19, 26, 24],
+  "Mark Blount": [2001, "BOS", 64, 3.9, 3.6, 0.5, 0.6, 1.2, 54.1, null, null, 25, 36, 46],
+  "Randy Foye": [2007, "MIN", 82, 10.1, 2.7, 2.8, 0.6, 0.3, 53.6, 36.8, 2.3, 23, 32, 50],
+  "Trenton Hassell": [2002, "CHI", 78, 8.7, 3.3, 2.2, 0.7, 0.6, 50.2, 36.4, 2.1, 22, 21, 61],
+  "Marko Jaric": [2003, "LAC", 66, 7.4, 2.4, 2.9, 1.5, 0.2, 49.8, 31.9, 2.5, 24, 27, 55],
+  "Craig Smith": [2007, "MIN", 82, 7.4, 5.1, 0.6, 0.6, 0.2, 55.8, 0, 0.1, 23, 32, 50],
+  "Chris Whitney": [1994, "SAS", 40, 1.8, 0.7, 1.3, 0.3, 0, 40.6, 33.3, 0.8, 22, 55, 27],
+  "Christian Laettner": [1993, "MIN", 81, 18.2, 8.7, 2.8, 1.3, 1, 56.4, 10, 0.5, 23, 19, 63],
+  "Courtney Alexander": [2001, "DAL", 65, 9.5, 2.2, 1, 0.7, 0.1, 48.4, 37, 0.7, 23, 53, 29],
+  "Popeye Jones": [1994, "DAL", 81, 5.8, 7.5, 1.2, 0.8, 0.4, 51.5, 0, 0, 23, 13, 69],
+  "Tyronn Lue": [2001, "LAL", 38, 3.4, 0.8, 1.2, 0.5, 0, 51, 32.4, 0.9, 23, 56, 26],
+  "Kwame Brown": [2002, "WAS", 57, 4.5, 3.5, 0.8, 0.3, 0.5, 45, 0, 0, 19, 37, 45],
+  "Carlos Boozer": [2003, "CLE", 81, 10, 7.5, 1.3, 0.7, 0.6, 57.7, 0, 0, 21, 17, 65],
+  "Jeff McInnis": [1999, "WAS", 35, 3.7, 0.6, 2.1, 0.5, 0, 44.4, 25.7, 1, 24, 18, 32],
+  "Darius Miles": [2001, "LAC", 81, 9.4, 5.9, 1.2, 0.6, 1.5, 51.8, 5.3, 0.2, 19, 31, 51],
+  "Eric Williams": [1996, "BOS", 64, 10.7, 3.4, 1.1, 0.9, 0.2, 50.6, 30, 0.2, 23, 33, 49],
+  "Tony Battie": [1998, "DEN", 65, 8.4, 5.4, 0.9, 0.8, 1.1, 47.7, 21.4, 0.2, 21, 11, 71],
+  "Dajuan Wagner": [2003, "CLE", 47, 13.4, 1.7, 2.8, 0.8, 0.1, 46.6, 31.6, 3.7, 19, 17, 65],
+  "Kevin Ollie": [1998, "ORL", 35, 3.5, 1.1, 1.9, 0.4, 0, 47.7, 0, 0, 25, 41, 41],
+  "Andre Miller": [2e3, "CLE", 82, 11.1, 3.4, 5.8, 1, 0.2, 51.7, 20.4, 0.6, 23, 32, 50],
+  "Nene": [2003, "DEN", 80, 10.5, 6.1, 1.9, 1.6, 0.8, 54.5, 0, 0, 20, 17, 65],
+  "Voshon Lenard": [1996, "MIA", 30, 5.9, 1.7, 1, 0.2, 0, 55, 35.6, 3.4, 22, 42, 40],
+  "Earl Boykins": [1999, "CLE", 22, 3, 0.8, 1.5, 0.3, 0, 40.5, 16.7, 0.8, 22, 22, 28],
+  "Jon Barry": [1993, "MIL", 47, 4.4, 0.9, 1.4, 0.7, 0.1, 45.3, 33.3, 1.3, 23, 28, 54],
+  "Rodney White": [2003, "DEN", 72, 9, 3, 1.7, 0.6, 0.4, 46.9, 23.9, 1.9, 22, 17, 65],
+  "Chris Andersen": [2002, "DEN", 24, 3, 3.2, 0.3, 0.3, 1.2, 41.7, 0, 0.2, 23, 27, 55],
+  "Francisco Elson": [2004, "DEN", 62, 3.5, 3.3, 0.5, 0.6, 0.6, 49.8, 0, 0, 27, 43, 39],
+  "Brent Barry": [1996, "LAC", 79, 10.1, 2.1, 2.9, 1.2, 0.3, 60.9, 41.6, 3.7, 24, 29, 53],
+  "Derrick Rose": [2009, "CHI", 81, 16.8, 3.9, 6.3, 0.8, 0.2, 51.6, 22.2, 0.9, 20, 41, 41],
+  "Joakim Noah": [2008, "CHI", 74, 6.6, 5.6, 1.1, 0.9, 0.9, 53.9, 0, 0, 22, 33, 49],
+  "Luol Deng": [2005, "CHI", 61, 11.7, 5.3, 2.2, 0.8, 0.4, 49.6, 26.5, 1.9, 19, 47, 35],
+  "Kevin Durant": [2008, "SEA", 80, 20.3, 4.4, 2.4, 1, 0.9, 51.9, 28.8, 2.6, 19, 20, 62],
+  "Russell Westbrook": [2009, "OKC", 82, 15.3, 4.9, 5.3, 1.3, 0.2, 48.9, 27.1, 1.6, 20, 23, 59],
+  "James Harden": [2010, "OKC", 76, 9.9, 3.2, 1.8, 1.1, 0.3, 55.1, 37.5, 3.3, 20, 50, 32],
+  "Serge Ibaka": [2010, "OKC", 73, 6.3, 5.4, 0.1, 0.3, 1.3, 56.2, 50, 0, 20, 50, 32],
+  "Kawhi Leonard": [2012, "SAS", 64, 7.9, 5.1, 1.1, 1.3, 0.4, 57.3, 37.6, 1.7, 20, 50, 16],
+  "Jeremy Lin": [2011, "GSW", 29, 2.6, 1.2, 1.4, 1.1, 0.3, 45.8, 20, 0.2, 22, 36, 46],
+  "Landry Fields": [2011, "NYK", 82, 9.7, 6.4, 1.9, 1, 0.2, 59.8, 39.3, 2.7, 22, 42, 40],
+  "Steve Novak": [2007, "HOU", 35, 1.5, 0.7, 0.2, 0.1, 0, 50.1, 33.3, 1.1, 23, 52, 30],
+  "Ron Artest": [2e3, "CHI", 72, 12, 4.3, 2.8, 1.7, 0.5, 49.1, 31.4, 2.7, 20, 17, 65],
+  "Shannon Brown": [2007, "CLE", 23, 3.2, 0.9, 0.4, 0.3, 0.1, 45.5, 28, 1.1, 21, 50, 32],
+  "Jordan Farmar": [2007, "LAL", 72, 4.4, 1.7, 1.9, 0.6, 0.1, 51.5, 32.8, 1.9, 20, 42, 40],
+  "Deron Williams": [2006, "UTA", 80, 10.8, 2.4, 4.5, 0.8, 0.2, 50, 41.6, 2.7, 21, 41, 41],
+  "Andrei Kirilenko": [2002, "UTA", 82, 10.7, 4.9, 1.1, 1.4, 1.9, 55.3, 25, 1.2, 20, 44, 38],
+  "Paul Millsap": [2007, "UTA", 82, 6.8, 5.2, 0.8, 0.8, 0.9, 57.1, 33.3, 0, 21, 51, 31],
+  "Kyle Korver": [2004, "PHI", 74, 4.5, 1.5, 0.5, 0.3, 0.1, 48.9, 39.1, 2.8, 22, 33, 49],
+  "Chris Kaman": [2004, "LAC", 82, 6.1, 5.6, 1, 0.3, 0.9, 50.2, 0, 0, 21, 28, 54],
+  "Eric Gordon": [2009, "LAC", 78, 16.1, 2.6, 2.8, 1, 0.4, 59.3, 38.9, 4.3, 20, 19, 63],
+  "Elton Brand": [2e3, "CHI", 81, 20.1, 10, 1.9, 0.8, 1.6, 52.8, 0, 0, 20, 17, 65],
+  "Andre Iguodala": [2005, "PHI", 82, 9, 5.7, 3, 1.7, 0.6, 58, 33.1, 1.7, 21, 43, 39],
+  "Samuel Dalembert": [2002, "PHI", 34, 1.5, 2, 0.1, 0.2, 0.4, 44, null, null, 20, 43, 39],
+  "Reggie Evans": [2003, "SEA", 67, 3.2, 6.6, 0.5, 0.6, 0.2, 51, null, null, 22, 40, 42],
+  "Taj Gibson": [2010, "CHI", 82, 9, 7.5, 0.9, 0.6, 1.3, 52.1, null, null, 24, 41, 41],
+  "Raymond Felton": [2006, "CHA", 80, 11.9, 3.3, 5.6, 1.3, 0.1, 48.3, 35.8, 3.4, 21, 26, 56],
+  "Ty Lawson": [2010, "DEN", 65, 8.3, 1.9, 3.1, 0.7, 0, 60, 41, 1.3, 22, 53, 29],
+  "Wilson Chandler": [2008, "NYK", 35, 7.3, 3.6, 0.9, 0.4, 0.5, 48, 30, 0.9, 20, 23, 59],
+  "Kenneth Faried": [2012, "DEN", 46, 10.2, 7.7, 0.8, 0.7, 1, 61.8, null, null, 22, 38, 28],
+  "JaVale McGee": [2009, "WAS", 75, 6.5, 3.9, 0.3, 0.4, 1, 53.4, null, null, 21, 19, 63],
+  "Stephen Curry": [2010, "GSW", 80, 17.5, 4.5, 5.9, 1.9, 0.2, 56.8, 43.7, 4.8, 21, 26, 56],
+  "David Lee": [2006, "NYK", 67, 5.1, 4.5, 0.6, 0.4, 0.3, 60.7, null, null, 22, 23, 59],
+  "Andrew Bogut": [2006, "MIL", 82, 9.4, 7, 2.3, 0.6, 0.8, 55.5, 0, 0, 21, 40, 42],
+  "Jarrett Jack": [2006, "POR", 79, 6.7, 2, 2.8, 0.5, 0, 52.8, 26.3, 1, 22, 21, 61],
+  "Harrison Barnes": [2013, "GSW", 81, 9.2, 4.1, 1.2, 0.6, 0.2, 52.6, 35.9, 1.8, 20, 47, 35],
+  "Klay Thompson": [2012, "GSW", 66, 12.5, 2.4, 2, 0.7, 0.3, 54.5, 41.4, 4.1, 21, 23, 43],
+  "Thomas Robinson": [2013, "SAC", 70, 4.8, 4.5, 0.7, 0.6, 0.4, 45.1, 0, 0, 21, 28, 54],
+  "Chandler Parsons": [2012, "HOU", 63, 9.5, 4.8, 2.1, 1.2, 0.5, 51.3, 33.7, 2.8, 23, 34, 32],
+  "Blake Griffin": [2011, "LAC", 82, 22.5, 12.1, 3.8, 0.8, 0.5, 54.9, 29.2, 0.3, 21, 32, 50],
+  "Jamal Crawford": [2001, "CHI", 61, 4.6, 1.5, 2.3, 0.7, 0.2, 44.2, 35, 1.9, 20, 15, 67],
+  "Kevin Love": [2009, "MIN", 81, 11.1, 9.1, 1, 0.4, 0.6, 53.8, 10.5, 0.2, 20, 24, 58],
+  "Brandon Roy": [2007, "POR", 57, 16.8, 4.4, 4, 1.2, 0.2, 54.8, 37.7, 2.6, 22, 32, 50],
+  "Ricky Rubio": [2012, "MIN", 41, 10.6, 4.2, 8.2, 2.2, 0.2, 47.6, 34, 2.3, 21, 26, 40],
+  "Nikola Pekovic": [2011, "MIN", 65, 5.5, 3, 0.4, 0.3, 0.5, 57.3, null, null, 25, 17, 65],
+  "Iman Shumpert": [2012, "NYK", 59, 9.5, 3.2, 2.8, 1.7, 0.1, 48.4, 30.6, 2.7, 21, 36, 30],
+  "Josh Smith": [2005, "ATL", 74, 9.7, 6.2, 1.7, 0.8, 1.9, 50.6, 17.4, 0.3, 19, 13, 69],
+  "Al Horford": [2008, "ATL", 81, 10.1, 9.7, 1.5, 0.7, 0.9, 53.9, 0, 0.1, 21, 37, 45],
+  "Jeff Teague": [2010, "ATL", 71, 3.2, 0.9, 1.7, 0.5, 0.2, 45.9, 21.9, 0.5, 21, 53, 29],
+  "Marcin Gortat": [2009, "ORL", 63, 3.8, 4.5, 0.2, 0.3, 0.8, 57.8, 100, 0, 24, 59, 23],
+  "Goran Dragic": [2009, "PHO", 55, 4.5, 1.9, 2, 0.5, 0.1, 48.7, 37, 1, 22, 46, 36],
+  "Jared Dudley": [2008, "CHA", 73, 5.8, 3.9, 1.1, 0.8, 0.1, 52.8, 22, 0.6, 22, 32, 50],
+  "Kevin Martin": [2005, "SAC", 45, 2.9, 1.3, 0.5, 0.4, 0.1, 46.4, 20, 0.6, 21, 50, 32],
+  "Corey Brewer": [2008, "MIN", 79, 5.8, 3.7, 1.4, 1, 0.3, 42.9, 19.4, 0.5, 21, 22, 60],
+  "Paul George": [2011, "IND", 61, 7.8, 3.7, 1.1, 1, 0.4, 54.2, 29.7, 2.3, 20, 37, 45],
+  "Evan Turner": [2011, "PHI", 78, 7.2, 3.9, 2, 0.6, 0.2, 48.4, 31.8, 0.6, 22, 41, 41],
+  "Roy Hibbert": [2009, "IND", 70, 7.1, 3.5, 0.7, 0.3, 1.1, 51, null, null, 22, 36, 46],
+  "George Hill": [2009, "SAS", 77, 5.7, 2.1, 1.8, 0.6, 0.3, 50.2, 32.9, 0.9, 22, 54, 28],
+  "Lance Stephenson": [2012, "IND", 42, 2.5, 1.3, 1.1, 0.5, 0.1, 40, 13.3, 0.7, 21, 42, 24],
+  "Kyle Lowry": [2008, "MEM", 82, 9.6, 3, 3.6, 1.1, 0.3, 53.1, 25.7, 1.7, 21, 22, 60],
+  "DeMar DeRozan": [2010, "TOR", 77, 8.6, 2.9, 0.7, 0.6, 0.2, 55.4, 25, 0.2, 20, 40, 42],
+  "Patrick Patterson": [2011, "HOU", 52, 6.3, 3.8, 0.8, 0.3, 0.7, 57.4, 0, 0, 21, 43, 39],
+  "Tyler Hansbrough": [2010, "IND", 29, 8.5, 4.8, 1, 0.6, 0.3, 44.8, 0, 0.1, 24, 32, 50],
+  "Marc Gasol": [2009, "MEM", 82, 11.9, 7.4, 1.7, 0.8, 1.1, 59, 0, 0, 24, 24, 58],
+  "Steven Adams": [2014, "OKC", 81, 3.3, 4.1, 0.5, 0.5, 0.7, 54.1, null, null, 20, 59, 23],
+  "DeAndre Jordan": [2009, "LAC", 53, 4.3, 4.5, 0.2, 0.2, 1.1, 58.5, null, null, 20, 19, 63],
+  "JJ Redick": [2007, "ORL", 42, 6, 1.2, 0.9, 0.3, 0, 56.9, 38.8, 2.3, 22, 40, 42],
+  "Tim Hardaway Jr.": [2014, "NYK", 81, 10.2, 1.5, 0.8, 0.5, 0.1, 55.4, 36.3, 4.4, 21, 37, 45],
+  "Mike Conley": [2008, "MEM", 53, 9.4, 2.6, 4.2, 0.8, 0, 50.2, 33, 1.7, 20, 22, 60],
+  "Zach Randolph": [2002, "POR", 41, 2.8, 1.7, 0.3, 0.2, 0.1, 47.9, null, null, 20, 49, 33],
+  "Nick Young": [2008, "WAS", 75, 7.5, 1.5, 0.8, 0.5, 0.1, 52.7, 40, 1.3, 22, 43, 39],
+  "Jordan Hill": [2010, "NYK", 47, 5.2, 3.7, 0.4, 0.3, 0.4, 52.8, 0, 0, 22, 29, 53],
+  "Julius Randle": [2016, "LAL", 81, 11.3, 10.2, 1.8, 0.7, 0.4, 48.2, 27.8, 0.4, 21, 17, 65],
+  "Ed Davis": [2011, "TOR", 65, 7.7, 7.1, 0.6, 0.6, 1, 58.3, null, null, 21, 22, 60],
+  "Wesley Johnson": [2011, "MIN", 79, 9, 3, 1.9, 0.7, 0.7, 49.1, 35.6, 3.7, 23, 17, 65],
+  "DeMarre Carroll": [2010, "MEM", 71, 2.9, 2.1, 0.5, 0.4, 0.1, 42.6, 0, 0.1, 23, 40, 42],
+  "Kent Bazemore": [2013, "GSW", 61, 2, 0.4, 0.4, 0.3, 0.1, 45.4, 29.4, 0.6, 23, 47, 35],
+  "Thabo Sefolosha": [2007, "CHI", 71, 3.6, 2.2, 0.8, 0.5, 0.2, 46.4, 35.7, 0.6, 22, 49, 33],
+  "Mike Scott": [2013, "ATL", 40, 4.6, 2.8, 0.3, 0.1, 0.1, 53.3, 0, 0, 24, 44, 38],
+  "Brandan Wright": [2008, "GSW", 38, 4, 2.6, 0.2, 0.2, 0.6, 58.3, null, null, 20, 48, 34],
+  "Al-Farouq Aminu": [2011, "LAC", 81, 5.6, 3.3, 0.7, 0.7, 0.3, 49.9, 31.5, 1.8, 20, 32, 50],
+  "Avery Bradley": [2011, "BOS", 31, 1.7, 0.5, 0.4, 0.3, 0, 36, 0, 0.2, 20, 56, 26],
+  "Jeff Green": [2008, "SEA", 80, 10.5, 4.7, 1.5, 0.6, 0.6, 49.1, 27.6, 1, 21, 20, 62],
+  "Jared Sullinger": [2013, "BOS", 45, 6, 5.9, 0.8, 0.5, 0.5, 53.4, 20, 0.1, 20, 41, 40],
+  "Marcus Smart": [2015, "BOS", 67, 7.8, 3.3, 3.1, 1.5, 0.3, 49.1, 33.5, 4.1, 20, 40, 42],
+  "Brandon Bass": [2006, "NOK", 29, 2.3, 2.3, 0.1, 0.1, 0.2, 43.4, null, null, 20, 38, 44],
+  "Kelly Olynyk": [2014, "BOS", 70, 8.7, 5.2, 1.6, 0.5, 0.4, 54.6, 35.1, 1.6, 22, 25, 57],
+  "Jimmy Butler": [2012, "CHI", 42, 2.6, 1.3, 0.3, 0.3, 0.1, 52.6, 18.2, 0.3, 22, 50, 16],
+  "Kirk Hinrich": [2004, "CHI", 76, 12, 3.4, 6.8, 1.3, 0.3, 51, 39, 4.9, 23, 23, 59],
+  "Doug McDermott": [2015, "CHI", 36, 3, 1.2, 0.2, 0.1, 0, 48, 31.7, 1.1, 23, 50, 32],
+  "Nikola Mirotic": [2015, "CHI", 82, 10.2, 4.9, 1.2, 0.7, 0.7, 55.6, 31.6, 3.8, 23, 50, 32],
+  "Brook Lopez": [2009, "NJN", 82, 13, 8.1, 1, 0.5, 1.8, 56.8, 0, 0, 20, 34, 48],
+  "Joe Johnson": [2002, "BOS", 77, 7.5, 3.3, 2.3, 0.8, 0.3, 47.8, 29.2, 1.7, 20, 49, 33],
+  "Thaddeus Young": [2008, "PHI", 74, 8.2, 4.2, 0.8, 1, 0.1, 57, 31.6, 0.3, 19, 40, 42],
+  "Mason Plumlee": [2014, "BRK", 70, 7.4, 4.4, 0.9, 0.7, 0.8, 67, 0, 0, 23, 44, 38],
+  "Bojan Bogdanovic": [2015, "BRK", 78, 9, 2.7, 0.9, 0.4, 0.1, 56.2, 35.5, 3.3, 25, 38, 44],
+  "Kemba Walker": [2012, "CHA", 66, 12.1, 3.5, 4.4, 0.9, 0.3, 46.4, 30.5, 3.4, 21, 7, 59],
+  "Gerald Henderson": [2010, "CHA", 43, 2.6, 1.3, 0.3, 0.2, 0.2, 45.3, 21.1, 0.4, 22, 44, 38],
+  "Michael Kidd-Gilchrist": [2013, "CHA", 78, 9, 5.8, 1.5, 0.7, 0.9, 50.6, 22.2, 0.1, 19, 21, 61],
+  "Kyrie Irving": [2012, "CLE", 51, 18.5, 3.7, 5.4, 1.1, 0.4, 56.6, 39.9, 3.6, 19, 21, 45],
+  "Dion Waiters": [2013, "CLE", 61, 14.7, 2.4, 3, 1, 0.3, 49.2, 31, 3.3, 21, 24, 58],
+  "Tristan Thompson": [2012, "CLE", 60, 8.2, 6.5, 0.5, 0.5, 1, 46.9, 0, 0, 20, 21, 45],
+  "Anderson Varejao": [2005, "CLE", 54, 4.9, 4.8, 0.5, 0.8, 0.7, 53.4, 0, 0, 22, 42, 40],
+  "Arron Afflalo": [2008, "DET", 75, 3.7, 1.8, 0.7, 0.4, 0.1, 49.4, 20.8, 0.6, 22, 59, 23],
+  "Danilo Gallinari": [2009, "NYK", 28, 6.1, 2, 0.5, 0.5, 0.1, 62.1, 44.4, 2.6, 20, 32, 50],
+  "Nate Robinson": [2006, "NYK", 72, 9.3, 2.3, 2, 0.8, 0, 51.2, 39.7, 2, 21, 23, 59],
+  "Timofey Mozgov": [2011, "NYK", 45, 3.6, 2.7, 0.3, 0.3, 0.6, 52.3, null, null, 24, 42, 40],
+  "Trevor Ariza": [2005, "NYK", 80, 5.9, 3, 1.1, 0.9, 0.2, 50.3, 23.1, 0.2, 19, 33, 49],
+  "Patrick Beverley": [2013, "HOU", 41, 5.6, 2.7, 2.9, 0.9, 0.5, 55.1, 37.5, 2.3, 24, 45, 37],
+  "Spencer Hawes": [2008, "SAC", 71, 4.7, 3.2, 0.6, 0.2, 0.6, 48.6, 19, 0.3, 19, 38, 44],
+  "Glen Davis": [2008, "BOS", 69, 4.5, 3, 0.4, 0.4, 0.3, 54.5, null, null, 22, 66, 16],
+  "Draymond Green": [2013, "GSW", 79, 2.9, 3.3, 0.7, 0.5, 0.3, 40.4, 20.9, 0.8, 22, 47, 35],
+  "DeMarcus Cousins": [2011, "SAC", 81, 14.1, 8.6, 2.5, 1, 0.8, 48.4, 16.7, 0.2, 20, 24, 58],
+  "Rudy Gay": [2007, "MEM", 78, 10.8, 4.5, 1.3, 0.9, 0.9, 49.7, 36.4, 1.8, 20, 22, 60],
+  "Darren Collison": [2010, "NOH", 76, 12.4, 2.5, 5.7, 1, 0.1, 54.6, 40, 1.5, 22, 37, 45],
+  "Hassan Whiteside": [2015, "MIA", 48, 11.8, 10, 0.1, 0.6, 2.6, 61.9, null, null, 25, 37, 45],
+  "Jonas Valanciunas": [2013, "TOR", 62, 8.9, 6, 0.7, 0.3, 1.3, 61.9, null, null, 20, 34, 48],
+  "Nicolas Batum": [2009, "POR", 79, 5.4, 2.8, 0.9, 0.6, 0.5, 55.5, 36.9, 2.1, 20, 54, 28],
+  "Marvin Williams": [2006, "ATL", 79, 8.5, 4.8, 0.8, 0.6, 0.3, 52.3, 24.5, 0.7, 19, 26, 56],
+  "Cody Zeller": [2014, "CHA", 82, 6, 4.3, 1.1, 0.5, 0.5, 49.8, 0, 0, 21, 43, 39],
+  "Wesley Matthews": [2010, "UTA", 82, 9.4, 2.3, 1.5, 0.8, 0.2, 59.2, 38.2, 2, 23, 53, 29],
+  "Zaza Pachulia": [2004, "ORL", 59, 3.3, 2.9, 0.2, 0.4, 0.2, 45.2, null, null, 19, 21, 61],
+  "Dennis Schroder": [2014, "ATL", 49, 3.7, 1.2, 1.9, 0.3, 0, 44.2, 23.8, 0.9, 20, 38, 44],
+  "Tiago Splitter": [2011, "SAS", 60, 4.6, 3.4, 0.4, 0.5, 0.3, 55, 0, 0, 26, 61, 21],
+  "Isaiah Thomas": [2012, "SAC", 65, 11.5, 2.6, 4.1, 0.8, 0.1, 57.4, 37.9, 3.4, 22, 22, 44],
+  "Jae Crowder": [2013, "DAL", 78, 5, 2.4, 1.2, 0.8, 0.2, 49.1, 32.8, 2.5, 22, 41, 41],
+  "Tyler Zeller": [2013, "CLE", 77, 7.9, 5.7, 1.2, 0.5, 0.9, 48.6, 0, 0.1, 23, 24, 58],
+  "Amir Johnson": [2008, "DET", 62, 3.6, 3.8, 0.5, 0.4, 1.3, 58.4, null, null, 20, 59, 23],
+  "Jonas Jerebko": [2010, "DET", 80, 9.3, 6, 0.7, 1, 0.4, 54.5, 31.3, 1.4, 22, 27, 55],
+  "Donald Sloan": [2012, "CLE", 33, 5.5, 2, 3.2, 0.4, 0.1, 43.3, 8, 0.8, 24, 21, 45],
+  "Henry Sims": [2014, "PHI", 46, 7.6, 5.2, 1.1, 0.6, 0.4, 53.5, 0, 0, 23, 19, 63],
+  "Rondae Hollis-Jefferson": [2016, "BRK", 29, 5.8, 5.3, 1.5, 1.3, 0.6, 51.9, 28.6, 0.5, 21, 21, 61],
+  "Wayne Ellington": [2010, "MIN", 76, 6.6, 2.1, 1, 0.3, 0.1, 52.7, 39.5, 2.1, 22, 15, 67],
+  "Tony Snell": [2014, "CHI", 77, 4.5, 1.6, 0.9, 0.4, 0.2, 48.9, 32, 2.3, 22, 48, 34],
+  "Emmanuel Mudiay": [2016, "DEN", 68, 12.8, 3.4, 5.5, 1, 0.5, 43.7, 31.9, 3.4, 19, 33, 49],
+  "Jusuf Nurkic": [2015, "DEN", 62, 6.9, 6.2, 0.8, 0.8, 1.1, 48.3, 0, 0, 20, 30, 52],
+  "Will Barton": [2013, "POR", 73, 4, 2, 0.8, 0.5, 0.1, 43.7, 13.8, 0.9, 22, 33, 49],
+  "Darrell Arthur": [2009, "MEM", 76, 5.6, 4.6, 0.6, 0.7, 0.7, 45.6, 0, 0, 20, 24, 58],
+  "Nikola Jokic": [2016, "DEN", 80, 10, 7, 2.4, 1, 0.6, 58.2, 33.3, 1.1, 20, 33, 49],
+  "Andre Drummond": [2013, "DET", 60, 7.9, 7.6, 0.5, 1, 1.6, 57.8, 50, 0, 19, 29, 53],
+  "Brandon Jennings": [2010, "MIL", 82, 15.5, 3.4, 5.7, 1.3, 0.2, 47.5, 37.4, 4.7, 20, 46, 36],
+  "Reggie Jackson": [2012, "OKC", 45, 3.1, 1.2, 1.6, 0.6, 0, 40.8, 21, 1.4, 21, 47, 19],
+  "Ersan Ilyasova": [2007, "MIL", 66, 6.1, 2.9, 0.7, 0.4, 0.3, 50, 36.5, 2.2, 19, 28, 54],
+  "Jodie Meeks": [2010, "MIL", 60, 4.7, 1.7, 0.7, 0.3, 0.1, 49.3, 31.8, 2.2, 22, 46, 36],
+  "Kentavious Caldwell-Pope": [2014, "DET", 80, 5.9, 2, 0.7, 0.9, 0.2, 48.3, 31.9, 2.3, 20, 29, 53],
+  "Marcus Morris": [2013, "HOU", 77, 7.7, 3.6, 0.8, 0.6, 0.3, 51.6, 36.9, 3, 23, 45, 37],
+  "Stanley Johnson": [2016, "DET", 73, 8.1, 4.2, 1.6, 0.8, 0.2, 46, 30.7, 2.8, 19, 44, 38],
+  "Aron Baynes": [2014, "SAS", 53, 3, 2.7, 0.6, 0, 0.1, 46.7, null, null, 27, 62, 20],
+  "Anthony Tolliver": [2010, "GSW", 46, 11.7, 7, 1.9, 0.7, 0.7, 53.1, 32.9, 3.3, 24, 26, 56],
+  "Donatas Motiejunas": [2013, "HOU", 44, 5.7, 2.1, 0.7, 0.2, 0.2, 53.1, 28.9, 1.9, 22, 45, 37],
+  "Terrence Jones": [2014, "HOU", 76, 12.1, 6.9, 1.1, 0.7, 1.3, 57.7, 30.7, 1.3, 22, 54, 28],
+  "Clint Capela": [2016, "HOU", 77, 7, 6.4, 0.6, 0.8, 1.2, 55.3, 0, 0, 21, 41, 41],
+  "Rodney Stuckey": [2008, "DET", 57, 7.6, 2.3, 2.8, 0.9, 0.1, 48.4, 18.8, 0.3, 21, 59, 23],
+  "C.J. Miles": [2006, "UTA", 23, 3.4, 1.7, 0.7, 0.3, 0.1, 45.6, 25, 0.9, 18, 41, 41],
+  "Solomon Hill": [2014, "IND", 28, 1.7, 1.5, 0.4, 0.2, 0.1, 54.5, 30.4, 0.8, 22, 56, 26],
+  "Myles Turner": [2016, "IND", 60, 10.3, 5.5, 0.7, 0.4, 1.4, 53.1, 21.4, 0.2, 19, 45, 37],
+  "Ian Mahinmi": [2010, "SAS", 26, 3.9, 2, 0.1, 0.1, 0.3, 66.7, null, null, 23, 50, 32],
+  "Lavoy Allen": [2012, "PHI", 41, 4.1, 4.2, 0.8, 0.3, 0.4, 48.8, null, null, 22, 35, 31],
+  "Cole Aldrich": [2012, "OKC", 26, 2.2, 1.8, 0.1, 0.3, 0.6, 59.2, null, null, 23, 47, 19],
+  "Lou Williams": [2006, "PHI", 30, 1.9, 0.6, 0.3, 0.2, 0, 48.5, 22.2, 0.3, 19, 38, 44],
+  "D'Angelo Russell": [2016, "LAL", 80, 13.2, 3.4, 3.3, 1.2, 0.2, 50.7, 35.1, 4.6, 19, 17, 65],
+  "Jordan Clarkson": [2015, "LAL", 59, 11.9, 3.2, 3.5, 0.9, 0.2, 52.8, 31.4, 2.1, 22, 21, 61],
+  "Marcelo Huertas": [2016, "LAL", 53, 4.5, 1.7, 3.4, 0.5, 0.1, 48.8, 26.2, 1.2, 32, 17, 65],
+  "Courtney Lee": [2009, "ORL", 77, 8.4, 2.3, 1.2, 1, 0.2, 55.6, 40.4, 2.6, 23, 59, 23],
+  "Jordan Adams": [2015, "MEM", 30, 3.1, 0.9, 0.5, 0.5, 0.2, 48.9, 40, 0.8, 20, 55, 27],
+  "Greg Monroe": [2011, "DET", 80, 9.4, 7.5, 1.3, 1.2, 0.6, 57.5, 0, 0, 20, 30, 52],
+  "Giannis Antetokounmpo": [2014, "MIL", 77, 6.8, 4.4, 1.9, 0.8, 0.8, 51.8, 34.7, 1.5, 19, 15, 67],
+  "Khris Middleton": [2013, "DET", 27, 6.1, 1.9, 1, 0.6, 0.1, 53.2, 31.1, 1.7, 21, 29, 53],
+  "Jabari Parker": [2015, "MIL", 25, 12.3, 5.5, 1.7, 1.2, 0.2, 52.7, 25, 0.6, 19, 41, 41],
+  "Michael Carter-Williams": [2014, "PHI", 70, 16.7, 6.2, 6.3, 1.9, 0.6, 48, 26.4, 3, 22, 19, 63],
+  "O.J. Mayo": [2009, "MEM", 82, 18.5, 3.8, 3.2, 1.1, 0.2, 53.9, 38.4, 4.6, 21, 24, 58],
+  "John Henson": [2013, "MIL", 63, 6, 4.7, 0.5, 0.3, 0.7, 49.7, 0, 0, 22, 38, 44],
+  "Greivis Vasquez": [2011, "MEM", 70, 3.6, 1, 2.2, 0.3, 0.1, 49.3, 29.1, 1.2, 24, 46, 36],
+  "Jerryd Bayless": [2009, "POR", 53, 4.3, 1.1, 1.5, 0.3, 0, 48.7, 25.9, 0.5, 20, 54, 28],
+  "Miles Plumlee": [2014, "PHO", 80, 8.1, 7.8, 0.5, 0.6, 1.1, 52.9, null, null, 25, 48, 34],
+  "Andrew Wiggins": [2015, "MIN", 82, 16.9, 4.6, 2.1, 1, 0.6, 51.7, 31, 1.5, 19, 16, 66],
+  "Karl-Anthony Towns": [2016, "MIN", 82, 18.3, 10.5, 2, 0.7, 1.7, 59, 34.1, 1.1, 20, 29, 53],
+  "Shabazz Muhammad": [2014, "MIN", 37, 3.9, 1.4, 0.2, 0.2, 0, 50.5, 27.3, 0.3, 21, 40, 42],
+  "Gorgui Dieng": [2014, "MIN", 60, 4.8, 5, 0.7, 0.5, 0.8, 53.4, 100, 0, 24, 40, 42],
+  "Zach LaVine": [2015, "MIN", 77, 10.1, 2.8, 3.6, 0.7, 0.1, 51.5, 34.1, 2.2, 19, 16, 66],
+  "Anthony Davis": [2013, "NOH", 64, 13.5, 8.2, 1, 1.2, 1.8, 55.9, 0, 0.1, 19, 27, 55],
+  "Jrue Holiday": [2010, "PHI", 73, 8, 2.6, 3.8, 1.1, 0.2, 52.6, 39, 2.2, 19, 27, 55],
+  "Tyreke Evans": [2010, "SAC", 72, 20.1, 5.3, 5.8, 1.5, 0.4, 52.9, 25.5, 2, 20, 25, 57],
+  "Ryan Anderson": [2009, "NJN", 66, 7.4, 4.7, 0.8, 0.7, 0.3, 53.2, 36.5, 2.9, 20, 34, 48],
+  "Omer Asik": [2011, "CHI", 82, 2.8, 3.7, 0.4, 0.2, 0.7, 55.9, null, null, 24, 62, 20],
+  "Alexis Ajinca": [2009, "CHA", 31, 2.3, 1, 0.1, 0.2, 0.2, 43, 0, 0.1, 20, 35, 47],
+  "Quincy Pondexter": [2011, "NOH", 66, 2.8, 1.3, 0.4, 0.3, 0.2, 48.2, 36, 0.8, 22, 46, 36],
+  "Norris Cole": [2012, "MIA", 65, 6.8, 1.4, 2, 0.7, 0, 45.2, 27.6, 1.2, 23, 46, 20],
+  "Robin Lopez": [2009, "PHO", 60, 3.2, 2, 0.1, 0.2, 0.7, 56.6, 0, 0, 20, 46, 36],
+  "Kristaps Porzingis": [2016, "NYK", 72, 14.3, 7.3, 1.3, 0.7, 1.9, 51.8, 33.3, 3.4, 20, 32, 50],
+  "Langston Galloway": [2015, "NYK", 45, 11.8, 4.2, 3.3, 1.2, 0.3, 48.9, 35.2, 3.9, 23, 17, 65],
+  "Derrick Williams": [2012, "MIN", 66, 8.8, 4.7, 0.6, 0.5, 0.5, 49.9, 26.8, 2.1, 20, 26, 40],
+  "Kyle O'Quinn": [2013, "ORL", 57, 4.1, 3.7, 0.9, 0.2, 0.5, 53.5, 0, 0, 22, 20, 62],
+  "Kevin Seraphin": [2011, "WAS", 58, 2.7, 2.6, 0.2, 0.3, 0.5, 47.9, null, null, 21, 23, 59],
+  "Lou Amundson": [2009, "PHO", 76, 4.2, 3.6, 0.4, 0.4, 0.9, 53, 0, 0, 26, 46, 36],
+  "Enes Kanter": [2012, "UTA", 66, 4.6, 4.2, 0.1, 0.3, 0.3, 53.9, 0, 0, 19, 36, 30],
+  "Anthony Morrow": [2009, "GSW", 67, 10.1, 3, 1.2, 0.5, 0.2, 58.8, 46.7, 2.7, 23, 29, 53],
+  "Nick Collison": [2005, "SEA", 82, 5.6, 4.6, 0.4, 0.4, 0.6, 57, 0, 0, 24, 52, 30],
+  "D.J. Augustin": [2009, "CHA", 72, 11.8, 1.8, 3.5, 0.6, 0, 58.7, 43.9, 3.4, 21, 35, 47],
+  "Andre Roberson": [2014, "OKC", 40, 1.9, 2.4, 0.4, 0.5, 0.3, 51.8, 15.4, 0.3, 22, 59, 23],
+  "Nikola Vucevic": [2012, "PHI", 51, 5.5, 4.8, 0.6, 0.4, 0.7, 46.2, 37.5, 0.2, 21, 35, 31],
+  "Victor Oladipo": [2014, "ORL", 80, 13.8, 4.1, 4.1, 1.6, 0.5, 51.4, 32.7, 2.8, 21, 23, 59],
+  "Tobias Harris": [2012, "MIL", 42, 5, 2.4, 0.5, 0.3, 0.2, 54, 26.1, 0.5, 19, 31, 35],
+  "Elfrid Payton": [2015, "ORL", 82, 8.9, 4.3, 6.5, 1.7, 0.2, 45.6, 26.2, 0.5, 20, 25, 57],
+  "C.J. Watson": [2008, "GSW", 32, 3.7, 1, 1.1, 0.5, 0, 51.9, 34.6, 0.8, 23, 48, 34],
+  "Aaron Gordon": [2015, "ORL", 47, 5.2, 3.6, 0.7, 0.4, 0.5, 51.7, 27.1, 1, 19, 25, 57],
+  "Mario Hezonja": [2016, "ORL", 79, 6.1, 2.2, 1.4, 0.5, 0.2, 54.1, 34.9, 2.4, 20, 35, 47],
+  "Evan Fournier": [2013, "DEN", 38, 5.3, 0.9, 1.2, 0.5, 0, 59.7, 40.7, 1.4, 20, 57, 25],
+  "Jason Smith": [2008, "PHI", 76, 4.5, 3, 0.3, 0.3, 0.7, 49.1, 28.6, 0.2, 21, 40, 42],
+  "Channing Frye": [2006, "NYK", 65, 12.3, 5.8, 0.8, 0.5, 0.7, 54.1, 33.3, 0.1, 22, 23, 59],
+  "Jahlil Okafor": [2016, "PHI", 53, 17.5, 7, 1.2, 0.4, 1.2, 53.6, 16.7, 0.1, 20, 10, 72],
+  "Nerlens Noel": [2015, "PHI", 75, 9.9, 8.1, 1.7, 1.8, 1.9, 49.3, null, null, 20, 18, 64],
+  "Tony Wroten": [2013, "MEM", 35, 2.6, 0.8, 1.2, 0.2, 0.1, 46.1, 25, 0.5, 19, 56, 26],
+  "Robert Covington": [2015, "PHI", 70, 13.5, 4.5, 1.5, 1.4, 0.4, 55.4, 37.4, 6.4, 24, 18, 64],
+  "Isaiah Canaan": [2014, "HOU", 22, 4.6, 1.1, 1, 0.4, 0.2, 50.6, 32.7, 2.5, 22, 54, 28],
+  "Hollis Thompson": [2014, "PHI", 77, 6, 3.2, 0.9, 0.7, 0.2, 57, 40.1, 2.2, 22, 19, 63],
+  "Nik Stauskas": [2015, "SAC", 73, 4.4, 1.2, 0.9, 0.3, 0.2, 49.2, 32.2, 2, 21, 29, 53],
+  "Jerami Grant": [2015, "PHI", 65, 6.3, 3, 1.2, 0.6, 1, 47, 31.4, 2.4, 20, 18, 64],
+  "Kendall Marshall": [2013, "PHO", 48, 3, 0.9, 3, 0.5, 0.1, 45.5, 31.5, 1.5, 21, 25, 57],
+  "Eric Bledsoe": [2011, "LAC", 81, 6.7, 2.8, 3.6, 1.1, 0.3, 49.9, 27.6, 1.4, 21, 32, 50],
+  "Brandon Knight": [2012, "DET", 66, 12.8, 3.2, 3.8, 0.7, 0.2, 51.1, 38, 4.2, 20, 25, 41],
+  "Markieff Morris": [2012, "PHO", 63, 7.4, 4.4, 1, 0.7, 0.7, 48.4, 34.7, 2, 22, 33, 33],
+  "P.J. Tucker": [2013, "PHO", 79, 6.4, 4.4, 1.4, 0.8, 0.2, 52.5, 31.4, 0.9, 27, 25, 57],
+  "Alex Len": [2014, "PHO", 42, 2, 2.4, 0.1, 0.1, 0.4, 46.9, null, null, 20, 48, 34],
+  "Devin Booker": [2016, "PHO", 76, 13.8, 2.5, 2.6, 0.6, 0.3, 53.5, 34.3, 3.8, 19, 23, 59],
+  "Jon Leuer": [2012, "MIL", 46, 4.7, 2.6, 0.5, 0.3, 0.4, 53.6, 33.3, 0.2, 22, 31, 35],
+  "T.J. Warren": [2015, "PHO", 40, 6.1, 2.1, 0.6, 0.5, 0.2, 55.1, 23.8, 0.5, 21, 39, 43],
+  "Mirza Teletovic": [2013, "BRK", 53, 3.5, 1.8, 0.4, 0.2, 0.2, 49.5, 34.3, 2, 27, 49, 33],
+  "Damian Lillard": [2013, "POR", 82, 19, 3.1, 6.5, 0.9, 0.2, 54.6, 36.8, 6.1, 22, 33, 49],
+  "Meyers Leonard": [2013, "POR", 69, 5.5, 3.7, 0.5, 0.2, 0.6, 59.6, 42.9, 0.1, 20, 33, 49],
+  "CJ McCollum": [2014, "POR", 38, 5.3, 1.3, 0.7, 0.4, 0.1, 52.1, 37.5, 2.1, 22, 54, 28],
+  "Brian Roberts": [2013, "NOH", 78, 7.1, 1.2, 2.8, 0.5, 0, 50.9, 38.6, 2, 27, 27, 55],
+  "Noah Vonleh": [2015, "CHO", 25, 3.3, 3.4, 0.2, 0.2, 0.4, 47.5, 38.5, 0.5, 19, 33, 49],
+  "LaMarcus Aldridge": [2007, "POR", 63, 9, 5, 0.4, 0.3, 1.2, 53.3, 0, 0, 21, 32, 50],
+  "Danny Green": [2010, "CLE", 20, 2, 0.9, 0.3, 0.3, 0.2, 48, 27.3, 1.1, 22, 61, 21],
+  "Patty Mills": [2011, "POR", 64, 5.5, 0.8, 1.7, 0.4, 0, 50.6, 35.3, 2.1, 22, 48, 34],
+  "Kyle Anderson": [2015, "SAS", 33, 2.2, 2.2, 0.8, 0.5, 0.2, 38.9, 27.3, 0.3, 21, 55, 27],
+  "Gordon Hayward": [2011, "UTA", 72, 5.4, 1.9, 1.1, 0.4, 0.3, 57.8, 47.3, 1, 20, 39, 43],
+  "Derrick Favors": [2011, "NJN", 78, 6.8, 5.3, 0.5, 0.4, 0.9, 54.2, null, null, 19, 24, 58],
+  "Rudy Gobert": [2014, "UTA", 45, 2.3, 3.4, 0.2, 0.2, 0.9, 50.7, null, null, 21, 25, 57],
+  "Alec Burks": [2012, "UTA", 59, 7.2, 2.2, 0.9, 0.5, 0.1, 50.6, 33.3, 0.8, 20, 36, 30],
+  "Trevor Booker": [2011, "WAS", 65, 5.3, 3.9, 0.5, 0.4, 0.6, 58.2, 0, 0, 23, 23, 59],
+  "Trey Burke": [2014, "UTA", 70, 12.8, 3, 5.7, 0.6, 0.1, 47.3, 33, 4.8, 21, 25, 57],
+  "Trey Lyles": [2016, "UTA", 80, 6.1, 3.7, 0.7, 0.3, 0.2, 51.7, 38.3, 1.6, 20, 40, 42],
+  "Rodney Hood": [2015, "UTA", 50, 8.7, 2.3, 1.7, 0.6, 0.2, 52.9, 36.5, 3.4, 22, 38, 44],
+  "Joe Ingles": [2015, "UTA", 79, 5, 2.2, 2.3, 0.9, 0.1, 53.3, 35.6, 2.6, 27, 38, 44],
+  "Raul Neto": [2016, "UTA", 81, 5.9, 1.5, 2.1, 0.8, 0, 53, 39.5, 2, 23, 40, 42],
+  "John Wall": [2011, "WAS", 69, 16.4, 4.6, 8.3, 1.8, 0.5, 49.4, 29.6, 1.7, 20, 23, 59],
+  "Bradley Beal": [2013, "WAS", 56, 13.9, 3.8, 2.4, 0.9, 0.5, 51.5, 38.6, 4.2, 19, 29, 53],
+  "Kris Humphries": [2005, "UTA", 67, 4.1, 2.9, 0.6, 0.4, 0.3, 41.9, 33.3, 0.1, 19, 26, 56],
+  "Otto Porter Jr.": [2014, "WAS", 37, 2.1, 1.5, 0.3, 0.2, 0, 40.5, 19, 0.6, 20, 44, 38],
+  "Ramon Sessions": [2009, "MIL", 79, 12.4, 3.4, 5.7, 1.1, 0.1, 52.5, 17.6, 0.4, 22, 34, 48],
+  "Garrett Temple": [2010, "SAS", 27, 5, 1.1, 0.8, 0.5, 0.2, 55.3, 35.1, 1.4, 23, 50, 32],
+  "Kelly Oubre Jr.": [2016, "WAS", 63, 3.7, 2.1, 0.2, 0.3, 0.1, 50.7, 31.6, 1.3, 20, 41, 41],
+  "Shaun Livingston": [2005, "LAC", 30, 7.4, 3, 5, 1.1, 0.4, 46.1, 0, 0.1, 19, 37, 45],
+  "Festus Ezeli": [2013, "GSW", 78, 2.4, 4, 0.3, 0.3, 0.9, 46.7, null, null, 23, 47, 35],
+  "Marreese Speights": [2009, "PHI", 79, 7.7, 3.7, 0.4, 0.3, 0.7, 54.3, 25, 0.1, 21, 41, 41],
+  "Brandon Rush": [2009, "IND", 75, 8.1, 3.1, 0.9, 0.5, 0.5, 50.5, 37.3, 2.8, 23, 36, 46],
+  "Matthew Dellavedova": [2014, "CLE", 72, 4.7, 1.7, 2.6, 0.5, 0.1, 53.4, 36.8, 2.2, 23, 33, 49],
+  "Jeremy Lamb": [2013, "OKC", 23, 3.1, 0.8, 0.2, 0.1, 0.1, 47.9, 30, 1.3, 20, 60, 22],
+  "Frank Kaminsky": [2016, "CHO", 81, 7.5, 4.1, 1.2, 0.5, 0.5, 51.3, 33.7, 2.5, 22, 48, 34],
+  "Justise Winslow": [2016, "MIA", 78, 6.4, 5.2, 1.5, 0.9, 0.3, 48.9, 27.6, 1.5, 19, 48, 34],
+  "Josh McRoberts": [2009, "IND", 33, 2.4, 2.2, 0.5, 0.4, 0.5, 45.1, 0, 0.3, 21, 36, 46],
+  "Tyler Johnson": [2015, "MIA", 32, 5.9, 2.5, 1.3, 1, 0.3, 50.6, 37.5, 1.5, 22, 37, 45],
+  "Willie Cauley-Stein": [2016, "SAC", 66, 7, 5.3, 0.6, 0.7, 1, 58.8, 0, 0, 22, 33, 49],
+  "Marco Belinelli": [2008, "GSW", 33, 2.9, 0.4, 0.5, 0.2, 0, 49, 39, 1.2, 21, 48, 34],
+  "Omri Casspi": [2010, "SAC", 77, 10.3, 4.5, 1.2, 0.7, 0.2, 52.9, 36.9, 2.6, 21, 25, 57],
+  "Ben McLemore": [2014, "SAC", 82, 8.8, 2.9, 1, 0.5, 0.2, 48.5, 32, 3.6, 20, 28, 54],
+  "Kosta Koufos": [2009, "UTA", 48, 4.7, 2.9, 0.4, 0.3, 0.6, 54, null, null, 19, 48, 34],
+  "James Johnson": [2010, "CHI", 65, 3.9, 2, 0.7, 0.3, 0.7, 53.2, 32.6, 0.7, 22, 41, 41],
+  "Cory Joseph": [2012, "SAS", 29, 2, 0.9, 1.2, 0.2, 0.1, 37.4, 20, 0.5, 20, 50, 16],
+  "Terrence Ross": [2013, "TOR", 73, 6.4, 2, 0.7, 0.6, 0.2, 49.1, 33.2, 2.7, 21, 34, 48],
+  "Bismack Biyombo": [2012, "CHA", 63, 5.2, 5.8, 0.4, 0.3, 1.8, 48, null, null, 19, 7, 59],
+  "J.J. Barea": [2007, "DAL", 33, 2.4, 0.8, 0.7, 0, 0, 44, 28.6, 0.6, 22, 67, 15],
+  "Charlie Villanueva": [2006, "TOR", 81, 13, 6.4, 1.1, 0.7, 0.8, 52.1, 32.7, 2.6, 21, 27, 55],
+  "Domantas Sabonis": [2017, "OKC", 81, 5.9, 3.6, 1, 0.5, 0.4, 46.9, 32.1, 2, 20, 47, 35],
+  "Josh Richardson": [2016, "MIA", 52, 6.6, 2.1, 1.4, 0.7, 0.5, 56.9, 46.1, 2.2, 22, 48, 34],
+  "E'Twaun Moore": [2012, "BOS", 38, 2.9, 0.9, 0.9, 0.3, 0.1, 47.4, 37.8, 1.2, 22, 39, 27],
+  "Tim Frazier": [2016, "POR", 51, 5.1, 2.2, 3.2, 0.6, 0, 49.9, 33.3, 0.9, 25, 44, 38],
+  "Dante Cunningham": [2010, "POR", 63, 3.9, 2.5, 0.2, 0.4, 0.3, 51.7, 0, 0, 22, 50, 32],
+  "Dante Exum": [2015, "UTA", 82, 4.8, 1.6, 2.4, 0.5, 0.2, 45.7, 31.4, 3.2, 19, 38, 44],
+  "Jayson Tatum": [2018, "BOS", 80, 13.9, 5, 1.6, 1, 0.7, 58.6, 43.4, 3, 19, 55, 27],
+  "Jaylen Brown": [2017, "BOS", 78, 6.6, 2.8, 0.8, 0.4, 0.2, 53.9, 34.1, 1.7, 20, 53, 29],
+  "Lonzo Ball": [2018, "LAL", 52, 10.2, 6.9, 7.2, 1.7, 0.8, 44.4, 30.5, 5.7, 20, 35, 47],
+  "Brandon Ingram": [2017, "LAL", 79, 9.4, 4, 2.1, 0.6, 0.5, 47.4, 29.4, 2.4, 19, 26, 56],
+  "Ivica Zubac": [2017, "LAL", 38, 7.5, 4.2, 0.8, 0.4, 0.9, 54.7, 0, 0.1, 19, 26, 56],
+  "Pascal Siakam": [2017, "TOR", 55, 4.2, 3.4, 0.3, 0.5, 0.8, 52.3, 14.3, 0.1, 22, 51, 31],
+  "Joel Embiid": [2017, "PHI", 31, 20.2, 7.8, 2.1, 0.9, 2.5, 58.4, 36.7, 3.2, 22, 28, 54],
+  "Ben Simmons": [2018, "PHI", 81, 15.8, 8.1, 8.2, 1.7, 0.9, 55.7, 0, 0.1, 21, 52, 30],
+  "De'Aaron Fox": [2018, "SAC", 73, 11.6, 2.8, 4.4, 1, 0.3, 47.8, 30.7, 2.1, 20, 27, 55],
+  "Buddy Hield": [2017, "NOP", 82, 10.6, 3.3, 1.5, 0.5, 0.1, 54.1, 39.1, 4.6, 24, 34, 48],
+  "Bogdan Bogdanovic": [2018, "SAC", 78, 11.8, 2.9, 3.3, 0.9, 0.2, 55.6, 39.2, 4.2, 25, 27, 55],
+  "Lauri Markkanen": [2018, "CHI", 68, 15.2, 7.5, 1.2, 0.6, 0.6, 55.2, 36.2, 5.9, 20, 27, 55],
+  "Kris Dunn": [2017, "MIN", 78, 3.8, 2.1, 2.4, 1, 0.5, 43.2, 28.8, 0.9, 22, 31, 51],
+  "Wendell Carter Jr.": [2019, "CHI", 44, 10.3, 7, 1.8, 0.6, 1.3, 54.1, 18.8, 0.7, 19, 22, 60],
+  "Justin Holiday": [2015, "GSW", 59, 4.3, 1.2, 0.8, 0.7, 0.2, 49.8, 32.1, 1.8, 25, 67, 15],
+  "Wayne Selden Jr.": [2018, "MEM", 35, 9.3, 1.6, 1.9, 0.5, 0.1, 55.1, 40.2, 3.5, 23, 22, 60],
+  "Tyler Ulis": [2017, "PHO", 61, 7.3, 1.6, 3.7, 0.8, 0.1, 47.4, 26.6, 1.3, 21, 24, 58],
+  "Alex Caruso": [2018, "LAL", 37, 3.6, 1.8, 2, 0.6, 0.3, 51.9, 30.2, 1.2, 23, 35, 47],
+  "Donovan Mitchell": [2018, "UTA", 79, 20.5, 3.7, 3.7, 1.5, 0.3, 54.1, 34, 7, 21, 48, 34],
+  "Fred VanVleet": [2017, "TOR", 37, 2.9, 1.1, 0.9, 0.4, 0.1, 44.3, 37.9, 0.8, 22, 51, 31],
+  "OG Anunoby": [2018, "TOR", 74, 5.9, 2.5, 0.7, 0.7, 0.2, 58.7, 37.1, 2.7, 20, 59, 23],
+  "Chris Boucher": [2019, "TOR", 28, 3.3, 2, 0.1, 0.2, 0.9, 56.3, 32.4, 1.3, 26, 58, 24],
+  "Norman Powell": [2016, "TOR", 49, 5.6, 2.3, 1, 0.6, 0.2, 54.1, 40.4, 1.8, 22, 56, 26],
+  "Terence Davis": [2020, "TOR", 72, 7.5, 3.3, 1.6, 0.5, 0.2, 58.8, 38.8, 3.4, 22, 53, 19],
+  "Matt Thomas": [2020, "TOR", 41, 4.9, 1.5, 0.5, 0.2, 0, 65, 47.5, 2.4, 25, 53, 19],
+  "Trae Young": [2019, "ATL", 81, 19.1, 3.7, 8.1, 0.9, 0.2, 53.9, 32.4, 6, 20, 29, 53],
+  "John Collins": [2018, "ATL", 74, 10.5, 7.3, 1.3, 0.6, 1.1, 62, 34, 0.6, 20, 24, 58],
+  "Mikal Bridges": [2019, "PHO", 82, 8.3, 3.2, 2.1, 1.6, 0.5, 55.6, 33.5, 3.8, 22, 19, 63],
+  "Deandre Ayton": [2019, "PHO", 71, 16.3, 10.3, 1.8, 0.9, 0.9, 60.8, 0, 0.1, 20, 19, 63],
+  "RJ Barrett": [2020, "NYK", 56, 14.3, 5, 2.6, 1, 0.3, 47.9, 32, 3.5, 19, 21, 45],
+  "Mitchell Robinson": [2019, "NYK", 66, 7.3, 6.4, 0.6, 0.8, 2.4, 69.2, null, null, 20, 17, 65],
+  "Immanuel Quickley": [2021, "NYK", 64, 11.4, 2.1, 2, 0.5, 0.2, 55.7, 38.9, 4.7, 21, 41, 31],
+  "Luka Doncic": [2019, "DAL", 72, 21.2, 7.8, 6, 1.1, 0.3, 54.5, 32.7, 7.1, 19, 33, 49],
+  "Ja Morant": [2020, "MEM", 67, 17.8, 3.9, 7.3, 0.9, 0.3, 55.6, 33.5, 2.7, 20, 34, 39],
+  "Bam Adebayo": [2018, "MIA", 69, 6.9, 5.5, 1.5, 0.5, 0.6, 57, 0, 0.1, 20, 44, 38],
+  "Michael Porter Jr.": [2020, "DEN", 55, 9.3, 4.7, 0.8, 0.5, 0.5, 61.7, 42.2, 2.7, 21, 46, 27],
+  "Monte Morris": [2019, "DEN", 82, 10.4, 2.4, 3.6, 0.9, 0, 57.7, 41.4, 2.8, 23, 54, 28],
+  "Jalen Brunson": [2019, "DAL", 73, 9.3, 2.3, 3.2, 0.5, 0.1, 54.9, 34.8, 2.5, 22, 33, 49],
+  "Dorian Finney-Smith": [2017, "DAL", 81, 4.3, 2.7, 0.8, 0.6, 0.3, 48.6, 29.3, 2.4, 23, 33, 49],
+  "Desmond Bane": [2021, "MEM", 68, 9.2, 3.1, 1.7, 0.6, 0.2, 60, 43.2, 4, 22, 38, 34],
+  "Jaren Jackson Jr.": [2019, "MEM", 58, 13.8, 4.7, 1.1, 0.9, 1.4, 59.1, 35.9, 2.4, 19, 33, 49],
+  "Tyler Herro": [2020, "MIA", 55, 13.5, 4.1, 2.2, 0.6, 0.2, 55, 38.9, 5.4, 20, 44, 29],
+  "LaMelo Ball": [2021, "CHO", 51, 15.7, 5.9, 6.1, 1.6, 0.4, 53.9, 35.2, 5.1, 19, 33, 39],
+  "Miles Bridges": [2019, "CHO", 80, 7.5, 4, 1.2, 0.7, 0.6, 54.8, 32.5, 2.5, 20, 39, 43],
+  "Terry Rozier": [2016, "BOS", 39, 1.8, 1.6, 0.9, 0.2, 0, 32.6, 22.2, 0.7, 21, 48, 34],
+  "Kyle Kuzma": [2018, "LAL", 77, 16.1, 6.3, 1.8, 0.6, 0.4, 54.9, 36.6, 5.6, 22, 35, 47],
+  "Daniel Gafford": [2020, "CHI", 43, 5.1, 2.5, 0.5, 0.3, 1.3, 68.6, null, null, 21, 22, 43],
+  "Malik Monk": [2018, "CHO", 63, 6.7, 1, 1.4, 0.3, 0.1, 47.7, 34.2, 3.9, 19, 36, 46],
+  "Talen Horton-Tucker": [2021, "LAL", 65, 9, 2.6, 2.8, 1, 0.3, 53.6, 28.2, 2, 20, 42, 30],
+  "Austin Reaves": [2022, "LAL", 61, 7.3, 3.2, 1.8, 0.5, 0.3, 60, 31.7, 2.7, 23, 33, 49],
+  "Jamal Murray": [2017, "DEN", 82, 9.9, 2.6, 2.1, 0.6, 0.3, 51.8, 33.4, 4.2, 19, 40, 42],
+  "Tyrese Maxey": [2021, "PHI", 61, 8, 1.7, 2, 0.4, 0.2, 53.1, 30.1, 1.7, 20, 49, 23],
+  "Darius Garland": [2020, "CLE", 59, 12.3, 1.9, 3.9, 0.7, 0.1, 49.8, 35.5, 5, 20, 19, 46],
+  "Evan Mobley": [2022, "CLE", 69, 15, 8.3, 2.5, 0.8, 1.7, 54.9, 25, 1.3, 20, 44, 38],
+  "Jarrett Allen": [2018, "BRK", 72, 8.2, 5.4, 0.7, 0.4, 1.2, 63.6, 33.3, 0.2, 19, 28, 54],
+  "Nic Claxton": [2021, "BRK", 32, 6.6, 5.2, 0.9, 0.7, 1.3, 61.2, 20, 0.2, 21, 48, 24],
+  "Spencer Dinwiddie": [2015, "DET", 34, 4.3, 1.4, 3.1, 0.6, 0.2, 39.4, 18.5, 1.9, 21, 32, 50],
+  "Cameron Johnson": [2020, "PHO", 57, 8.8, 3.3, 1.2, 0.6, 0.4, 58.6, 39, 4.8, 23, 34, 39],
+  "Tyrese Haliburton": [2021, "SAC", 58, 13, 3, 5.3, 1.3, 0.5, 58.5, 40.9, 5.1, 20, 31, 41],
+  "Josh Hart": [2018, "LAL", 63, 7.9, 4.2, 1.3, 0.7, 0.3, 59.6, 39.6, 3.1, 22, 35, 47],
+  "P.J. Washington": [2020, "CHO", 58, 12.2, 5.4, 2.1, 0.9, 0.8, 54.7, 37.4, 4, 21, 23, 42],
+  "Dereck Lively II": [2024, "DAL", 55, 8.8, 6.9, 1.1, 0.7, 1.4, 72.8, 0, 0, 19, 50, 32],
+  "Zion Williamson": [2020, "NOP", 24, 22.5, 6.3, 2.1, 0.7, 0.4, 61.6, 42.9, 0.6, 19, 30, 42],
+  "Herb Jones": [2022, "NOP", 78, 9.5, 3.8, 2.1, 1.7, 0.8, 57.3, 33.7, 2.2, 23, 36, 46],
+  "Coby White": [2020, "CHI", 65, 13.2, 3.5, 2.7, 0.8, 0.1, 50.6, 35.4, 5.8, 19, 22, 43],
+  "Shai Gilgeous-Alexander": [2019, "LAC", 82, 10.8, 2.8, 3.3, 1.2, 0.5, 55.4, 36.7, 1.7, 20, 48, 34],
+  "Anthony Edwards": [2021, "MIN", 72, 19.3, 4.7, 2.9, 1.1, 0.5, 52.3, 32.9, 7.2, 19, 23, 49],
+  "Victor Wembanyama": [2024, "SAS", 71, 21.4, 10.6, 3.9, 1.2, 3.6, 56.5, 32.5, 5.5, 20, 22, 60],
+  "Paolo Banchero": [2023, "ORL", 72, 20, 6.9, 3.7, 0.8, 0.5, 52.9, 29.8, 4, 20, 34, 48],
+  "Derrick White": [2019, "SAS", 67, 9.9, 3.7, 3.9, 1, 0.7, 55.5, 33.8, 2.1, 24, 48, 34],
+  "Jalen Williams": [2023, "OKC", 75, 14.1, 4.5, 3.3, 1.4, 0.5, 60.1, 35.6, 2.7, 21, 40, 42],
+  "Chet Holmgren": [2024, "OKC", 82, 16.5, 7.9, 2.4, 0.6, 2.3, 63.2, 37, 4.3, 21, 57, 25],
+  "Rui Hachimura": [2020, "WAS", 48, 13.5, 6.1, 1.8, 0.8, 0.2, 53.5, 28.7, 1.8, 21, 25, 47],
+  "Jaden McDaniels": [2021, "MIN", 63, 6.8, 3.7, 1.1, 0.6, 1, 55.2, 36.4, 3.1, 20, 23, 49],
+  "Franz Wagner": [2022, "ORL", 79, 15.2, 4.5, 2.9, 0.9, 0.4, 55.9, 35.4, 3.4, 20, 22, 60],
+  "Jalen Suggs": [2022, "ORL", 48, 11.8, 3.6, 4.4, 1.2, 0.4, 45.5, 21.4, 4.1, 20, 22, 60],
+  "Devin Vassell": [2021, "SAS", 62, 5.5, 2.8, 0.9, 0.7, 0.3, 52.4, 34.7, 2.4, 20, 33, 39],
+  "Cade Cunningham": [2022, "DET", 64, 17.4, 5.5, 5.6, 1.2, 0.7, 50.4, 31.4, 5.7, 20, 23, 59],
+  "Jalen Duren": [2023, "DET", 67, 9.1, 8.9, 1.1, 0.7, 0.9, 65.5, 0, 0, 19, 17, 65],
+  "Ausar Thompson": [2024, "DET", 63, 8.8, 6.4, 1.9, 1.1, 0.9, 52.2, 18.6, 1.8, 21, 14, 68],
+  "Malik Beasley": [2017, "DEN", 22, 3.8, 0.8, 0.5, 0.3, 0, 53.6, 32.1, 1.3, 20, 40, 42],
+  "Stephon Castle": [2025, "SAS", 81, 14.7, 3.7, 4.1, 0.9, 0.3, 52.2, 28.5, 4.1, 20, 34, 48],
+  "Isaiah Hartenstein": [2019, "HOU", 28, 1.9, 1.7, 0.5, 0.3, 0.4, 56.2, 33.3, 0.2, 20, 53, 29],
+  "Christian Braun": [2023, "DEN", 76, 4.7, 2.4, 0.8, 0.5, 0.2, 56.8, 35.4, 1.3, 21, 53, 29],
+  "Alperen Sengun": [2022, "HOU", 72, 9.6, 5.5, 2.6, 0.8, 0.9, 55.2, 24.8, 1.6, 19, 20, 62],
+  "Amen Thompson": [2024, "HOU", 62, 9.5, 6.6, 2.6, 1.3, 0.6, 57.6, 13.8, 0.9, 21, 41, 41],
+  "Jalen Green": [2022, "HOU", 67, 17.3, 3.4, 2.6, 0.7, 0.3, 54.7, 34.3, 6.8, 19, 20, 62],
+  "Cooper Flagg": [2026, "DAL", 70, 21, 6.7, 4.5, 1.2, 0.9, 54.8, 29.5, 3.5, 19, 26, 56],
+  "Jalen Johnson": [2022, "ATL", 22, 2.4, 1.2, 0.1, 0.1, 0.1, 59, 23.1, 0.6, 20, 43, 39],
+  "Nickeil Alexander-Walker": [2020, "NOP", 47, 5.7, 1.8, 1.9, 0.4, 0.2, 47.3, 34.6, 2.8, 21, 30, 42],
+  "Dyson Daniels": [2023, "NOP", 59, 3.8, 3.2, 2.3, 0.7, 0.2, 50.3, 31.4, 1.5, 19, 42, 40],
+  "Onyeka Okongwu": [2021, "ATL", 50, 4.6, 3.3, 0.4, 0.5, 0.7, 65.5, 0, 0.1, 20, 41, 31],
+  "Aaron Wiggins": [2022, "OKC", 50, 8.3, 3.6, 1.4, 0.6, 0.2, 55.6, 30.4, 2.8, 23, 24, 58],
+  "Luguentz Dort": [2020, "OKC", 36, 6.8, 2.3, 0.8, 0.9, 0.1, 50.6, 29.7, 2.8, 20, 44, 28],
+  "Payton Pritchard": [2021, "BOS", 66, 7.7, 2.4, 1.8, 0.6, 0.1, 58.2, 41.1, 3.8, 23, 36, 36],
+  "Neemias Queta": [2024, "BOS", 28, 5.5, 4.4, 0.7, 0.5, 0.8, 66.2, null, null, 24, 64, 18],
+  "Sam Hauser": [2022, "BOS", 26, 2.5, 1.1, 0.4, 0, 0.1, 65, 43.2, 1.7, 24, 51, 31],
+  "Jordan Walsh": [2025, "BOS", 52, 1.6, 1.3, 0.4, 0.2, 0.2, 46.4, 27.3, 1.1, 20, 61, 21],
+  "Luka Garza": [2022, "DET", 32, 5.8, 3.1, 0.6, 0.3, 0.2, 53.5, 32.7, 1.5, 23, 23, 59],
+  "Naji Marshall": [2021, "NOP", 32, 7.7, 4.6, 2.8, 0.8, 0.3, 50.8, 34.9, 2.6, 23, 31, 41],
+  "Santi Aldama": [2022, "MEM", 32, 4.1, 2.7, 0.7, 0.2, 0.3, 45.2, 12.5, 1.5, 21, 56, 26],
+  "Zaccharie Risacher": [2025, "ATL", 75, 12.6, 3.6, 1.2, 0.7, 0.5, 55.8, 35.5, 4.6, 19, 40, 42],
+  "Kon Knueppel": [2026, "CHO", 81, 18.5, 5.3, 3.4, 0.7, 0.2, 63.3, 42.5, 7.9, 20, 44, 38],
+  "Brandon Miller": [2024, "CHO", 74, 17.3, 4.3, 2.4, 0.9, 0.6, 55.2, 37.3, 6.7, 21, 21, 61],
+  "Naz Reid": [2020, "MIN", 30, 9, 4.1, 1.2, 0.6, 0.7, 50.5, 33, 3.2, 20, 19, 45],
+  "Grayson Allen": [2019, "UTA", 38, 5.6, 0.6, 0.7, 0.2, 0.2, 51.6, 32.3, 2.6, 23, 50, 32],
+  "Moussa Diabate": [2023, "LAC", 22, 2.7, 2.3, 0.2, 0.3, 0.4, 54.6, 50, 0.1, 21, 44, 38],
+  "Ryan Kalkbrenner": [2026, "CHO", 69, 7.6, 5.5, 0.8, 0.5, 1.5, 76.2, 0, 0.1, 24, 44, 38],
+  "Caleb Wilson": [2027, "CHI", 10, 18.9, 6.2, 1.9, 1.8, 0.9, 52.5, 32.4, 7.1, 20, 9, 14],
+  "Matas Buzelis": [2025, "CHI", 80, 8.6, 3.5, 1, 0.4, 0.9, 57.1, 36.1, 3.3, 20, 39, 43],
+  "Josh Giddey": [2022, "OKC", 54, 12.5, 7.8, 6.4, 0.9, 0.4, 47.8, 26.3, 3.9, 19, 24, 58],
+  "Peyton Watson": [2023, "DEN", 23, 3.3, 1.6, 0.5, 0.1, 0.5, 55.3, 42.9, 0.6, 20, 53, 29],
+  "Meleek Thomas": [2027, "CLE", 19, 12.3, 2.6, 1.8, 1.3, 0.2, 59.6, 44, 5.3, 20, 10, 14],
+  "Jabari Smith Jr.": [2023, "HOU", 79, 12.8, 7.2, 1.3, 0.5, 0.9, 51.4, 30.7, 4.9, 19, 22, 60],
+  "Ayo Dosunmu": [2022, "CHI", 77, 8.8, 2.8, 3.3, 0.8, 0.4, 59.6, 37.6, 2.4, 22, 46, 36],
+  "Jonathan Kuminga": [2022, "GSW", 70, 9.3, 3.3, 0.9, 0.4, 0.3, 60, 33.6, 2.1, 19, 53, 29],
+  "Donte DiVincenzo": [2019, "MIL", 27, 4.9, 2.4, 1.1, 0.5, 0.2, 50.7, 26.5, 3.1, 22, 60, 22],
+  "Dylan Harper": [2026, "SAS", 69, 11.8, 3.4, 3.9, 0.8, 0.3, 57.4, 34.3, 2.6, 19, 62, 20],
+  "Julian Champagnie": [2024, "SAS", 74, 6.8, 2.8, 1.4, 0.6, 0.6, 57, 36.5, 3.7, 22, 22, 60],
+  "Keyonte George": [2024, "UTA", 75, 13, 2.8, 4.4, 0.5, 0.1, 53.3, 33.4, 5.9, 20, 31, 51],
+  "Darryn Peterson": [2027, "UTA", 25, 16.4, 4.2, 4, 1.2, 0.9, 53, 31.6, 5.4, 20, 7, 18],
+  "Ace Bailey": [2026, "UTA", 72, 13.8, 4.2, 1.8, 0.8, 0.7, 53.3, 34.4, 5.5, 19, 22, 60],
+  "Walker Kessler": [2023, "UTA", 74, 9.2, 8.4, 0.9, 0.4, 2.3, 70.2, 33.3, 0, 21, 37, 45],
+  "Quentin Grimes": [2022, "NYK", 46, 6, 2, 1, 0.7, 0.2, 56.5, 38.1, 4.1, 21, 37, 45],
+  "Ziaire Williams": [2022, "MEM", 62, 8.1, 2.1, 1, 0.6, 0.2, 55.9, 31.4, 3.9, 20, 56, 26],
+  "Sandro Mamukelashvili": [2022, "MIL", 41, 3.8, 2, 0.5, 0.2, 0.2, 61.8, 42.3, 1.3, 22, 51, 31],
+  "Collin Sexton": [2019, "CLE", 82, 16.7, 2.9, 3, 0.5, 0.1, 52, 40.2, 3.6, 20, 19, 63],
+  "Scottie Barnes": [2022, "TOR", 74, 15.3, 7.5, 3.5, 1.1, 0.7, 55.2, 30.1, 2.6, 20, 48, 34],
+  "Jakob Poeltl": [2017, "TOR", 54, 3.1, 3.1, 0.2, 0.3, 0.4, 58.9, null, null, 21, 51, 31],
+  "Collin Murray-Boyles": [2026, "TOR", 57, 8.5, 5, 1.9, 0.9, 0.9, 62.1, 34, 0.9, 20, 46, 36],
+  "Davion Mitchell": [2022, "SAC", 75, 11.5, 2.2, 4.2, 0.7, 0.3, 48.9, 31.6, 4.3, 23, 30, 52],
+  "Bobby Portis Jr.": [2016, "CHI", 62, 7, 5.4, 0.8, 0.4, 0.4, 46.9, 30.8, 0.8, 20, 42, 40],
+  "Pelle Larsson": [2025, "MIA", 55, 4.6, 1.7, 1.2, 0.6, 0.1, 54.6, 33.7, 1.7, 23, 37, 45],
+  "Deni Avdija": [2021, "WAS", 54, 6.3, 4.9, 1.2, 0.6, 0.3, 51.5, 31.5, 3.1, 20, 34, 38],
+  "Donovan Clingan": [2025, "POR", 67, 6.5, 7.9, 1.1, 0.5, 1.6, 57.4, 28.6, 0.7, 20, 36, 46],
+  "V.J. Edgecombe": [2026, "PHI", 75, 16, 5.6, 4.2, 1.4, 0.5, 54, 35.4, 5.6, 20, 45, 37],
+  "Anfernee Simons": [2019, "POR", 20, 3.8, 0.7, 0.7, 0.1, 0, 53.5, 34.5, 1.5, 19, 53, 29],
+  "AJ Dybantsa": [2027, "WAS", 20, 17.4, 7.6, 3, 1.1, 0.5, 51.2, 28.4, 3.7, 20, 9, 15],
+  "Kyshawn George": [2025, "WAS", 68, 8.7, 4.2, 2.5, 1, 0.7, 50.3, 32.2, 5.2, 21, 18, 64],
+  "Alexandre Sarr": [2025, "WAS", 67, 13, 6.5, 2.4, 0.7, 1.5, 48.2, 30.8, 5.1, 19, 18, 64],
+  "Justin Champagnie": [2022, "TOR", 36, 2.3, 2, 0.3, 0.2, 0.1, 57.1, 35.7, 0.8, 20, 48, 34],
+  "Darius Acuff Jr.": [2027, "SAC", 23, 25.1, 3.7, 6.9, 0.8, 0.3, 50.8, 32.1, 9.1, 20, 3, 20],
+  "Maxime Raynaud": [2026, "SAC", 74, 12.5, 7.5, 1.4, 0.5, 0.5, 61.9, 32.4, 1, 22, 22, 60],
+  "Precious Achiuwa": [2021, "MIA", 61, 5, 3.4, 0.5, 0.3, 0.5, 55, 0, 0, 21, 40, 32],
+  "Duncan Robinson": [2020, "MIA", 73, 13.5, 3.2, 1.4, 0.5, 0.3, 68.4, 44.6, 8.3, 25, 44, 29],
+  "Daniss Jenkins": [2026, "DET", 72, 9.3, 2.3, 3.9, 0.9, 0.2, 52.5, 37.4, 2.7, 24, 60, 22],
+  "Paul Reed": [2021, "PHI", 26, 3.4, 2.3, 0.5, 0.4, 0.5, 54, 0, 0.2, 21, 49, 23],
+  "Yaxel Lendeborg": [2027, "GSW", 23, 19.2, 7.6, 3.8, 1, 0.7, 57.1, 35.3, 5, 24, 13, 10],
+  "Brandin Podziemski": [2024, "GSW", 74, 9.2, 5.8, 3.7, 0.8, 0.2, 54, 38.5, 3.2, 20, 46, 36],
+  "Ajay Mitchell": [2025, "OKC", 36, 6.5, 1.9, 1.8, 0.7, 0.1, 58.7, 38.3, 1.7, 22, 68, 14],
+  "Cason Wallace": [2024, "OKC", 82, 6.8, 2.3, 1.5, 0.9, 0.5, 61.2, 41.9, 2.9, 20, 57, 25],
+  "Jared McCain": [2025, "PHI", 23, 15.3, 2.4, 2.6, 0.7, 0, 58.9, 38.3, 5.8, 20, 24, 58],
+  "Egor Demin": [2026, "BRK", 52, 10.3, 3.2, 3.3, 0.8, 0.3, 56.1, 38.5, 6.2, 19, 20, 62],
+  "Noah Clowney": [2024, "BRK", 23, 5.8, 3.5, 0.8, 0.3, 0.7, 62.6, 36.4, 1.4, 19, 32, 50],
+  "Nolan Traore": [2026, "BRK", 56, 8.9, 1.8, 3.8, 0.8, 0.4, 47.9, 31.8, 3.4, 19, 20, 62],
+  "Keon Ellis": [2024, "SAC", 57, 5.4, 2.2, 1.5, 0.9, 0.5, 62.7, 41.7, 2.9, 24, 46, 36],
+  "Danny Wolf": [2026, "BRK", 57, 8.9, 4.9, 2.2, 0.5, 0.6, 52.1, 32.2, 3.7, 21, 20, 62],
+  "Day'Ron Sharpe": [2022, "BRK", 32, 6.2, 5, 0.5, 0.3, 0.5, 59.3, 28.6, 0.2, 20, 44, 38],
+  "Andrew Nembhard": [2023, "IND", 75, 9.5, 2.7, 4.5, 0.9, 0.2, 52.8, 35, 3.5, 23, 35, 47],
+  "Aaron Nesmith": [2021, "BOS", 46, 4.7, 2.8, 0.5, 0.3, 0.2, 57.3, 37, 2.3, 21, 36, 36],
+  "T.J. McConnell": [2016, "PHI", 81, 6.1, 3.1, 4.5, 1.2, 0.1, 51.1, 34.8, 1.1, 23, 10, 72],
+  "Obi Toppin": [2021, "NYK", 62, 4.1, 2.2, 0.5, 0.3, 0.2, 57.4, 30.6, 1.4, 22, 41, 31],
+  "Derrick Jones Jr.": [2017, "PHO", 32, 5.3, 2.5, 0.4, 0.4, 0.4, 60.4, 27.3, 0.3, 19, 24, 58],
+  "Keaton Wagler": [2027, "LAC", 23, 11.2, 3.4, 2.5, 0.6, 0.1, 54.3, 32.3, 4, 19, 5, 18],
+  "Kobe Sanders": [2026, "LAC", 68, 7.3, 2.3, 1.6, 0.7, 0.1, 59.7, 40.8, 2.9, 23, 42, 40],
+  "Ty Jerome": [2020, "PHO", 31, 3.3, 1.5, 1.4, 0.5, 0.1, 42.5, 28, 1.6, 22, 34, 39],
+  "Cedric Coward": [2026, "MEM", 62, 13.6, 5.9, 2.8, 0.6, 0.4, 58.5, 33.8, 4.4, 22, 25, 57],
+  "Zach Edey": [2025, "MEM", 66, 9.2, 8.3, 1, 0.5, 1.3, 62.4, 34.6, 0.8, 22, 48, 34],
+  "Cameron Boozer": [2027, "MEM", 16, 16.6, 9.2, 5.3, 0.8, 0.8, 55.1, 32.2, 5.6, 19, 16, 9],
+  "Jaylen Wells": [2025, "MEM", 79, 10.4, 3.4, 1.7, 0.6, 0.1, 56, 35.2, 5, 21, 48, 34],
+  "GG Jackson": [2024, "MEM", 48, 14.6, 4.1, 1.2, 0.6, 0.5, 55.4, 35.7, 6, 19, 27, 55],
+  "Isaiah Stewart": [2021, "DET", 68, 7.9, 6.7, 0.9, 0.6, 1.3, 59.7, 33.3, 0.9, 19, 20, 52],
+  "Ryan Rollins": [2025, "MIL", 56, 6.2, 1.9, 1.9, 0.8, 0.3, 60, 40.8, 2.1, 22, 48, 34],
+  "Kel'el Ware": [2025, "MIA", 64, 9.3, 7.4, 0.9, 0.6, 1.1, 60.3, 31.5, 1.7, 20, 37, 45],
+  "Jaime Jaquez Jr.": [2024, "MIA", 75, 11.9, 3.8, 2.6, 1, 0.3, 57.4, 32.2, 2.7, 22, 46, 36],
+  "Caris LeVert": [2017, "BRK", 57, 8.2, 3.3, 1.9, 0.9, 0.1, 55.6, 32.1, 3.2, 22, 20, 62],
+  "Ousmane Dieng": [2023, "OKC", 39, 4.9, 2.7, 1.2, 0.4, 0.2, 50.5, 26.5, 2.5, 19, 40, 42],
+  "Trey Murphy III": [2022, "NOP", 62, 5.4, 2.4, 0.6, 0.4, 0.1, 55.8, 38.2, 3, 21, 36, 46],
+  "Dejounte Murray": [2017, "SAS", 38, 3.4, 1.1, 1.3, 0.2, 0.2, 50.3, 39.1, 0.6, 20, 61, 21],
+  "Saddiq Bey": [2021, "DET", 70, 12.2, 4.5, 1.4, 0.7, 0.2, 56.7, 38, 6.6, 21, 20, 52],
+  "Derik Queen": [2026, "NOP", 81, 11.7, 7.1, 3.7, 1, 0.9, 54.6, 26.1, 1.1, 21, 26, 56],
+  "Jeremiah Fears": [2026, "NOP", 82, 14.3, 3.7, 3.4, 1.2, 0.4, 52.5, 33, 3.7, 19, 26, 56],
+  "Bennedict Mathurin": [2023, "IND", 78, 16.7, 4.1, 1.5, 0.6, 0.2, 56.6, 32.3, 4, 20, 35, 47],
+  "Anthony Black": [2024, "ORL", 69, 4.6, 2, 1.3, 0.5, 0.3, 56, 39.4, 1.4, 20, 47, 35],
+  "Tristan da Silva": [2025, "ORL", 74, 7.2, 3.3, 1.5, 0.4, 0.2, 52.2, 33.5, 3.2, 23, 41, 41],
+  "Dillon Brooks": [2018, "MEM", 82, 11, 3.1, 1.6, 0.9, 0.2, 53.1, 35.6, 3.2, 22, 22, 60],
+  "Collin Gillespie": [2024, "DEN", 24, 3.6, 0.9, 1.1, 0.5, 0, 58.6, 39.5, 1.6, 24, 57, 25],
+  "Mark Williams": [2023, "CHO", 43, 9, 7.1, 0.4, 0.7, 1, 65.9, null, null, 21, 27, 55],
+  "Oso Ighodaro": [2025, "PHO", 61, 4.2, 3.6, 1.2, 0.5, 0.5, 61, 0, 0, 22, 36, 46],
+  "Jordan Goodwin": [2023, "WAS", 62, 6.6, 3.3, 2.7, 0.9, 0.4, 53.1, 32.2, 1.9, 24, 35, 47],
+  "#mike dunleavy sr": [1977, "PHI", 32, 4.8, 1.1, 1.8, 0.4, 0.1, 46.7, null, null, 22, 50, 32],
+  "#mike dunleavy jr": [2003, "GSW", 82, 5.7, 2.6, 1.3, 0.6, 0.2, 50.5, 34.7, 1.8, 22, 38, 44]
+};
+function rookieKey(card) {
+  if (card.name === "Mike Dunleavy") return card.year < 2e3 ? "mike dunleavy sr" : "mike dunleavy jr";
+  return normalizePlayerName(card.name);
+}
+var rows = null;
+function rowsByKey() {
+  if (!rows) {
+    rows = /* @__PURE__ */ new Map();
+    for (const [name, row] of Object.entries(RAW)) {
+      rows.set(name.startsWith("#") ? name.slice(1) : normalizePlayerName(name), row);
+    }
+  }
+  return rows;
+}
+var byCard = /* @__PURE__ */ new Map();
+function rowForCard(cardId) {
+  if (byCard.has(cardId)) return byCard.get(cardId);
+  const card = BASE_PLAYERS.find((c) => c.id === cardId);
+  const row = card ? rowsByKey().get(rookieKey(card)) ?? null : null;
+  byCard.set(cardId, row);
+  return row;
+}
+function getRookieLine(cardId) {
+  const r = rowForCard(cardId);
+  if (!r) return null;
+  return {
+    gp: r[2],
+    ppg: r[3] ?? 0,
+    rpg: r[4],
+    apg: r[5] ?? 0,
+    spg: r[6],
+    bpg: r[7],
+    tsPct: r[8],
+    threePct: r[9],
+    threePa: r[10],
+    age: r[11],
+    teamW: r[12],
+    teamL: r[13]
+  };
+}
+function getRookieSeason(cardId) {
+  const r = rowForCard(cardId);
+  if (!r) return null;
+  const [lg, team] = r[1].includes(":") ? r[1].split(":") : ["NBA", r[1]];
+  return { year: r[0], team, league: lg };
+}
+var primes = null;
+function getRookiePrimeCards() {
+  if (primes) return primes;
+  const best = /* @__PURE__ */ new Map();
+  const total = (c) => c.inside + c.shooting + c.playmaking + c.defense + c.rebounding;
+  for (const card of BASE_PLAYERS) {
+    if (card.isCustom) continue;
+    const key2 = rookieKey(card);
+    if (!rowsByKey().has(key2)) continue;
+    const cur = best.get(key2);
+    if (!cur || card.ovr > cur.ovr || card.ovr === cur.ovr && (total(card) > total(cur) || total(card) === total(cur) && card.year > cur.year)) {
+      best.set(key2, card);
+    }
+  }
+  primes = [...best.values()];
+  return primes;
+}
+var source = null;
+function rookiePoolSource() {
+  if (!source) {
+    source = {
+      cards: getRookiePrimeCards(),
+      statsFor: getRookieLine,
+      yearFor: (id) => getRookieSeason(id)?.year ?? null
+    };
+  }
+  return source;
+}
+var ROOKIE_STATS_PLAYER_COUNT = Object.keys(RAW).length;
+
 // server/partyLogic.ts
 var PLAYER_NORM_NAME_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, normalizePlayerName(p.name)]));
 var PLAYER_OVR_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p.ovr]));
@@ -34678,7 +35704,7 @@ function emptyLineup() {
   return { starters: [], bench: [], minutes: {}, locked: false };
 }
 function parseDraftMode(raw) {
-  return raw === "open" ? "open" : raw === "darkroom" ? "darkroom" : "spin";
+  return raw === "open" ? "open" : raw === "darkroom" ? "darkroom" : raw === "rookie" ? "rookie" : "spin";
 }
 function randomSeed() {
   const c = globalThis.crypto;
@@ -34812,13 +35838,13 @@ function applyStart(room, token, payload) {
   room.teamBRoster = [];
   delete room.darkroom;
   delete room.darkroomView;
-  if (room.draftMode === "darkroom") {
+  if (isDarkroomMode(room.draftMode)) {
     room.spiralMode = false;
     room.ceiling80Mode = false;
     room.ceiling85Mode = false;
     room.poolIds = [];
     room.draftOrder = darkroomDraftOrder();
-    room.darkroom = dealDarkroom(randomSeed(), { cards: BASE_PLAYERS, statsFor: getSeasonStats });
+    room.darkroom = room.draftMode === "rookie" ? dealDarkroom(randomSeed(), rookiePoolSource(), "rookie") : dealDarkroom(randomSeed(), { cards: BASE_PLAYERS, statsFor: getSeasonStats });
   }
   return {};
 }
@@ -34870,7 +35896,7 @@ function applyPick(room, token, playerId) {
     return { error: "Not your turn to draft.", status: 403 };
   }
   if (!playerId) return { error: "Missing playerId.", status: 400 };
-  if (room.draftMode === "darkroom") {
+  if (isDarkroomMode(room.draftMode)) {
     const result = applyDarkroomPick(room, playerId);
     if (result.error !== void 0) return { error: result.error, status: result.status ?? 409 };
     room.darkroom = result.darkroom;
@@ -34932,7 +35958,7 @@ function applyPick(room, token, playerId) {
 }
 function applyDarkroomAction(room, token, step, round) {
   if (!isMember(room, token)) return { error: "You are not in this party.", status: 403 };
-  if (room.status !== "drafting" || room.draftMode !== "darkroom" || !room.darkroom) {
+  if (room.status !== "drafting" || !isDarkroomMode(room.draftMode) || !room.darkroom) {
     return { changed: false };
   }
   const result = applyDarkroomStep(room.darkroom, step, round);
