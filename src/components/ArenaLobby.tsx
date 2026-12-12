@@ -261,11 +261,11 @@ export function ArenaLobby({
         </div>
 
         {/* Visual Arena Anchor */}
-        <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-[#131A26] min-h-[260px] flex flex-col justify-end">
+        <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-black min-h-[420px] lg:min-h-[260px] flex flex-col justify-end">
           <img
-            src="/hero-poster.jpg"
-            alt="History Within Reach: vintage NBA legends going up for a jump ball"
-            className="absolute inset-0 w-full h-full object-cover object-[center_42%]"
+            src="/hero-why-we-play.jpg"
+            alt="This Is Why We Play: NBA stars going up for the ball"
+            className="absolute inset-0 w-full h-full object-cover object-[center_24%] lg:object-[center_30%]"
           />
         </div>
       </section>
