@@ -263,9 +263,9 @@ export function ArenaLobby({
         {/* Visual Arena Anchor */}
         <div className="lg:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-[#131A26] min-h-[260px] flex flex-col justify-end">
           <img
-            src="/src/assets/images/arena_hardwood_court_1795580442635.jpg"
-            alt="Neutral championship hardwood basketball arena"
-            className="absolute inset-0 w-full h-full object-cover"
+            src="/hero-collage.jpg"
+            alt="Basketball collage: Jordan dunking, game balls and newspaper front pages"
+            className="absolute inset-0 w-full h-full object-cover object-[center_38%]"
           />
           <div
             className="absolute inset-0 bg-gradient-to-t from-[#0B0F17] via-[#0B0F17]/55 to-transparent"
