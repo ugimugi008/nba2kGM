@@ -5,6 +5,7 @@
  */
 import type {
   DraftMode,
+  RematchChoice,
   RoomState,
   SeriesMode,
   SimSpeed,
@@ -511,11 +512,66 @@ export function applyNextGame(
   else room.teamBWins += 1;
   room.gameNumber += 1;
   room.status = 'lineup';
+  room.rematchVote = null;
   room.simSeed = 0;
   room.teamALineup = { ...room.teamALineup, locked: false };
   room.teamBLineup = { ...room.teamBLineup, locked: false };
   room.tipoffAt = null;
   resetPlayback(room);
+  return {};
+}
+
+/**
+ * Rematch after the match is over, without leaving the party. Each player picks
+ * 'same' (same teams, fresh game / series) or 'redraft' (back to the lobby, the host
+ * starts a new draft); a second press of your pick takes it back. When both picks
+ * match, it happens.
+ */
+export function applyRematch(
+  room: RoomState,
+  token: string,
+  choice: RematchChoice | null,
+  expectedGameNumber: number
+): ActionResult {
+  if (!isMember(room, token)) {
+    return { error: 'You are not part of this party room.', status: 403 };
+  }
+  if (room.status !== 'simulating' || room.gameNumber !== expectedGameNumber) return { changed: false };
+  const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
+  const votes = { A: null, B: null, ...(room.rematchVote ?? {}) } as { A: RematchChoice | null; B: RematchChoice | null };
+  if (votes[side] === choice) return { changed: false };
+  votes[side] = choice;
+  if (!votes.A || votes.A !== votes.B) {
+    room.rematchVote = votes;
+    return {};
+  }
+  const agreed = votes.A;
+  room.rematchVote = null;
+  room.nextReady = null;
+  room.tipoffAt = null;
+  room.teamAWins = 0;
+  room.teamBWins = 0;
+  room.gameNumber = 1;
+  room.simSeed = 0;
+  resetPlayback(room);
+  if (agreed === 'same') {
+    room.status = 'lineup';
+    room.teamALineup = { ...room.teamALineup, locked: false };
+    room.teamBLineup = { ...room.teamBLineup, locked: false };
+  } else {
+    room.status = 'lobby';
+    room.teamARoster = [];
+    room.teamBRoster = [];
+    room.teamALineup = emptyLineup();
+    room.teamBLineup = emptyLineup();
+    room.draftOrder = [];
+    room.pickIndex = 0;
+    room.poolIds = [];
+    room.spinState = makeInitialSpinState();
+    room.darkroomReady = null;
+    delete room.darkroom;
+    delete room.darkroomView;
+  }
   return {};
 }
 

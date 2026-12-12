@@ -36037,11 +36037,54 @@ function applyNextGame(room, token, expectedGameNumber, winner, ready = true) {
   else room.teamBWins += 1;
   room.gameNumber += 1;
   room.status = "lineup";
+  room.rematchVote = null;
   room.simSeed = 0;
   room.teamALineup = { ...room.teamALineup, locked: false };
   room.teamBLineup = { ...room.teamBLineup, locked: false };
   room.tipoffAt = null;
   resetPlayback(room);
+  return {};
+}
+function applyRematch(room, token, choice, expectedGameNumber) {
+  if (!isMember(room, token)) {
+    return { error: "You are not part of this party room.", status: 403 };
+  }
+  if (room.status !== "simulating" || room.gameNumber !== expectedGameNumber) return { changed: false };
+  const side = token === room.hostUid ? "A" : "B";
+  const votes = { A: null, B: null, ...room.rematchVote ?? {} };
+  if (votes[side] === choice) return { changed: false };
+  votes[side] = choice;
+  if (!votes.A || votes.A !== votes.B) {
+    room.rematchVote = votes;
+    return {};
+  }
+  const agreed = votes.A;
+  room.rematchVote = null;
+  room.nextReady = null;
+  room.tipoffAt = null;
+  room.teamAWins = 0;
+  room.teamBWins = 0;
+  room.gameNumber = 1;
+  room.simSeed = 0;
+  resetPlayback(room);
+  if (agreed === "same") {
+    room.status = "lineup";
+    room.teamALineup = { ...room.teamALineup, locked: false };
+    room.teamBLineup = { ...room.teamBLineup, locked: false };
+  } else {
+    room.status = "lobby";
+    room.teamARoster = [];
+    room.teamBRoster = [];
+    room.teamALineup = emptyLineup();
+    room.teamBLineup = emptyLineup();
+    room.draftOrder = [];
+    room.pickIndex = 0;
+    room.poolIds = [];
+    room.spinState = makeInitialSpinState();
+    room.darkroomReady = null;
+    delete room.darkroom;
+    delete room.darkroomView;
+  }
   return {};
 }
 function applySimControl(room, token, payload) {
@@ -36139,6 +36182,7 @@ function createPartyService(storage) {
     darkroomStep: (code, token, step, round, ready = true) => mutate(code, (room) => applyDarkroomAction(room, token, step, round, ready)),
     lockLineup: (code, token, lineup) => mutate(code, (room) => applyLineup(room, token, lineup)),
     tipoff: (code, token) => mutate(code, (room) => applyTipoff(room, token)),
+    rematch: (code, token, choice, expectedGame) => mutate(code, (room) => applyRematch(room, token, choice, expectedGame)),
     nextSeriesGame: (code, token, expectedGame, winner, ready = true) => mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),
     simControl: (code, token, payload) => mutate(code, (room) => applySimControl(room, token, payload)),
     finishRoom: (code, token) => mutate(code, (room) => applyFinish(room, token))

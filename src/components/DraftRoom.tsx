@@ -412,10 +412,16 @@ export function DraftRoom({
             activeTabMobile === 'ROSTERS' ? 'grid' : 'hidden lg:grid'
           }`}
         >
-          {[
-            { side: 'A' as const, title: teamAName, ids: teamARoster, active: currentTurn === 'A' },
-            { side: 'B' as const, title: teamBName, ids: teamBRoster, active: currentTurn === 'B' },
-          ].map((team) => (
+          {(mySide === 'B'
+            ? [
+                { side: 'B' as const, title: teamBName, ids: teamBRoster, active: currentTurn === 'B' },
+                { side: 'A' as const, title: teamAName, ids: teamARoster, active: currentTurn === 'A' },
+              ]
+            : [
+                { side: 'A' as const, title: teamAName, ids: teamARoster, active: currentTurn === 'A' },
+                { side: 'B' as const, title: teamBName, ids: teamBRoster, active: currentTurn === 'B' },
+              ]
+          ).map((team) => (
             <div
               key={team.side}
               className={`bg-[#131A26] border rounded-xl p-4 space-y-3 ${

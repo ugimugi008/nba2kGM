@@ -34,11 +34,13 @@ import {
   SpinState,
   TeamLineup,
   PARTY_TIPOFF_COUNTDOWN_MS,
+  RematchChoice,
 } from './types/game';
 import { HeaderNav } from './components/HeaderNav';
 import { ArenaLobby } from './components/ArenaLobby';
 import { DraftRoom } from './components/DraftRoom';
 import { SpinDraftRoom } from './components/SpinDraftRoom';
+import { mirrorSimResult, nameTeamsInFeed } from './engine/simPerspective';
 import { DarkroomDraftRoom } from './components/DarkroomDraftRoom';
 import { LineupLab } from './components/LineupLab';
 import { SimCastArena } from './components/SimCastArena';
@@ -311,6 +313,7 @@ export default function App() {
       if (nextRoom.status === 'drafting') setActiveView('draft');
       else if (nextRoom.status === 'lineup') setActiveView('lineup');
       else if (nextRoom.status === 'simulating') setActiveView('simcast');
+      else if (nextRoom.status === 'lobby') setActiveView('arena');
     },
     [clearParty, playerToken]
   );
@@ -1186,6 +1189,46 @@ export default function App() {
     );
   }, [activeSession, playersMap]);
 
+  // Each player sees their own team on the left: Team B's view of the game is mirrored.
+  const viewSimResult = useMemo(() => {
+    if (!activeSimResult || !activeSession) return null;
+    const named = nameTeamsInFeed(activeSimResult, activeSession.hostName, activeSession.guestName || 'Challenger');
+    return mySide === 'B' ? mirrorSimResult(named) : named;
+  }, [activeSimResult, mySide, activeSession?.hostName, activeSession?.guestName]);
+
+  // Party rematch vote (same teams / new draft); a press of your current pick takes it back.
+  const handleRematchVote = async (choice: RematchChoice | null) => {
+    if (!partyRoom) return;
+    await sendPartyAction(
+      partyRoom.id,
+      'rematch',
+      { choice, expectedGameNumber: partyRoom.gameNumber },
+      'Unable to set up the rematch.'
+    );
+  };
+
+  // Solo: play again with the same two teams.
+  const handleRunItBackSolo = () => {
+    setPracticeRoom((prev) =>
+      prev
+        ? {
+            ...prev,
+            status: 'lineup',
+            gameNumber: 1,
+            teamAWins: 0,
+            teamBWins: 0,
+            simSeed: 0,
+            teamALineup: { ...prev.teamALineup, locked: false },
+            teamBLineup: { ...prev.teamBLineup, locked: false },
+            simSpeed: 1,
+            simPaused: false,
+            simJumpFinal: false,
+          }
+        : null
+    );
+    setActiveView('lineup');
+  };
+
   const handleSaveCompletedGame = useCallback(
     async (result: SimGameResult) => {
       if (!activeSession) return;
@@ -1553,15 +1596,19 @@ export default function App() {
         />
       )}
 
-      {activeView === 'simcast' && activeSession && activeSimResult && (
+      {activeView === 'simcast' && activeSession && activeSimResult && viewSimResult && (
         <SimCastArena
-          simResult={activeSimResult}
+          simResult={viewSimResult}
           playersMap={playersMap}
-          teamAName={activeSession.hostName}
-          teamBName={activeSession.guestName || 'Challenger'}
+          teamAName={mySide === 'B' ? activeSession.guestName || 'Challenger' : activeSession.hostName}
+          teamBName={mySide === 'B' ? activeSession.hostName : activeSession.guestName || 'Challenger'}
+          leftLabel={isPracticeMode ? 'Team A' : 'Your Team'}
+          rightLabel={isPracticeMode ? 'Team B' : 'Opponent'}
+          leftShort={isPracticeMode ? 'A' : 'YOU'}
+          rightShort={isPracticeMode ? 'B' : 'OPP'}
           seriesMode={activeSession.seriesMode}
-          teamAWins={activeSession.teamAWins}
-          teamBWins={activeSession.teamBWins}
+          teamAWins={mySide === 'B' ? activeSession.teamBWins : activeSession.teamAWins}
+          teamBWins={mySide === 'B' ? activeSession.teamAWins : activeSession.teamBWins}
           gameNumber={activeSession.gameNumber}
           simSpeed={activeSession.simSpeed ?? 1}
           simPaused={Boolean(activeSession.simPaused)}
@@ -1571,7 +1618,7 @@ export default function App() {
             handleSimPlaybackChange({ simPaused: !activeSession.simPaused })
           }
           onJumpSimFinal={() => handleSimPlaybackChange({ simJumpFinal: true })}
-          onGameCompleteSaved={handleSaveCompletedGame}
+          onGameCompleteSaved={() => handleSaveCompletedGame(activeSimResult)}
           onNextSeriesGame={handleNextSeriesGame}
           nextGameReady={
             !isPracticeMode && partyRoom
@@ -1583,6 +1630,18 @@ export default function App() {
                 }
               : null
           }
+          rematch={
+            !isPracticeMode && partyRoom
+              ? {
+                  mine: partyRoom.rematchVote?.[mySide] ?? null,
+                  theirs: partyRoom.rematchVote?.[mySide === 'A' ? 'B' : 'A'] ?? null,
+                  myName: (mySide === 'A' ? partyRoom.hostName : partyRoom.guestName) || 'You',
+                  opponentName: (mySide === 'A' ? partyRoom.guestName : partyRoom.hostName) || 'Friend',
+                }
+              : null
+          }
+          onRematchVote={handleRematchVote}
+          onRunItBack={isPracticeMode ? handleRunItBackSolo : undefined}
           onFinishToLobby={handleLeaveOrFinish}
         />
       )}

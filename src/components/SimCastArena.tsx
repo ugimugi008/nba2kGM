@@ -1,3 +1,4 @@
+import type { RematchChoice } from '../types/game';
 import { ReadyChips } from './ReadyChips';
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -17,6 +18,7 @@ import {
   Snowflake,
   ShieldAlert,
   Trophy,
+  Check,
 } from 'lucide-react';
 
 interface SimCastArenaProps {
@@ -40,7 +42,28 @@ interface SimCastArenaProps {
   /** Party play: who is ready for the next series game (null in solo play). */
   nextGameReady?: { me: boolean; opponent: boolean; myName: string; opponentName: string } | null;
   onFinishToLobby: () => void;
+  /** Small captions over the two team names (left / right) and their quarter-table rows. */
+  leftLabel?: string;
+  rightLabel?: string;
+  leftShort?: string;
+  rightShort?: string;
+  /** Party play: the rematch vote shown once the match is over (null in solo play). */
+  rematch?: {
+    mine: RematchChoice | null;
+    theirs: RematchChoice | null;
+    myName: string;
+    opponentName: string;
+  } | null;
+  /** Party: pick (or take back, with null) a rematch option. */
+  onRematchVote?: (choice: RematchChoice | null) => void;
+  /** Solo: play again with the same teams. */
+  onRunItBack?: () => void;
 }
+
+const REMATCH_OPTIONS: { choice: RematchChoice; title: string; sub: string }[] = [
+  { choice: 'same', title: 'Run It Back', sub: 'Same teams, new game' },
+  { choice: 'redraft', title: 'New Draft', sub: 'Back to the party lobby' },
+];
 
 function formatClock(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -67,6 +90,13 @@ export function SimCastArena({
   onNextSeriesGame,
   nextGameReady = null,
   onFinishToLobby,
+  leftLabel = 'Team A',
+  rightLabel = 'Team B',
+  leftShort = 'A',
+  rightShort = 'B',
+  rematch = null,
+  onRematchVote,
+  onRunItBack,
 }: SimCastArenaProps) {
   const [eventCursor, setEventCursor] = useState(0);
   const [boxTab, setBoxTab] = useState<'A' | 'B'>('A');
@@ -185,7 +215,7 @@ export function SimCastArena({
           {/* Main Rising Scoreboard */}
           <div className="grid grid-cols-11 items-center gap-2 md:gap-4">
             <div className="col-span-4 text-left">
-              <div className="text-xs text-slate-400">Team A</div>
+              <div className="text-xs text-slate-400">{leftLabel}</div>
               <div className="font-display text-xl md:text-3xl font-bold text-white truncate">
                 {teamAName}
               </div>
@@ -219,7 +249,7 @@ export function SimCastArena({
             </div>
 
             <div className="col-span-4 text-right">
-              <div className="text-xs text-slate-400">Team B</div>
+              <div className="text-xs text-slate-400">{rightLabel}</div>
               <div className="font-display text-xl md:text-3xl font-bold text-white truncate">
                 {teamBName}
               </div>
@@ -252,11 +282,11 @@ export function SimCastArena({
                 <div>Q2</div>
                 <div>Q3</div>
                 <div>Q4</div>
-                <div className="text-orange-400 font-bold">A</div>
+                <div className="text-orange-400 font-bold">{leftShort}</div>
                 {quarterScores.qA.map((pts, i) => (
                   <div key={`qa-${i}`}>{pts}</div>
                 ))}
-                <div className="text-sky-400 font-bold">B</div>
+                <div className="text-sky-400 font-bold">{rightShort}</div>
                 {quarterScores.qB.map((pts, i) => (
                   <div key={`qb-${i}`}>{pts}</div>
                 ))}
@@ -374,12 +404,79 @@ export function SimCastArena({
                 Adjust Lineup for Game {gameNumber + 1}
               </button>
             )}
+            {seriesOver && rematch && onRematchVote && (
+              <div data-testid="rematch-panel" className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-col gap-1.5 px-3 py-2 bg-[#0B0F17] border border-white/10 rounded-xl text-xs">
+                  {[
+                    { name: `${rematch.myName} (you)`, vote: rematch.mine, id: 'me' },
+                    { name: rematch.opponentName, vote: rematch.theirs, id: 'opponent' },
+                  ].map((p) => (
+                    <div key={p.id} data-testid={`rematch-vote-${p.id}`} data-vote={p.vote ?? ''} className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`w-[18px] h-[18px] rounded-[5px] border-2 inline-flex items-center justify-center shrink-0 ${
+                          p.vote ? 'bg-emerald-500 border-emerald-500' : 'border-slate-600'
+                        }`}
+                      >
+                        {p.vote && <Check className="w-3 h-3 text-[#06090F]" strokeWidth={4} />}
+                      </span>
+                      <span className="font-bold text-white truncate max-w-[120px]">{p.name}</span>
+                      <span className={`ml-auto pl-2 whitespace-nowrap ${p.vote ? 'text-emerald-300' : 'text-slate-400'}`}>
+                        {p.vote === 'same' ? 'Run it back' : p.vote === 'redraft' ? 'New draft' : 'Choosing…'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {REMATCH_OPTIONS.map((o) => {
+                  const mine = rematch.mine === o.choice;
+                  const theirs = rematch.theirs === o.choice;
+                  return (
+                    <button
+                      key={o.choice}
+                      type="button"
+                      data-testid={`rematch-${o.choice}`}
+                      aria-pressed={mine}
+                      onClick={() => onRematchVote(mine ? null : o.choice)}
+                      className={`min-h-[52px] px-5 py-1.5 rounded-lg flex flex-col items-center justify-center leading-tight transition-colors whitespace-nowrap ${
+                        mine
+                          ? 'bg-emerald-700 hover:bg-emerald-600 text-white'
+                          : o.choice === 'same'
+                            ? 'bg-orange-600 hover:bg-orange-500 text-white'
+                            : 'bg-[#1C2536] hover:bg-[#253147] border border-white/15 text-white'
+                      }`}
+                    >
+                      <span className="text-sm font-bold inline-flex items-center gap-1.5">
+                        {mine && <Check className="w-4 h-4" strokeWidth={3} />}
+                        {o.title}
+                      </span>
+                      <span className="text-[11px] font-medium opacity-85">
+                        {mine && !theirs
+                          ? `Waiting for ${rematch.opponentName} · tap to undo`
+                          : theirs && !mine
+                            ? `${rematch.opponentName} wants this`
+                            : o.sub}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {seriesOver && !rematch && onRunItBack && (
+              <button
+                type="button"
+                data-testid="rematch-same"
+                onClick={onRunItBack}
+                className="min-h-[44px] px-5 py-2.5 bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
+              >
+                Run It Back (same teams)
+              </button>
+            )}
             <button
               type="button"
               onClick={onFinishToLobby}
               className="min-h-[44px] px-5 py-2.5 bg-[#1C2536] hover:bg-[#253147] border border-white/10 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
             >
-              {seriesOver ? 'Return to Arena' : 'Exit Series'}
+              {seriesOver ? (rematch ? 'Leave Party' : 'Return to Arena') : 'Exit Series'}
             </button>
           </div>
         </motion.section>

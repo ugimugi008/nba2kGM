@@ -109,12 +109,13 @@ export interface SimGameResult {
 
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
 export type SeriesMode = 'single' | 'bo7';
-/** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
 /** Party ready check: seconds of countdown between both players ticking Ready and tip-off. */
 export const PARTY_TIPOFF_COUNTDOWN_MS = 3000;
 
+/** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
 export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie';
 export type SimSpeed = 1 | 4 | 16;
+export type RematchChoice = 'same' | 'redraft';
 
 export interface SpinState {
   phase: 'ready' | 'spun';
@@ -178,6 +179,11 @@ export interface RoomState {
    * "Reveal Remaining Cards" / "Next Round" step. Cleared whenever the step happens.
    */
   darkroomReady?: { A: boolean; B: boolean } | null;
+  /**
+   * Party rematch vote once a match is over: 'same' = run it back with the same teams,
+   * 'redraft' = back to the party lobby for a new draft. Happens when both pick the same.
+   */
+  rematchVote?: { A: RematchChoice | null; B: RematchChoice | null } | null;
   /** Party ready check after a series game: who is ready for the next one. */
   nextReady?: { A: boolean; B: boolean } | null;
   /** Darkroom draft: the full deal. Kept on the server (party) or locally (solo); never sent to clients. */

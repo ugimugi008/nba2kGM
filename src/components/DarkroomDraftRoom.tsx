@@ -338,6 +338,9 @@ export function DarkroomDraftRoom({
     </>
   );
 
+  // Your own roster column comes first (left), the opponent's second.
+  const sideOrder: ('A' | 'B')[] = mySide === 'B' ? ['B', 'A'] : ['A', 'B'];
+
   // Locked-but-hidden picks of the current round, for the roster grid.
   const lockedThisRound = new Set(pack.cards.filter((c) => c.pickedBy && !c.revealed).map((c) => c.pickedBy));
 
@@ -457,12 +460,16 @@ export function DarkroomDraftRoom({
       <section className="bg-[#141820]/95 border border-white/10 rounded-xl p-4 sm:p-6" data-testid="darkroom-rosters">
         <div className="grid grid-cols-[48px_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[80px_minmax(0,1fr)_minmax(0,1fr)] gap-3 items-center mb-3">
           <div />
-          <div className="bg-orange-500 text-slate-950 text-base sm:text-lg font-extrabold uppercase tracking-wide text-center py-2.5 rounded-lg truncate px-3">
-            {teamAName}
-          </div>
-          <div className="bg-[#222936] border border-white/15 text-white text-base sm:text-lg font-extrabold uppercase tracking-wide text-center py-2.5 rounded-lg truncate px-3">
-            {teamBName}
-          </div>
+          {sideOrder.map((side) => (
+            <div
+              key={side}
+              className={`text-base sm:text-lg font-extrabold uppercase tracking-wide text-center py-2.5 rounded-lg truncate px-3 ${
+                side === mySide ? 'bg-orange-500 text-slate-950' : 'bg-[#222936] border border-white/15 text-white'
+              }`}
+            >
+              {side === 'A' ? teamAName : teamBName}
+            </div>
+          ))}
         </div>
         <div className="space-y-2.5">
           {DARKROOM_ROUNDS.map((r, idx) => (
@@ -473,8 +480,11 @@ export function DarkroomDraftRoom({
               <div className="text-xs sm:text-sm font-extrabold tracking-wide text-amber-400 text-center whitespace-nowrap">
                 {r.short}
               </div>
-              {rosterCell(teamARoster, 'A', idx)}
-              {rosterCell(teamBRoster, 'B', idx)}
+              {sideOrder.map((side) => (
+                <div key={side} className="min-w-0">
+                  {rosterCell(side === 'A' ? teamARoster : teamBRoster, side, idx)}
+                </div>
+              ))}
             </div>
           ))}
         </div>

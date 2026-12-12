@@ -131,6 +131,15 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
         );
       case 'lineup':
         return out(await svc.lockLineup(code, token, body.lineup));
+      case 'rematch':
+        return out(
+          await svc.rematch(
+            code,
+            token,
+            body.choice === 'same' || body.choice === 'redraft' ? body.choice : null,
+            Number(body.expectedGameNumber) || 1
+          )
+        );
       case 'tipoff':
         return out(await svc.tipoff(code, token));
       case 'next-game':

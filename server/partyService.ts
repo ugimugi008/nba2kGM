@@ -7,6 +7,7 @@ import {
   applyLineup,
   applyNextGame,
   applyTipoff,
+  applyRematch,
   applyPick,
   applySimControl,
   applySpin,
@@ -116,6 +117,8 @@ export function createPartyService(storage: RoomStorage) {
     lockLineup: (code: string, token: string, lineup: unknown) =>
       mutate(code, (room) => applyLineup(room, token, lineup)),
     tipoff: (code: string, token: string) => mutate(code, (room) => applyTipoff(room, token)),
+    rematch: (code: string, token: string, choice: 'same' | 'redraft' | null, expectedGame: number) =>
+      mutate(code, (room) => applyRematch(room, token, choice, expectedGame)),
     nextSeriesGame: (code: string, token: string, expectedGame: number, winner: 'A' | 'B', ready = true) =>
       mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),
     simControl: (code: string, token: string, payload: Parameters<typeof applySimControl>[2]) =>

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createPartyService } from './partyService.js';
 import { handlePartyRequest } from './partyHandler.js';
 import { TIPOFF_COUNTDOWN_MS } from './partyLogic.js';
+import type { RoomState } from '../src/types/game.js';
 import {
   createMemoryStorage,
   createTcpRedisStorage,
@@ -360,4 +361,47 @@ test('rookie mayhem party: server deals prime cards with rookie lines, face-down
     assert.ok(primes.has(c.cardId!));
     assert.equal(c.line.ppg, getRookieLine(c.cardId!)!.ppg);
   }
+});
+
+test('rematch: both pick the same option — same teams, or back to the lobby for a new draft', async () => {
+  const { buildNewRoom, applyJoin, applyRematch } = await import('./partyLogic.js');
+  const make = () => {
+    const room = buildNewRoom('ABCDEF', { hostToken: HOST, hostName: 'Ugi', seriesMode: 'bo7' }) as RoomState;
+    applyJoin(room, GUEST, 'Friend');
+    Object.assign(room, {
+      status: 'simulating', gameNumber: 7, teamAWins: 3, teamBWins: 3, simSeed: 1234,
+      teamARoster: ['bird_86'], teamBRoster: ['magic_87'],
+      teamALineup: { starters: ['bird_86'], bench: [], minutes: { bird_86: 240 }, locked: true },
+      teamBLineup: { starters: ['magic_87'], bench: [], minutes: { magic_87: 240 }, locked: true },
+    });
+    return room;
+  };
+  // Different picks: nothing happens; a stale game number is ignored; strangers are refused.
+  let room = make();
+  applyRematch(room, HOST, 'same', 7);
+  applyRematch(room, GUEST, 'redraft', 7);
+  assert.equal(room.status, 'simulating');
+  assert.deepEqual(room.rematchVote, { A: 'same', B: 'redraft' });
+  assert.equal(applyRematch(room, GUEST, 'same', 6).changed, false);
+  assert.equal(applyRematch(room, 'stranger', 'same', 7).status, 403);
+  // Run it back: same rosters and lineups (unlocked), series reset.
+  applyRematch(room, GUEST, 'same', 7);
+  assert.equal(room.status, 'lineup');
+  assert.deepEqual([room.gameNumber, room.teamAWins, room.teamBWins], [1, 0, 0]);
+  assert.deepEqual(room.teamARoster, ['bird_86']);
+  assert.equal(room.teamALineup.locked, false);
+  assert.deepEqual(room.teamBLineup.starters, ['magic_87']);
+  assert.equal(room.rematchVote, null);
+  // New draft: back to the lobby with the same two players, rosters cleared.
+  room = make();
+  applyRematch(room, GUEST, 'redraft', 7);
+  applyRematch(room, HOST, 'redraft', 7);
+  assert.equal(room.status, 'lobby');
+  assert.equal(room.guestUid, GUEST);
+  assert.deepEqual([room.teamARoster.length, room.teamBRoster.length, room.gameNumber], [0, 0, 1]);
+  // Taking a pick back works.
+  room = make();
+  applyRematch(room, HOST, 'same', 7);
+  applyRematch(room, HOST, null, 7);
+  assert.deepEqual(room.rematchVote, { A: null, B: null });
 });
