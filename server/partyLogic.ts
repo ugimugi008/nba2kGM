@@ -11,6 +11,7 @@ import type {
   SpinState,
   TeamLineup,
 } from '../src/types/game.js';
+import { PARTY_TIPOFF_COUNTDOWN_MS } from '../src/types/game.js';
 import { AVAILABLE_2K_YEARS, BASE_PLAYERS } from '../src/data/players.js';
 import { getMaxOvrCap, normalizePlayerName } from '../src/engine/spinDraft.js';
 import { canDraftInSpiral } from '../src/engine/spiralDraft.js';
@@ -439,12 +440,31 @@ export function applyLineup(room: RoomState, token: string, rawLineup: unknown):
     return { error: 'You are not part of this party room.', status: 403 };
   }
 
+  // Ready check: both locked starts a short countdown; unlocking cancels it.
   if (room.teamALineup.locked && room.teamBLineup.locked) {
-    room.status = 'simulating';
-    room.simSeed = Math.floor(Math.random() * 900_000_000) + 100_000;
-    room.simStartedAt = Date.now();
-    resetPlayback(room);
+    if (!room.tipoffAt) room.tipoffAt = Date.now() + TIPOFF_COUNTDOWN_MS;
+  } else {
+    room.tipoffAt = null;
   }
+  return {};
+}
+
+/** Countdown between both players ticking Ready and the tip-off. */
+export const TIPOFF_COUNTDOWN_MS = PARTY_TIPOFF_COUNTDOWN_MS;
+
+/** Starts the game once both are ready and the countdown has run out. Idempotent. */
+export function applyTipoff(room: RoomState, token: string): ActionResult {
+  if (!isMember(room, token)) {
+    return { error: 'You are not part of this party room.', status: 403 };
+  }
+  const ready = room.status === 'lineup' && room.teamALineup.locked && room.teamBLineup.locked && room.tipoffAt;
+  // A little slack for clock drift between server instances.
+  if (!ready || Date.now() < (room.tipoffAt as number) - 500) return { changed: false };
+  room.status = 'simulating';
+  room.tipoffAt = null;
+  room.simSeed = Math.floor(Math.random() * 900_000_000) + 100_000;
+  room.simStartedAt = Date.now();
+  resetPlayback(room);
   return {};
 }
 
@@ -452,15 +472,26 @@ export function applyNextGame(
   room: RoomState,
   token: string,
   expectedGameNumber: number,
-  winner: 'A' | 'B'
+  winner: 'A' | 'B',
+  ready = true
 ): ActionResult {
   if (!isMember(room, token)) {
     return { error: 'You are not part of this party room.', status: 403 };
   }
-  // Idempotent: if both players click "Next Game", only the first one counts.
+  // A stale press (the next game already began) changes nothing.
   if (room.status !== 'simulating' || room.gameNumber !== expectedGameNumber) {
     return { changed: false };
   }
+  // Ready check: the next game starts only when both players are ready.
+  const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
+  const marks = { A: false, B: false, ...(room.nextReady ?? {}) };
+  if (marks[side] === ready) return { changed: false };
+  marks[side] = ready;
+  if (!(marks.A && marks.B)) {
+    room.nextReady = marks;
+    return {};
+  }
+  room.nextReady = null;
   if (winner === 'A') room.teamAWins += 1;
   else room.teamBWins += 1;
   room.gameNumber += 1;
@@ -468,6 +499,7 @@ export function applyNextGame(
   room.simSeed = 0;
   room.teamALineup = { ...room.teamALineup, locked: false };
   room.teamBLineup = { ...room.teamBLineup, locked: false };
+  room.tipoffAt = null;
   resetPlayback(room);
   return {};
 }

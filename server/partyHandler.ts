@@ -130,13 +130,16 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
         );
       case 'lineup':
         return out(await svc.lockLineup(code, token, body.lineup));
+      case 'tipoff':
+        return out(await svc.tipoff(code, token));
       case 'next-game':
         return out(
           await svc.nextSeriesGame(
             code,
             token,
             Number(body.expectedGameNumber) || 1,
-            body.winner === 'B' ? 'B' : 'A'
+            body.winner === 'B' ? 'B' : 'A',
+            body.ready !== false
           )
         );
       case 'sim-control':

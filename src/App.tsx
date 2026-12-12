@@ -33,6 +33,7 @@ import {
   SimSpeed,
   SpinState,
   TeamLineup,
+  PARTY_TIPOFF_COUNTDOWN_MS,
 } from './types/game';
 import { HeaderNav } from './components/HeaderNav';
 import { ArenaLobby } from './components/ArenaLobby';
@@ -1112,9 +1113,49 @@ export default function App() {
     }
 
     if (partyRoom) {
+      setLocalLineupDraft(finalLineup);
       await sendPartyAction(partyRoom.id, 'lineup', { lineup: finalLineup }, 'Unable to lock lineup.');
     }
   };
+
+  // Party ready check: untick Ready to keep editing (also cancels a running countdown).
+  const handleUnlockLineup = async () => {
+    if (!partyRoom || !localLineupDraft) return;
+    const reopened = { ...localLineupDraft, locked: false };
+    setLocalLineupDraft(reopened);
+    await sendPartyAction(partyRoom.id, 'lineup', { lineup: reopened }, 'Unable to unlock lineup.');
+  };
+
+  // Party ready check: once both lineups are locked, count down and then ask the
+  // server to tip off (it checks the countdown too; repeats are harmless).
+  const bothPartyLocked = Boolean(
+    partyRoom && partyRoom.status === 'lineup' && partyRoom.teamALineup.locked && partyRoom.teamBLineup.locked
+  );
+  const [tipoffDeadline, setTipoffDeadline] = useState<number | null>(null);
+  const [tipoffNow, setTipoffNow] = useState(() => Date.now());
+  const lastTipoffSentRef = useRef(0);
+  useEffect(() => {
+    if (bothPartyLocked) {
+      const now = Date.now();
+      setTipoffNow(now);
+      setTipoffDeadline((d) => d ?? now + PARTY_TIPOFF_COUNTDOWN_MS);
+    } else {
+      setTipoffDeadline(null);
+    }
+  }, [bothPartyLocked]);
+  useEffect(() => {
+    if (tipoffDeadline === null) return;
+    const timer = window.setInterval(() => setTipoffNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [tipoffDeadline]);
+  useEffect(() => {
+    if (tipoffDeadline === null || !partyRoom || tipoffNow < tipoffDeadline) return;
+    if (Date.now() - lastTipoffSentRef.current < 1500) return;
+    lastTipoffSentRef.current = Date.now();
+    void sendPartyAction(partyRoom.id, 'tipoff', {}, 'Unable to start the game.');
+  }, [tipoffNow, tipoffDeadline, partyRoom, sendPartyAction]);
+  const tipoffSeconds =
+    tipoffDeadline === null ? null : Math.max(0, Math.ceil((tipoffDeadline - tipoffNow) / 1000));
 
   // What the Darkroom draft screen shows: the server's face-down view in a party,
   // or the same view built from the local deal in solo play.
@@ -1173,7 +1214,7 @@ export default function App() {
     [activeSession]
   );
 
-  const handleNextSeriesGame = async () => {
+  const handleNextSeriesGame = async (ready = true) => {
     if (!activeSession || !activeSimResult) return;
     const nextAWins =
       activeSession.teamAWins + (activeSimResult.winner === 'A' ? 1 : 0);
@@ -1216,6 +1257,7 @@ export default function App() {
             playerToken,
             expectedGameNumber: partyRoom.gameNumber,
             winner: activeSimResult.winner,
+            ready,
           }
         );
         applyPartyRoomUpdate(room);
@@ -1493,6 +1535,9 @@ export default function App() {
           playersMap={playersMap}
           onUpdateLineup={setLocalLineupDraft}
           onLockLineup={handleLockLineup}
+          isParty={!isPracticeMode}
+          onUnlockLineup={handleUnlockLineup}
+          tipoffSeconds={tipoffSeconds}
         />
       )}
 
@@ -1516,6 +1561,16 @@ export default function App() {
           onJumpSimFinal={() => handleSimPlaybackChange({ simJumpFinal: true })}
           onGameCompleteSaved={handleSaveCompletedGame}
           onNextSeriesGame={handleNextSeriesGame}
+          nextGameReady={
+            !isPracticeMode && partyRoom
+              ? {
+                  me: Boolean(partyRoom.nextReady?.[mySide]),
+                  opponent: Boolean(partyRoom.nextReady?.[mySide === 'A' ? 'B' : 'A']),
+                  myName: (mySide === 'A' ? partyRoom.hostName : partyRoom.guestName) || 'You',
+                  opponentName: (mySide === 'A' ? partyRoom.guestName : partyRoom.hostName) || 'Friend',
+                }
+              : null
+          }
           onFinishToLobby={handleLeaveOrFinish}
         />
       )}

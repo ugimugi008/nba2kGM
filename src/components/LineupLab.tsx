@@ -1,3 +1,4 @@
+import { ReadyChips } from './ReadyChips';
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { PlayerCard, Position, TeamLineup } from '../types/game';
@@ -20,6 +21,12 @@ interface LineupLabProps {
   playersMap: Record<string, PlayerCard>;
   onUpdateLineup: (next: TeamLineup) => void;
   onLockLineup: (finalLineup: TeamLineup) => void;
+  /** Party play: a ready check (both tick Ready, short countdown, tip-off) replaces the lock button. */
+  isParty?: boolean;
+  /** Untick Ready during a party ready check, to keep editing. */
+  onUnlockLineup?: () => void;
+  /** Seconds left before tip-off once both are ready (party), else null. */
+  tipoffSeconds?: number | null;
 }
 
 const STARTER_SLOTS: Position[] = ['PG', 'SG', 'SF', 'PF', 'C'];
@@ -33,6 +40,9 @@ export function LineupLab({
   playersMap,
   onUpdateLineup,
   onLockLineup,
+  isParty = false,
+  onUnlockLineup,
+  tipoffSeconds = null,
 }: LineupLabProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -161,30 +171,76 @@ export function LineupLab({
             <span>Auto-Lineup</span>
           </button>
 
-          <button
-            type="button"
-            disabled={lineup.locked}
-            onClick={handleLock}
-            className="min-h-[44px] px-5 py-2 bg-orange-600 hover:bg-orange-500 disabled:bg-emerald-700 text-white text-xs font-semibold rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap"
-          >
-            {lineup.locked ? (
-              <>
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Lineup Locked</span>
-              </>
-            ) : (
-              <>
-                <Lock className="w-4 h-4" />
-                <span>Lock Lineup & Tip Off</span>
-              </>
-            )}
-          </button>
+          {isParty ? (
+            <>
+              <ReadyChips
+                waitingText="Editing lineup"
+                players={[
+                  { name: myTeamName || 'You', ready: lineup.locked, isYou: true },
+                  { name: opponentTeamName || 'Friend', ready: opponentLocked },
+                ]}
+              />
+              <button
+                type="button"
+                data-testid="lineup-ready-button"
+                onClick={lineup.locked ? onUnlockLineup : handleLock}
+                className={`min-h-[52px] px-5 py-1.5 text-white rounded-lg flex flex-col items-center justify-center leading-tight transition-colors whitespace-nowrap ${
+                  lineup.locked ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-orange-600 hover:bg-orange-500'
+                }`}
+              >
+                <span className="text-sm font-bold flex items-center gap-1.5">
+                  {lineup.locked ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      Ready — tap to edit
+                    </>
+                  ) : (
+                    'Ready'
+                  )}
+                </span>
+                <span className="text-[11px] font-medium opacity-85">
+                  {lineup.locked && opponentLocked
+                    ? '2 of 2 · tipping off'
+                    : lineup.locked
+                      ? `1 of 2 · waiting for ${opponentTeamName || 'your friend'}`
+                      : opponentLocked
+                        ? `${opponentTeamName || 'Your friend'} is waiting on you`
+                        : '1 of 2 when you tap'}
+                </span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={lineup.locked}
+              onClick={handleLock}
+              className="min-h-[44px] px-5 py-2 bg-orange-600 hover:bg-orange-500 disabled:bg-emerald-700 text-white text-xs font-semibold rounded-lg flex items-center gap-2 transition-colors whitespace-nowrap"
+            >
+              {lineup.locked ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Lineup Locked</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-4 h-4" />
+                  <span>Lock Lineup & Tip Off</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </section>
 
-      {lineup.locked && !opponentLocked && (
-        <div className="bg-[#131A26] border border-orange-500/40 rounded-xl px-4 py-3 text-xs text-slate-200">
-          Your rotation is locked secretly. Waiting for <span className="font-semibold text-white">{opponentTeamName}</span> to lock their 13-man lineup to launch SimCast Live.
+      {isParty && lineup.locked && opponentLocked && (
+        <div
+          data-testid="tipoff-countdown"
+          className="bg-emerald-500/10 border border-emerald-500/50 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span className="text-sm font-bold text-emerald-300">
+            Both lineups locked — tipping off{tipoffSeconds !== null && tipoffSeconds > 0 ? ` in ${tipoffSeconds}…` : '…'}
+          </span>
+          <span className="text-xs text-slate-400">Either player can still untick Ready during the countdown</span>
         </div>
       )}
 

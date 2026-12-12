@@ -1,3 +1,4 @@
+import { ReadyChips } from './ReadyChips';
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -34,7 +35,10 @@ interface SimCastArenaProps {
   onToggleSimPause: () => void;
   onJumpSimFinal: () => void;
   onGameCompleteSaved?: (result: SimGameResult) => void;
-  onNextSeriesGame?: () => void;
+  /** ready=false takes back a party "ready for the next game". */
+  onNextSeriesGame?: (ready?: boolean) => void;
+  /** Party play: who is ready for the next series game (null in solo play). */
+  nextGameReady?: { me: boolean; opponent: boolean; myName: string; opponentName: string } | null;
   onFinishToLobby: () => void;
 }
 
@@ -61,6 +65,7 @@ export function SimCastArena({
   onJumpSimFinal,
   onGameCompleteSaved,
   onNextSeriesGame,
+  nextGameReady = null,
   onFinishToLobby,
 }: SimCastArenaProps) {
   const [eventCursor, setEventCursor] = useState(0);
@@ -329,10 +334,41 @@ export function SimCastArena({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {!seriesOver && onNextSeriesGame && (
+            {!seriesOver && onNextSeriesGame && nextGameReady && (
+              <>
+                <ReadyChips
+                  testId="next-game-ready"
+                  waitingText="Watching"
+                  players={[
+                    { name: nextGameReady.myName, ready: nextGameReady.me, isYou: true },
+                    { name: nextGameReady.opponentName, ready: nextGameReady.opponent },
+                  ]}
+                />
+                <button
+                  type="button"
+                  data-testid="next-game-ready-button"
+                  onClick={() => onNextSeriesGame(!nextGameReady.me)}
+                  className={`min-h-[52px] px-5 py-1.5 text-white rounded-lg flex flex-col items-center justify-center leading-tight transition-colors whitespace-nowrap ${
+                    nextGameReady.me ? 'bg-emerald-700 hover:bg-emerald-600' : 'bg-orange-600 hover:bg-orange-500'
+                  }`}
+                >
+                  <span className="text-sm font-bold">
+                    {nextGameReady.me ? 'Ready ✓ — tap to cancel' : `Ready for Game ${gameNumber + 1}`}
+                  </span>
+                  <span className="text-[11px] font-medium opacity-85">
+                    {nextGameReady.me
+                      ? `1 of 2 · waiting for ${nextGameReady.opponentName}`
+                      : nextGameReady.opponent
+                        ? `${nextGameReady.opponentName} is waiting on you`
+                        : '1 of 2 when you tap'}
+                  </span>
+                </button>
+              </>
+            )}
+            {!seriesOver && onNextSeriesGame && !nextGameReady && (
               <button
                 type="button"
-                onClick={onNextSeriesGame}
+                onClick={() => onNextSeriesGame()}
                 className="min-h-[44px] px-5 py-2.5 bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
               >
                 Adjust Lineup for Game {gameNumber + 1}

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPartyService } from './partyService.js';
 import { handlePartyRequest } from './partyHandler.js';
+import { TIPOFF_COUNTDOWN_MS } from './partyLogic.js';
 import {
   createMemoryStorage,
   createTcpRedisStorage,
@@ -99,8 +100,27 @@ for (const backend of backends) {
       svc.lockLineup(code, GUEST, { starters: ['magic_87'], bench: [], minutes: { magic_87: 240 }, locked: true }),
     ]);
     assert.ok(lockA.room && lockB.room);
+    // Ready check: both locked starts the tip-off countdown; nothing starts early.
+    const counting = (await svc.getRoom(code)).room!;
+    assert.equal(counting.status, 'lineup');
+    assert.ok(counting.tipoffAt && counting.tipoffAt > Date.now());
+    assert.equal((await svc.tipoff(code, HOST)).room?.status, 'lineup');
+    // Unticking during the countdown cancels it; ticking again restarts it.
+    const unlocked = (await svc.lockLineup(code, GUEST, { starters: ['magic_87'], bench: [], minutes: { magic_87: 240 }, locked: false })).room!;
+    assert.equal(unlocked.tipoffAt, null);
+    await svc.lockLineup(code, GUEST, { starters: ['magic_87'], bench: [], minutes: { magic_87: 240 }, locked: true });
+    const realNow = Date.now;
+    Date.now = () => realNow() + TIPOFF_COUNTDOWN_MS + 100;
+    try {
+      const [t1, t2] = await Promise.all([svc.tipoff(code, GUEST), svc.tipoff(code, HOST)]);
+      assert.ok(t1.room && t2.room);
+    } finally {
+      Date.now = realNow;
+    }
+    assert.equal((await svc.tipoff(code, 'stranger')).status, 403);
     const afterLock = (await svc.getRoom(code)).room!;
     assert.equal(afterLock.status, 'simulating');
+    assert.equal(afterLock.tipoffAt, null);
     assert.ok(afterLock.teamALineup.locked && afterLock.teamBLineup.locked);
     assert.ok(afterLock.simSeed >= 100_000);
 
@@ -116,7 +136,12 @@ for (const backend of backends) {
     assert.equal(jumped.simPaused, false, 'jump-to-final unpauses');
     assert.equal((await svc.simControl(code, 'stranger', { simPaused: true })).status, 403);
 
-    // Both click Next Game simultaneously — only one win is counted.
+    // Ready check for the next game: one ready player moves nobody on, and can take it back.
+    const oneReady = (await svc.nextSeriesGame(code, HOST, 1, 'A')).room!;
+    assert.equal(oneReady.status, 'simulating');
+    assert.deepEqual(oneReady.nextReady, { A: true, B: false });
+    assert.deepEqual((await svc.nextSeriesGame(code, HOST, 1, 'A', false)).room!.nextReady, { A: false, B: false });
+    // Both press Ready at the same moment — the next game starts once, one win counted.
     const [g2a, g2b] = await Promise.all([
       svc.nextSeriesGame(code, HOST, 1, 'A'),
       svc.nextSeriesGame(code, GUEST, 1, 'A'),
@@ -126,6 +151,7 @@ for (const backend of backends) {
     assert.equal(afterNext.teamAWins, 1);
     assert.equal(afterNext.gameNumber, 2);
     assert.equal(afterNext.status, 'lineup');
+    assert.equal(afterNext.nextReady, null);
     assert.equal(afterNext.simSpeed, 1, 'playback resets for the next game');
     assert.equal(afterNext.simJumpFinal, false);
 

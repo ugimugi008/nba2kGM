@@ -110,6 +110,9 @@ export interface SimGameResult {
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
 export type SeriesMode = 'single' | 'bo7';
 /** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
+/** Party ready check: seconds of countdown between both players ticking Ready and tip-off. */
+export const PARTY_TIPOFF_COUNTDOWN_MS = 3000;
+
 export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie';
 export type SimSpeed = 1 | 4 | 16;
 
@@ -164,6 +167,14 @@ export interface RoomState {
   simSpeed: SimSpeed;
   simPaused: boolean;
   simJumpFinal: boolean;
+  /**
+   * Party ready check before tip-off: set (server clock, ms) when both lineups are
+   * locked; the game starts once it has passed and a player sends "tipoff". Either
+   * player unlocking during the countdown clears it.
+   */
+  tipoffAt?: number | null;
+  /** Party ready check after a series game: who is ready for the next one. */
+  nextReady?: { A: boolean; B: boolean } | null;
   /** Darkroom draft: the full deal. Kept on the server (party) or locally (solo); never sent to clients. */
   darkroom?: DarkroomDeal;
   /** Darkroom draft as a client may see it (face-down cards carry no id). Sent by the server. */
