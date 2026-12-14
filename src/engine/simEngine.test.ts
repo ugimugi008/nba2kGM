@@ -9,12 +9,14 @@ import {
 } from '../data/positions';
 import { PlayerCard, TeamLineup } from '../types/game';
 import {
+  computeUnitFit,
   buildDefaultLineup,
   computeTeamChemistry,
   generateAlternatingDraftOrder,
   generateSnakeDraftOrder,
   simulateMatchup,
 } from './simEngine';
+import { attributesOf } from './playerAttributes';
 
 const playersMap: Record<string, PlayerCard> = Object.fromEntries(
   BASE_PLAYERS.map((p) => [p.id, p])
@@ -458,4 +460,41 @@ test('second chances: offensive rebounds extend possessions and reward good rebo
   assert.ok(margin / games > 1.5, `better rebounding team should win on average (avg margin ${margin / games})`);
   const avgOrb = (orbStrong + orbWeak) / (2 * games);
   assert.ok(avgOrb >= 8 && avgOrb <= 16, `OREB per team should look like the NBA, got ${avgOrb}`);
+});
+
+test('attributes drive the box score: rim protectors block, ball hawks steal, five bigs lack spacing', () => {
+  const ids = (names: [string, number][]) =>
+    names.map(([n, y]) => {
+      const cs = BASE_PLAYERS.filter((p) => p.name === n);
+      assert.ok(cs.length, n);
+      return cs.sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y))[0].id;
+    });
+  const teamA = ids([['Gary Payton', 1996], ['Reggie Miller', 1998], ['Scottie Pippen', 1996], ['Dennis Rodman', 1996], ["Shaquille O'Neal", 2001], ['Steve Nash', 2007], ['Manu Ginobili', 2005], ['Ben Wallace', 2004], ['Dirk Nowitzki', 2007], ['Mark Price', 1989]]);
+  const teamB = ids([['Stephen Curry', 2016], ['Klay Thompson', 2016], ['Kawhi Leonard', 2016], ['Kevin Garnett', 2005], ['Dwight Howard', 2009], ['Chris Paul', 2015], ['Ray Allen', 2005], ['Jason Kidd', 2002], ['Draymond Green', 2016], ['Rudy Gobert', 2020]]);
+  const la = buildDefaultLineup(teamA, playersMap);
+  const lb = buildDefaultLineup(teamB, playersMap);
+  const sum: Record<string, { stl: number; blk: number }> = {};
+  for (let i = 0; i < 60; i++) {
+    const r = simulateMatchup(teamA, la, teamB, lb, playersMap, 31337 + i);
+    for (const b of r.finalBoxScores) {
+      sum[b.playerId] ??= { stl: 0, blk: 0 };
+      sum[b.playerId].stl += b.stl;
+      sum[b.playerId].blk += b.blk;
+    }
+  }
+  const [payton, , , , shaq] = teamA;
+  const howard = teamB[4];
+  const curry = teamB[0];
+  assert.ok(sum[shaq].blk > 4 * sum[payton].blk + 20, 'Shaq blocks far more than Payton');
+  assert.ok(sum[howard].blk > 3 * sum[curry].blk + 20, 'Howard blocks far more than Curry');
+  assert.ok(sum[payton].stl > sum[shaq].stl * 1.8, 'Payton steals far more than Shaq');
+
+  const fit = (names: [string, number][]) =>
+    computeUnitFit(ids(names).map((id) => ({ card: playersMap[id], a: attributesOf(playersMap[id]).values })));
+  const bigs = fit([["Shaquille O'Neal", 2001], ['Dwight Howard', 2009], ['Rudy Gobert', 2020], ['Ben Wallace', 2004], ['Dikembe Mutombo', 1995]]);
+  const warriors = fit([['Stephen Curry', 2016], ['Klay Thompson', 2016], ['Kevin Durant', 2018], ['Draymond Green', 2016], ['Andrew Bogut', 2016]]);
+  assert.equal(bigs.shooters, 0);
+  assert.ok(bigs.spacingDelta < 0 && bigs.turnoverDelta > 0, 'five bigs: no spacing, nobody to run the offense');
+  assert.ok(warriors.shooters >= 3 && warriors.spacingDelta > 0 && warriors.turnoverDelta <= 0);
+  assert.ok(bigs.rimProtection > 90);
 });

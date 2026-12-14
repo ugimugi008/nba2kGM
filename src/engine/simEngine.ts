@@ -9,6 +9,8 @@ import {
 } from '../types/game';
 import { canPlayPosition, getPositionMismatchPenalty } from '../data/positions';
 import { getPlayerFtPct } from '../data/freeThrows';
+import type { AttributeKey } from '../data/attributes';
+import { attributesOf, penalizedAttributes } from './playerAttributes';
 
 const STARTER_SLOTS_ORDER: Position[] = ['PG', 'SG', 'SF', 'PF', 'C'];
 
@@ -174,6 +176,54 @@ export function normalizeMinutesTo240(
   return minutes;
 }
 
+/**
+ * How five players fit together on the floor, from their detailed attributes:
+ *  - spacing: real shooters (Three-Point 78+ who actually shoot them) keep the paint open
+ *  - ball handling: someone has to run the offense (Ball Handle + Court Vision)
+ *  - rim protection: someone has to guard the paint (Interior D + Block)
+ * Used for whichever five are on the floor, so bench units matter too.
+ */
+export interface UnitFit {
+  shooters: number;
+  bestHandler: number;
+  rimProtection: number;
+  bestPerimeterD: number;
+  /** Added to the make chance of shots at the rim. */
+  spacingDelta: number;
+  /** Added to the turnover chance. */
+  turnoverDelta: number;
+  /** Added to the defense against shots at the rim (positive = harder to score). */
+  rimDelta: number;
+}
+
+export function computeUnitFit(players: { card: PlayerCard; a: Record<AttributeKey, number> }[]): UnitFit {
+  if (players.length === 0) {
+    return { shooters: 0, bestHandler: 0, rimProtection: 0, bestPerimeterD: 0, spacingDelta: 0, turnoverDelta: 0, rimDelta: 0 };
+  }
+  const shooters = players.filter((p) => p.a.threePoint >= 78 && p.card.threePtTendency >= 30).length;
+  const bestHandler = Math.max(...players.map((p) => (p.a.ballHandle + p.a.vision) / 2));
+  const rimProtection = Math.max(...players.map((p) => (p.a.interiorD + p.a.block) / 2));
+  const bestPerimeterD = Math.max(...players.map((p) => p.a.perimeterD));
+  return {
+    shooters,
+    bestHandler,
+    rimProtection,
+    bestPerimeterD,
+    spacingDelta: Math.max(-0.03, Math.min(0.024, (shooters - 2) * 0.012)),
+    turnoverDelta: bestHandler >= 85 ? -0.008 : bestHandler < 68 ? 0.02 : bestHandler < 74 ? 0.008 : 0,
+    rimDelta: rimProtection >= 88 ? 0.02 : rimProtection < 60 ? -0.025 : 0,
+  };
+}
+
+function unitFitOf(ids: string[], playersMap: Record<string, PlayerCard>): UnitFit {
+  return computeUnitFit(
+    ids
+      .map((id) => playersMap[id])
+      .filter((c): c is PlayerCard => Boolean(c))
+      .map((card) => ({ card, a: attributesOf(card).values }))
+  );
+}
+
 export function computeTeamChemistry(
   lineup: TeamLineup,
   playersMap: Record<string, PlayerCard>
@@ -245,21 +295,38 @@ export function computeTeamChemistry(
     });
   }
 
-  // 2. Floor spacing (3PT shooters among starters)
-  const shooters = starterCards.filter((c) => c.shooting >= 82 && c.threePtTendency >= 45);
-  if (shooters.length >= 3) {
+  // 2. Floor spacing: real shooters among the starters (Three-Point 78+ who shoot them)
+  const starterFit = unitFitOf(lineup.starters, playersMap);
+  if (starterFit.shooters >= 3) {
     chem += 7;
     modifiers.push({
       label: 'Five-Out Spacing',
       impact: 'positive',
-      detail: `${shooters.length} perimeter threats keep driving lanes open.`,
+      detail: `${starterFit.shooters} real shooters keep driving lanes open.`,
     });
-  } else if (shooters.length <= 1) {
+  } else if (starterFit.shooters <= 1) {
     chem -= 9;
     modifiers.push({
       label: 'Crowded Paint',
       impact: 'negative',
-      detail: 'Limited 3PT gravity lets defenses pack the paint.',
+      detail: starterFit.shooters === 0 ? 'No real 3PT shooter: defenses pack the paint.' : 'One shooter: defenses pack the paint.',
+    });
+  }
+
+  // 2b. Rim protection: someone has to guard the paint
+  if (starterFit.rimProtection >= 88) {
+    chem += 3;
+    modifiers.push({
+      label: 'Rim Protector',
+      impact: 'positive',
+      detail: 'An elite shot-blocker makes every drive a gamble.',
+    });
+  } else if (starterFit.rimProtection < 60) {
+    chem -= 5;
+    modifiers.push({
+      label: 'Open Paint',
+      impact: 'negative',
+      detail: 'Nobody in the starting five protects the rim.',
     });
   }
 
@@ -308,6 +375,38 @@ export function computeTeamChemistry(
       impact: 'negative',
       detail: 'Heavy starter workload increases late-game fatigue penalties.',
     });
+  }
+
+  // 5b. Second unit: the five bench players who play most have to fit together too
+  const secondUnit = [...lineup.bench]
+    .filter((id) => (lineup.minutes[id] ?? 0) > 0)
+    .sort((x, y) => (lineup.minutes[y] ?? 0) - (lineup.minutes[x] ?? 0))
+    .slice(0, 5);
+  if (secondUnit.length >= 4) {
+    const benchFit = unitFitOf(secondUnit, playersMap);
+    if (benchFit.bestHandler < 70) {
+      chem -= 4;
+      modifiers.push({
+        label: 'Bench Without a Handler',
+        impact: 'negative',
+        detail: 'When the starters sit, nobody can run the offense.',
+      });
+    } else if (benchFit.shooters >= 2 && benchFit.bestHandler >= 80) {
+      chem += 3;
+      modifiers.push({
+        label: 'Second Unit Fits',
+        impact: 'positive',
+        detail: 'The bench has a ball handler and shooters around him.',
+      });
+    }
+    if (benchFit.shooters === 0) {
+      chem -= 3;
+      modifiers.push({
+        label: 'Bench Can’t Shoot',
+        impact: 'negative',
+        detail: 'No real shooter in the second unit.',
+      });
+    }
   }
 
   // 6. Positional slot fit (-3 OVR for 1 pos off, -4 OVR for 2+ pos off)
@@ -528,19 +627,45 @@ export function simulateMatchup(
   const paceScale = 224 / totalPossessions; // keeps stamina per game-minute as before
   const secondsPerPossession = 720 / possessionsPerQuarter;
 
-  const getRebWeight = (c: PlayerCard) => {
-    const base = Math.pow(Math.max(15, c.rebounding - 28), 1.95);
-    const posMult =
-      c.pos === 'C'
-        ? 1.5
-        : c.pos === 'PF'
-          ? 1.28
-          : c.pos === 'SF'
-            ? 0.96
-            : c.rebounding >= 80
-              ? 0.95
-              : 0.72;
-    return base * posMult;
+  // ---- Detailed attributes (out-of-position starters lose skill, not size or stamina) ----
+  const attrById: Record<string, Record<AttributeKey, number>> = {};
+  const heightById: Record<string, number> = {};
+  const loadAttrs = (lineup: TeamLineup, ids: string[]) => {
+    for (const id of ids) {
+      const card = playersMap[id];
+      if (!card) continue;
+      const slot = lineup.starters.indexOf(id);
+      const penalty = slot >= 0 && slot < 5 ? getPositionMismatchPenalty(card, STARTER_SLOTS_ORDER[slot]) : 0;
+      const a = penalizedAttributes(card, penalty);
+      attrById[id] = a.values;
+      heightById[id] = a.heightIn ?? 79;
+    }
+  };
+  loadAttrs(teamALineup, teamAIds);
+  loadAttrs(teamBLineup, teamBIds);
+  const A = (c: PlayerCard) => attrById[c.id] ?? attributesOf(c).values;
+  const H = (c: PlayerCard) => heightById[c.id] ?? 79;
+  const avg = (cards: PlayerCard[], f: (c: PlayerCard) => number) => cards.reduce((t, c) => t + f(c), 0) / cards.length;
+  const isPerimeterPlayer = (c: PlayerCard) => c.pos === 'PG' || c.pos === 'SG' || c.pos === 'SF';
+
+  // ---- On-floor chemistry: whoever is actually out there, bench units included ----
+  const unitCache = new Map<string, UnitFit>();
+  const unitFit = (cards: PlayerCard[]): UnitFit => {
+    const key = cards.map((c) => c.id).sort().join('|');
+    let fit = unitCache.get(key);
+    if (!fit) {
+      fit = computeUnitFit(cards.map((c) => ({ card: c, a: A(c) })));
+      unitCache.set(key, fit);
+    }
+    return fit;
+  };
+
+  const getRebWeight = (c: PlayerCard, offensive: boolean) => {
+    const r = offensive ? A(c).offReb : A(c).defReb;
+    const base = Math.pow(Math.max(15, r - 22), 1.9);
+    // Size matters on the glass: 6'2" ≈ 0.78, 6'8" ≈ 1.05, 7'0" ≈ 1.23.
+    const sizeMult = 0.78 + Math.max(0, Math.min(14, H(c) - 74)) * 0.045;
+    return base * sizeMult;
   };
 
   for (let quarter = 1; quarter <= 4; quarter++) {
@@ -580,12 +705,14 @@ export function simulateMatchup(
       const offChem = offTeam === 'A' ? chemistryA.chemistryScore : chemistryB.chemistryScore;
       const defChem = defTeam === 'A' ? chemistryA.chemistryScore : chemistryB.chemistryScore;
 
-      // Update played minutes & stamina for all players (~0.214 min per possession -> 240 team min)
+      // Update played minutes & stamina (Stamina attribute sets how fast legs go)
       const allActive = new Set([...onCourtA, ...onCourtB]);
       for (const id of Object.keys(boxMap)) {
         if (allActive.has(id)) {
           boxMap[id].minutes = Number((boxMap[id].minutes + 48 / totalPossessions).toFixed(2));
-          staminaMap[id] = Math.max(18, staminaMap[id] - 1.35 * paceScale);
+          const staminaAttr = attrById[id]?.stamina ?? 85;
+          const drain = Math.max(0.8, Math.min(1.3, 1 + (85 - staminaAttr) * 0.012));
+          staminaMap[id] = Math.max(18, staminaMap[id] - 1.35 * paceScale * drain);
         } else {
           staminaMap[id] = Math.min(100, staminaMap[id] + 2.55 * paceScale);
         }
@@ -595,20 +722,27 @@ export function simulateMatchup(
       const defCards = defCourtIds.map((id) => defMap[id]).filter(Boolean);
       if (offCards.length === 0 || defCards.length === 0) continue;
 
-      // Unit averages for Clash calculation
-      const avgOffPlaymaking =
-        offCards.reduce((s, c) => s + c.playmaking, 0) / offCards.length;
-      const avgDefDefense =
-        defCards.reduce((s, c) => s + c.defense * ((staminaMap[c.id] ?? 100) < 55 ? 0.88 : 1), 0) /
-        defCards.length;
-      const avgDefReb =
-        defCards.reduce((s, c) => s + c.rebounding, 0) / defCards.length;
-      const avgOffReb =
-        offCards.reduce((s, c) => s + c.rebounding, 0) / offCards.length;
+      const offFit = unitFit(offCards);
+      const defFit = unitFit(defCards);
 
-      // Offensive rebound share: all five players' rebounding counts, so strong-rebounding
-      // guards and wings add second chances too (NBA range ~20-33%).
-      const offRebProb = Math.max(0.15, Math.min(0.4, 0.245 + (avgOffReb - avgDefReb) * 0.005));
+      // Unit averages
+      const tired = (c: PlayerCard) => ((staminaMap[c.id] ?? 100) < 55 ? 0.9 : 1);
+      const avgDefDefense = avg(defCards, (c) => c.defense * tired(c));
+      const avgDefPerimeter = avg(defCards, (c) => A(c).perimeterD * tired(c));
+      const avgDefInterior = avg(defCards, (c) => A(c).interiorD * tired(c));
+      const avgDefSteal = avg(defCards, (c) => A(c).steal * tired(c));
+      const avgOffPassing = avg(offCards, (c) => A(c).passAccuracy);
+      const avgOffVision = avg(offCards, (c) => A(c).vision);
+      // The defense's best rim protector helps on every drive.
+      const rimProtector = defCards.reduce((best, c) => {
+        const v = (A(c).interiorD + A(c).block) / 2;
+        return v > best.v ? { c, v } : best;
+      }, { c: defCards[0], v: -1 });
+      const avgDefReb = avg(defCards, (c) => A(c).defReb);
+      const avgOffReb = avg(offCards, (c) => A(c).offReb);
+
+      // Offensive rebound share (NBA range ~20-33%): offensive boards vs defensive boards, five on five.
+      const offRebProb = Math.max(0.14, Math.min(0.38, 0.245 + (avgOffReb - avgDefReb + 10) * 0.0045));
 
       const creditPoints = (pts: number, momentumStep: number, secondChance: boolean) => {
         if (offTeam === 'A') {
@@ -632,14 +766,15 @@ export function simulateMatchup(
         const secondChance = attempt > 0;
 
         // Putback: the offensive rebounder goes straight back up (more likely for strong
-        // inside players and elite rebounders); otherwise the ball is reset to a normal shooter.
+        // finishers and elite rebounders); otherwise the ball is reset to a normal shooter.
         let shooter: PlayerCard | null = null;
         let shooterIdx = 0;
         let isPutback = false;
         if (offRebounder) {
+          const ra = A(offRebounder);
           const putbackProb = Math.max(
             0.12,
-            Math.min(0.6, 0.2 + (offRebounder.inside - 70) * 0.006 + (offRebounder.rebounding - 70) * 0.005)
+            Math.min(0.6, 0.2 + (ra.finishing - 75) * 0.005 + (ra.offReb - 60) * 0.004)
           );
           if (rng() < putbackProb) {
             shooter = offRebounder;
@@ -664,10 +799,13 @@ export function simulateMatchup(
           shooterIdx = pickWeightedIndex(shooterWeights, rng);
           shooter = offCards[shooterIdx];
         }
+        const sa = A(shooter);
+        // Matchup: whoever guards his position (a versatile defender can take anyone).
         const primaryDefender =
           defCards.find((d) => d.pos === shooter.pos) ??
           defCards.find((d) => canPlayPosition(d, shooter.pos)) ??
           defCards[Math.min(shooterIdx, defCards.length - 1)];
+        const da = A(primaryDefender);
 
         const shooterStam = staminaMap[shooter.id] ?? 100;
         const defStam = staminaMap[primaryDefender.id] ?? 100;
@@ -685,28 +823,34 @@ export function simulateMatchup(
         const shooterOffRating = (shooter.inside + shooter.shooting) / 2;
         const isHeavyClash = shooterOffRating >= 86 && avgDefDefense >= 86;
         const clashFriction = isHeavyClash
-          ? 0.045 + Math.max(0, avgDefDefense - 86) * 0.004
+          ? 0.04 + Math.max(0, avgDefDefense - 86) * 0.0035
           : 0;
 
-        // 1. Turnover Check (a putback or quick reset is rarely turned over)
+        // 1. Turnover check: the defense's hands (Steal) against the ball handler's
+        //    Ball Handle and the team's passing. A putback or quick reset is rarely turned over.
+        const ballSecurity = sa.ballHandle * 0.5 + avgOffPassing * 0.5;
+        const pressure = avgDefSteal * 0.6 + da.steal * 0.4;
         const tovProb =
           Math.max(
             0.06,
             Math.min(
               0.22,
-              0.115 +
-                (avgDefDefense - avgOffPlaymaking) * 0.0018 +
+              0.142 +
+                (pressure - 61) * 0.0016 -
+                (ballSecurity - 68) * 0.0016 +
                 (75 - offChem) * 0.001 +
-                (isHeavyClash ? 0.018 : 0) +
+                offFit.turnoverDelta +
+                (isHeavyClash ? 0.015 : 0) +
                 shooterFatiguePenalty * 0.4
             )
           ) * (isPutback ? 0.35 : secondChance ? 0.7 : 1);
 
         if (rng() < tovProb) {
           boxMap[shooter.id].tov += 1;
-          // Steal attribution
-          if (rng() < 0.62) {
-            const stealerWeights = defCards.map((d) => d.defense);
+          // Steal attribution: quick hands make it a steal rather than a bad pass out of bounds.
+          const stealShare = Math.max(0.4, Math.min(0.78, 0.6 + (pressure - 61) * 0.005));
+          if (rng() < stealShare) {
+            const stealerWeights = defCards.map((d) => Math.pow(Math.max(15, A(d).steal - 25), 1.7) * (d.id === primaryDefender.id ? 1.4 : 1));
             const stealer = defCards[pickWeightedIndex(stealerWeights, rng)];
             boxMap[stealer.id].stl += 1;
             momentum = Math.max(-100, Math.min(100, momentum + (defTeam === 'A' ? 8 : -8)));
@@ -717,24 +861,37 @@ export function simulateMatchup(
                 defTeam,
                 'clash',
                 `${stealer.name} strips ${shooter.name}!`,
-                `Defensive Clash: ${stealer.editionLabel} (${stealer.defense} DEF) disrupts the lane.`
+                `Quick hands: ${stealer.editionLabel} (${A(stealer).steal} STL) jumps the play.`
               );
             }
           }
           break;
         }
 
-        // 2. Shot Selection: 3PT vs 2PT strictly governed by 3PT Tendency
-        // Players who never shot 3s (tendency <= 3) NEVER take 3PT attempts. Putbacks are always 2s.
-        const threeShare =
+        // 2. Shot selection. Threes are governed by the 3PT tendency (era fidelity: players
+        //    who never shot 3s never take them). Twos split between the rim and mid-range by
+        //    how the player scores; putbacks are always at the rim.
+        const threeShare: number =
           isPutback || shooter.threePtTendency <= 3 ? 0 : Math.min(0.62, shooter.threePtTendency / 155);
-        const isThree = rng() < threeShare;
+        const isThree: boolean = rng() < threeShare;
+        const rimShare = Math.max(
+          0.28,
+          Math.min(0.85, 0.52 + (sa.finishing - sa.midRange) * 0.011 + (H(shooter) - 78) * 0.012)
+        );
+        const shotType: 'three' | 'mid' | 'rim' = isThree ? 'three' : isPutback || rng() < rimShare ? 'rim' : 'mid';
 
-        // Shooting foul check (more common inside & for high-OVR slashers)
-        const starFoulDraw = Math.max(0, shooter.ovr - 85) * 0.0022;
-        const foulProb = isThree
-          ? 0.032
-          : Math.min(0.24, 0.125 + (shooter.inside - 75) * 0.0016 + starFoulDraw + (isPutback ? 0.03 : 0));
+        // Shooting foul check: drives draw contact (strong finishers most), jumpers rarely do.
+        // Stars draw contact on everything: pump fakes, pull-ups, drives.
+        const starFoulDraw = Math.max(0, shooter.ovr - 85) * 0.0032;
+        const foulProb =
+          shotType === 'three'
+            ? 0.026 + starFoulDraw * 0.6
+            : shotType === 'mid'
+              ? 0.055 + starFoulDraw
+              : Math.min(
+                  0.26,
+                  0.15 + (sa.finishing - 80) * 0.0018 + (sa.strength - 67) * 0.0008 + starFoulDraw + (isPutback ? 0.03 : 0)
+                );
         if (rng() < foulProb) {
           const numFT = isThree ? 3 : 2;
           const seasonFtPct = getPlayerFtPct(shooter);
@@ -762,7 +919,7 @@ export function simulateMatchup(
           if (lastFTMissed) {
             const isFtOffReb = rng() < 0.12;
             const ftRebPool = isFtOffReb ? offCards : defCards;
-            const ftRebWeights = ftRebPool.map(getRebWeight);
+            const ftRebWeights = ftRebPool.map((c) => getRebWeight(c, isFtOffReb));
             const ftRebounder = ftRebPool[pickWeightedIndex(ftRebWeights, rng)];
             boxMap[ftRebounder.id].reb += 1;
             if (isFtOffReb) {
@@ -789,18 +946,42 @@ export function simulateMatchup(
           break;
         }
 
-        // 3. Field Goal Make Probability (putbacks are close-range looks: +7%)
-        const attackSkill = isThree ? shooter.shooting : shooter.inside * 0.65 + shooter.shooting * 0.35;
-        const baseMake = isThree ? 0.345 : 0.495 + (isPutback ? 0.07 : 0);
-        const skillDelta = (attackSkill - 80) * 0.0042;
-        const defenseDelta = (avgDefDefense * 0.55 + primaryDefender.defense * 0.45 - 80) * 0.0036;
+        // 3. Field goal make probability: the matching skill against the matching defense.
+        //    Threes: Three-Point vs the man's Perimeter D (and the unit's).
+        //    Mid-range: Mid-Range vs his defender (Perimeter D for wings, Interior D for bigs).
+        //    Rim: Finishing, size and bounce vs the defender's Interior D and the best rim protector.
+        let baseMake: number;
+        let skillDelta: number;
+        let defenseDelta: number;
+        if (shotType === 'three') {
+          baseMake = 0.357;
+          skillDelta = (sa.threePoint - 80) * 0.0042;
+          defenseDelta = (da.perimeterD * 0.5 + avgDefPerimeter * 0.5 - 70) * 0.0026;
+        } else if (shotType === 'mid') {
+          const manD = isPerimeterPlayer(shooter) ? da.perimeterD : (da.perimeterD + da.interiorD) / 2;
+          baseMake = 0.43;
+          skillDelta = (sa.midRange - 80) * 0.0042;
+          defenseDelta = (manD * 0.55 + avgDefPerimeter * 0.45 - 70) * 0.0028;
+        } else {
+          baseMake = 0.6 + (isPutback ? 0.04 : 0);
+          skillDelta =
+            (sa.finishing - 82) * 0.0045 +
+            (sa.vertical - 73) * 0.0008 +
+            (sa.strength - da.strength) * 0.0006 +
+            (H(shooter) - H(primaryDefender)) * 0.0035;
+          defenseDelta =
+            (da.interiorD * 0.4 + rimProtector.v * 0.35 + avgDefInterior * 0.25 - 66) * 0.0032 +
+            defFit.rimDelta;
+          // Spacing: shooters on the floor keep the paint open (a team of non-shooters drives into a crowd).
+          skillDelta += offFit.spacingDelta;
+        }
         const chemDelta = (offChem - defChem) * 0.0012;
         const heatDelta = shooterHeat * 0.022;
 
         const makeProb = Math.max(
           0.16,
           Math.min(
-            0.74,
+            0.78,
             baseMake +
               skillDelta -
               defenseDelta +
@@ -825,27 +1006,22 @@ export function simulateMatchup(
           creditPoints(pts, isThree ? 11 : 7, secondChance);
 
           // Assist chance calibrated to NBA averages (~24-31 APG team, 8-13 APG elite floor generals).
-          // Putbacks are unassisted.
+          // Court Vision and Pass Accuracy decide who sets it up. Putbacks are unassisted.
           const teammates = offCards.filter((c) => c.id !== shooter.id);
           const astChance = Math.max(
-            0.52,
+            0.5,
             Math.min(
-              0.82,
-              0.6 + (avgOffPlaymaking - 76) * 0.0065 + (offChem - 72) * 0.0025 + (isThree ? 0.08 : 0)
+              0.84,
+              0.565 + (avgOffVision - 68) * 0.006 + (offChem - 72) * 0.0025 + (isThree ? 0.09 : shotType === 'mid' ? 0.02 : 0)
             )
           );
           let passerName = '';
           if (!isPutback && teammates.length > 0 && rng() < astChance) {
             const astWeights = teammates.map((t) => {
-              const base = Math.pow(Math.max(20, t.playmaking - 34), 2.55);
-              const roleMult =
-                t.pos === 'PG'
-                  ? 1.5
-                  : t.playmaking >= 88
-                    ? 1.3
-                    : t.pos === 'C' && t.playmaking < 74
-                      ? 0.65
-                      : 1.0;
+              const ta = A(t);
+              const passSkill = ta.vision * 0.6 + ta.passAccuracy * 0.4;
+              const base = Math.pow(Math.max(20, passSkill - 30), 2.5);
+              const roleMult = t.pos === 'PG' ? 1.45 : passSkill >= 86 ? 1.25 : 1.0;
               return base * roleMult;
             });
             const passer = teammates[pickWeightedIndex(astWeights, rng)];
@@ -855,7 +1031,8 @@ export function simulateMatchup(
 
           // And-1 bonus free throw opportunity (real season FT%)
           const seasonFtPct = getPlayerFtPct(shooter);
-          const andOneProb = isThree ? 0.02 : 0.11 + Math.max(0, shooter.inside - 80) * 0.002;
+          const andOneProb =
+            shotType === 'three' ? 0.015 : shotType === 'mid' ? 0.03 : 0.1 + Math.max(0, sa.finishing - 82) * 0.002 + Math.max(0, sa.strength - 75) * 0.001;
           let andOneLabel = '';
           if (rng() < andOneProb) {
             const ftPct = Math.max(
@@ -871,7 +1048,7 @@ export function simulateMatchup(
             } else {
               const isFtOffReb = rng() < 0.12;
               const ftRebPool = isFtOffReb ? offCards : defCards;
-              const ftRebounder = ftRebPool[pickWeightedIndex(ftRebPool.map(getRebWeight), rng)];
+              const ftRebounder = ftRebPool[pickWeightedIndex(ftRebPool.map((c) => getRebWeight(c, isFtOffReb)), rng)];
               boxMap[ftRebounder.id].reb += 1;
               if (isFtOffReb) {
                 if (offTeam === 'A') offRebA += 1;
@@ -885,6 +1062,8 @@ export function simulateMatchup(
           const prevHeat = heatMap[shooter.id] ?? 0;
           heatMap[shooter.id] = Math.min(3, prevHeat + 1);
 
+          const shotWords =
+            shotType === 'three' ? 'drills a 3-pointer' : shotType === 'mid' ? 'hits the mid-range jumper' : 'finishes at the rim';
           const justHeatedUp = prevHeat === 1 && heatMap[shooter.id] === 2;
           if (justHeatedUp) {
             emitEvent(
@@ -902,7 +1081,7 @@ export function simulateMatchup(
               offTeam,
               'score',
               `${shooter.name} cleans the glass and puts it back (+${pts})${andOneLabel}`,
-              `Second-chance points · ${shooter.editionLabel} (${shooter.rebounding} REB)`
+              `Second-chance points · ${shooter.editionLabel} (${sa.offReb} OREB)`
             );
           } else if (shooterStam < 42 && rng() < 0.35) {
             emitEvent(
@@ -919,7 +1098,7 @@ export function simulateMatchup(
               clockSeconds,
               offTeam,
               'score',
-              `${shooter.name} ${isThree ? 'drills a 3-pointer' : 'finishes inside'} (+${pts})${andOneLabel}`,
+              `${shooter.name} ${shotWords} (+${pts})${andOneLabel}`,
               secondChance && offRebounder
                 ? `Second chance after ${offRebounder.name}'s offensive rebound${passerName ? ` · assisted by ${passerName}` : ''}`
                 : passerName
@@ -934,23 +1113,33 @@ export function simulateMatchup(
         const prevHeat = heatMap[shooter.id] ?? 0;
         heatMap[shooter.id] = Math.max(-3, prevHeat - 1);
 
-        const blockChance = !isThree
-          ? Math.max(0.03, Math.min(0.16, 0.05 + (avgDefDefense - 80) * 0.0035))
-          : 0.015;
+        // Blocks: shot-blockers (Block, Vertical, length) against how well he finishes over people.
+        const bestBlock = Math.max(...defCards.map((d) => A(d).block));
+        const blockChance =
+          shotType === 'three'
+            ? 0.012
+            : shotType === 'mid'
+              ? Math.max(0.02, Math.min(0.09, 0.04 + (bestBlock - 70) * 0.0012))
+              : Math.max(
+                  0.05,
+                  Math.min(0.36, 0.185 + (bestBlock - 70) * 0.0045 - (sa.finishing - 80) * 0.0015 - (H(shooter) - 79) * 0.004)
+                );
         let blockedBy: PlayerCard | null = null;
         if (rng() < blockChance) {
-          const blkWeights = defCards.map(
-            (d) => d.defense + (canPlayPosition(d, 'C') || canPlayPosition(d, 'PF') ? 20 : 0)
-          );
+          const blkWeights: number[] = defCards.map((d): number => {
+            const da2 = A(d);
+            const near: number = shotType === 'rim' ? 1 : d.id === primaryDefender.id ? 2.2 : 0.6;
+            return Math.pow(Math.max(8, da2.block - 25), 2) * (0.7 + da2.vertical / 230) * (0.8 + Math.max(0, H(d) - 74) * 0.03) * near;
+          });
           blockedBy = defCards[pickWeightedIndex(blkWeights, rng)];
           boxMap[blockedBy.id].blk += 1;
         }
 
-        // Rebound battle (weighted toward PF/C & strong glass cleaners at every position)
-        const isOffReb = rng() < offRebProb;
-        const rebPool = isOffReb ? offCards : defCards;
-        const rebWeights = rebPool.map(getRebWeight);
-        const rebounder = rebPool[pickWeightedIndex(rebWeights, rng)];
+        // Rebound battle: Offensive Reb vs Defensive Reb, size helps.
+        const isOffReb: boolean = rng() < offRebProb * (blockedBy ? 0.85 : 1);
+        const rebPool: PlayerCard[] = isOffReb ? offCards : defCards;
+        const rebWeights = rebPool.map((c) => getRebWeight(c, isOffReb));
+        const rebounder: PlayerCard = rebPool[pickWeightedIndex(rebWeights, rng)];
         boxMap[rebounder.id].reb += 1;
 
         const justWentCold = prevHeat === -1 && heatMap[shooter.id] === -2;
@@ -962,7 +1151,7 @@ export function simulateMatchup(
             defTeam,
             'clash',
             `${blockedBy.name} rejects ${shooter.name}!`,
-            `${blockedBy.editionLabel} (${blockedBy.defense} DEF) wins the rim clash.`
+            `${blockedBy.editionLabel} (${A(blockedBy).block} BLK) wins the ${shotType === 'rim' ? 'rim clash' : 'contest'}.`
           );
         } else if (justWentCold) {
           emitEvent(
