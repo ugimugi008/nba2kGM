@@ -1,35 +1,104 @@
-import { useState } from 'react';
-import { PlayerCard, Position } from '../types/game';
+import { useState, type ReactNode } from 'react';
+import { PlayerCard } from '../types/game';
 import { formatPlayerPositions } from '../data/positions';
 import { getPlayerFtPct } from '../data/freeThrows';
+import {
+  ATTRIBUTE_LABELS,
+  PHYSICAL_PARTS,
+  RATING_GROUPS,
+  formatHeight,
+  type AttributeKey,
+} from '../data/attributes';
+import { useCardAttributes } from '../utils/cardAttributes';
 import { PlayerAvatar } from './PlayerAvatar';
-import { X, Save, Lock } from 'lucide-react';
+import { ChevronDown, Lock, X } from 'lucide-react';
 
 interface PlayerDetailModalProps {
   player: PlayerCard | null;
-  canEdit: boolean;
+  /** Ratings are read-only in the app; kept for callers that still pass it. */
+  canEdit?: boolean;
   onClose: () => void;
-  /** Only used when canEdit is true (ratings are read-only in the app). */
   onSaveCustom?: (updated: PlayerCard) => void;
 }
 
-export function PlayerDetailModal({
-  player,
-  canEdit,
-  onClose,
-  onSaveCustom,
-}: PlayerDetailModalProps) {
-  const [draft, setDraft] = useState<PlayerCard | null>(player);
+function barColor(v: number) {
+  if (v >= 90) return 'bg-emerald-400';
+  if (v >= 80) return 'bg-orange-400';
+  if (v >= 65) return 'bg-amber-300/80';
+  return 'bg-slate-500';
+}
 
-  if (!player || !draft) return null;
+function Bar({ value, thin = false }: { value: number; thin?: boolean }) {
+  return (
+    <div className={`flex-1 rounded-full bg-[#0B0F17] overflow-hidden ${thin ? 'h-1.5' : 'h-2'}`}>
+      <div className={`h-full rounded-full ${barColor(value)}`} style={{ width: `${Math.max(4, Math.min(100, value))}%` }} />
+    </div>
+  );
+}
 
-  const updateRating = (
-    key: 'ovr' | 'inside' | 'shooting' | 'playmaking' | 'defense' | 'rebounding' | 'threePtTendency' | 'ftPct',
-    value: number
-  ) => {
-    setDraft((prev) => (prev ? { ...prev, [key]: value } : null));
+function PartRow({ label, value, note }: { label: string; value: number; note?: string }) {
+  return (
+    <div className="flex items-center gap-3 text-xs">
+      <span className="w-28 shrink-0 text-slate-400">{label}</span>
+      <Bar value={value} thin />
+      <span className="w-14 shrink-0 text-right font-mono font-semibold text-slate-100 tabular-nums">
+        {value}
+        {note && <span className="block text-[10px] font-normal text-slate-500 leading-tight">{note}</span>}
+      </span>
+    </div>
+  );
+}
+
+export function PlayerDetailModal({ player, onClose }: PlayerDetailModalProps) {
+  const attributesFor = useCardAttributes();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+
+  if (!player) return null;
+
+  const attrs = attributesFor(player.id);
+  const ftPct = getPlayerFtPct(player);
+  const height = formatHeight(attrs?.heightIn);
+  const allKeys = [...RATING_GROUPS.map((g) => g.key), 'physical'];
+  const allOpen = allKeys.every((k) => open.has(k));
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const groupRow = (key: string, label: string, value: number | null, body: ReactNode) => {
+    const expanded = open.has(key);
+    return (
+      <div key={key} className="rounded-lg border border-white/10 bg-[#0F1520]">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          data-testid={`rating-group-${key}`}
+          onClick={() => toggle(key)}
+          className="w-full flex items-center gap-3 px-3 py-2.5 text-left"
+        >
+          <span className="w-28 shrink-0 text-sm font-semibold text-slate-200">{label}</span>
+          {value !== null ? <Bar value={value} /> : <span className="flex-1" />}
+          <span className="w-8 shrink-0 text-right font-mono font-bold text-white tabular-nums">{value ?? ''}</span>
+          <ChevronDown
+            className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+        {expanded && (
+          <div className="px-3 pb-3 pt-0.5 space-y-2 border-t border-white/[0.06]" data-testid={`rating-parts-${key}`}>
+            {body}
+          </div>
+        )}
+      </div>
+    );
   };
-  const resolvedFtPct = getPlayerFtPct(draft);
+
+  const part = (k: AttributeKey, note?: string) =>
+    attrs ? <PartRow key={k} label={ATTRIBUTE_LABELS[k]} value={attrs.values[k]} note={note} /> : null;
+  const loadingLine = <div className="text-xs text-slate-500 py-1">Loading details…</div>;
 
   return (
     <div
@@ -37,180 +106,114 @@ export function PlayerDetailModal({
       aria-modal="true"
       aria-label={`${player.name} ratings`}
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="max-w-lg w-full bg-[#131A26] border border-white/15 rounded-xl p-5 md:p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+      <div className="max-w-lg w-full bg-[#131A26] border border-white/15 rounded-xl p-5 md:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <PlayerAvatar player={draft} size="lg" />
-            <div>
-              <h2 className="font-display text-2xl font-bold text-white">
-                {draft.name}
-              </h2>
-              <div className="text-xs text-slate-300 flex items-center gap-2 mt-0.5">
-                <span className="font-semibold text-white">{formatPlayerPositions(draft)}</span>
+          <div className="flex items-center gap-3.5 min-w-0">
+            <PlayerAvatar player={player} size="lg" />
+            <div className="min-w-0">
+              <h2 className="font-display text-2xl font-bold text-white leading-tight">{player.name}</h2>
+              <div className="text-xs text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                <span className="font-semibold text-white">{formatPlayerPositions(player)}</span>
                 <span aria-hidden="true">·</span>
-                <span>{draft.editionLabel}</span>
+                <span>{player.editionLabel}</span>
                 <span aria-hidden="true">·</span>
-                <span>{draft.teamAbbr}</span>
+                <span>{player.teamAbbr}</span>
               </div>
-              {!canEdit && (
-                <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-                  <Lock className="w-3 h-3" aria-hidden="true" />
-                  Official ratings · view only
+              {(height || attrs?.weightLb) && (
+                <div className="text-xs text-slate-300 mt-0.5" data-testid="player-height">
+                  {height}
+                  {height && attrs?.weightLb ? ' · ' : ''}
+                  {attrs?.weightLb ? `${attrs.weightLb} lb` : ''}
                 </div>
               )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            aria-label="Close player modal"
-            onClick={onClose}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#0B0F17] text-slate-300 hover:text-white border border-white/10"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Sub-rating Sliders */}
-        <div className="space-y-3">
-          {(
-            [
-              { key: 'ovr', label: '2K Overall', min: 60, max: 99 },
-              { key: 'inside', label: 'Inside Scoring', min: 40, max: 99 },
-              { key: 'shooting', label: 'Shooting', min: 40, max: 99 },
-              { key: 'playmaking', label: 'Playmaking', min: 40, max: 99 },
-              { key: 'defense', label: 'Defense', min: 40, max: 99 },
-              { key: 'rebounding', label: 'Rebounding', min: 40, max: 99 },
-              { key: 'threePtTendency', label: '3PT Attempt Tendency', min: 0, max: 100 },
-            ] as const
-          ).map((item) => (
-            <div key={item.key} className="space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-300">{item.label}</span>
-                <span className="font-mono font-bold text-white tabular-nums">
-                  {draft[item.key]}
-                </span>
+              <div className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                Official ratings · view only
               </div>
-              <input
-                type="range"
-                aria-label={item.label}
-                min={item.min}
-                max={item.max}
-                disabled={!canEdit}
-                value={draft[item.key]}
-                onChange={(e) => updateRating(item.key, Number(e.target.value))}
-                className="w-full accent-orange-500"
-              />
             </div>
-          ))}
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-300">Free Throw % (Season)</span>
-              <span className="font-mono font-bold text-white tabular-nums">
-                {resolvedFtPct}%
-              </span>
-            </div>
-            <input
-              type="range"
-              aria-label="Free Throw % (Season)"
-              min={35}
-              max={96}
-              disabled={!canEdit}
-              value={resolvedFtPct}
-              onChange={(e) => updateRating('ftPct', Number(e.target.value))}
-              className="w-full accent-orange-500"
-            />
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="modal-pos" className="block text-xs text-slate-400 mb-1">
-              Position
-            </label>
-            <select
-              id="modal-pos"
-              disabled={!canEdit}
-              value={draft.pos}
-              onChange={(e) => {
-                const nextPos = e.target.value as Position;
-                setDraft((p) =>
-                  p
-                    ? {
-                        ...p,
-                        pos: nextPos,
-                        secondaryPositions: (p.secondaryPositions ?? []).filter(
-                          (s) => s !== nextPos
-                        ),
-                      }
-                    : null
-                );
-              }}
-              className="w-full min-h-[40px] px-3 bg-[#0B0F17] border border-white/10 rounded-lg text-xs text-white"
+          <div className="flex flex-col items-end gap-2 shrink-0">
+            <button
+              type="button"
+              aria-label="Close player modal"
+              onClick={onClose}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#0B0F17] text-slate-300 hover:text-white border border-white/10"
             >
-              {(['PG', 'SG', 'SF', 'PF', 'C'] as const).map((pos) => (
-                <option key={pos} value={pos}>
-                  {pos}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="modal-team" className="block text-xs text-slate-400 mb-1">
-              Team Abbr
-            </label>
-            <input
-              id="modal-team"
-              type="text"
-              maxLength={4}
-              disabled={!canEdit}
-              value={draft.teamAbbr}
-              onChange={(e) =>
-                setDraft((p) => (p ? { ...p, teamAbbr: e.target.value.toUpperCase() } : null))
-              }
-              className="w-full min-h-[40px] px-3 bg-[#0B0F17] border border-white/10 rounded-lg text-xs text-white uppercase"
-            />
+              <X className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <div className="text-xs text-slate-400">Secondary Positions</div>
-          <div className="flex flex-wrap items-center gap-2">
-            {(['PG', 'SG', 'SF', 'PF', 'C'] as const)
-              .filter((pos) => pos !== draft.pos)
-              .map((pos) => {
-                const active = Boolean(draft.secondaryPositions?.includes(pos));
-                return (
-                  <button
-                    key={pos}
-                    type="button"
-                    disabled={!canEdit}
-                    aria-pressed={active}
-                    onClick={() =>
-                      setDraft((prev) => {
-                        if (!prev) return null;
-                        const current = prev.secondaryPositions ?? [];
-                        const next = current.includes(pos)
-                          ? current.filter((p) => p !== pos)
-                          : [...current, pos];
-                        return { ...prev, secondaryPositions: next };
-                      })
-                    }
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors ${
-                      active
-                        ? 'bg-orange-600 border-orange-500 text-white'
-                        : 'bg-[#0B0F17] border-white/10 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {pos}
-                  </button>
-                );
-              })}
-          </div>
+        <div className="flex items-center justify-between rounded-lg bg-[#0B0F17] border border-white/10 px-4 py-3">
+          <span className="text-sm font-semibold text-slate-300">2K Overall</span>
+          <span className="font-mono text-3xl font-bold text-orange-400 tabular-nums leading-none">{player.ovr}</span>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ratings · tap to see the details</span>
+            <button
+              type="button"
+              onClick={() => setOpen(allOpen ? new Set() : new Set(allKeys))}
+              className="text-[11px] font-semibold text-orange-400 hover:text-orange-300"
+            >
+              {allOpen ? 'Collapse all' : 'Expand all'}
+            </button>
+          </div>
+
+          {RATING_GROUPS.map((g) =>
+            groupRow(
+              g.key,
+              g.label,
+              player[g.key],
+              attrs ? (
+                <>
+                  {g.parts.map((k) => part(k, k === 'freeThrow' ? `${ftPct}% FT` : undefined))}
+                  {g.key === 'shooting' && (
+                    <PartRow label="3PT Attempt Rate" value={player.threePtTendency} note="how often" />
+                  )}
+                </>
+              ) : (
+                loadingLine
+              )
+            )
+          )}
+
+          {groupRow(
+            'physical',
+            'Physical',
+            null,
+            attrs ? (
+              <>
+                {(height || attrs.weightLb) && (
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="w-28 shrink-0 text-slate-400">Height / Weight</span>
+                    <span className="font-mono font-semibold text-slate-100">
+                      {height ?? '—'} · {attrs.weightLb ? `${attrs.weightLb} lb` : '—'}
+                    </span>
+                  </div>
+                )}
+                {PHYSICAL_PARTS.map((k) => part(k))}
+              </>
+            ) : (
+              loadingLine
+            )
+          )}
+        </div>
+
+        {attrs && (
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            {attrs.source === '2K27'
+              ? 'Detailed attributes follow NBA 2K27, set to this card’s season and ratings.'
+              : 'Not in NBA 2K27 — detailed attributes are worked out from this season’s real stats and the card’s ratings.'}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end pt-2 border-t border-white/10">
           <button
             type="button"
             onClick={onClose}
@@ -218,19 +221,6 @@ export function PlayerDetailModal({
           >
             Close
           </button>
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => {
-                onSaveCustom?.({ ...draft, isCustom: true });
-                onClose();
-              }}
-              className="min-h-[44px] px-4 py-2 bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Save Rating Override</span>
-            </button>
-          )}
         </div>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { canPlayPosition, formatPlayerPositions } from '../data/positions';
 import { getPlayerFtPct } from '../data/freeThrows';
 import { PlayerCard, Position } from '../types/game';
 import { PlayerAvatar } from './PlayerAvatar';
+import { HeightTag } from './HeightTag';
 import { Eye, Search } from 'lucide-react';
 
 interface PlayerVaultProps {
@@ -152,6 +153,7 @@ export function PlayerVault({
                     <span aria-hidden="true">·</span>
                     <span>{player.teamAbbr}</span>
                   </div>
+                  <HeightTag cardId={player.id} className="block text-[11px] text-slate-500 mt-0.5" />
                 </div>
               </div>
               <div className="text-right">

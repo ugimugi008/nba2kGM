@@ -6,6 +6,7 @@ import { getPlayerFtPct } from '../data/freeThrows';
 import { normalizePlayerName } from '../engine/spinDraft';
 import { canDraftInSpiral, getSpiralTierProgress } from '../engine/spiralDraft';
 import { PlayerAvatar } from './PlayerAvatar';
+import { HeightTag } from './HeightTag';
 import { Search, Sparkles, Zap, Info } from 'lucide-react';
 
 interface DraftRoomProps {
@@ -351,6 +352,7 @@ export function DraftRoom({
                           <span aria-hidden="true">·</span>
                           <span>{getPlayerFtPct(player)}% FT</span>
                         </div>
+                        <HeightTag cardId={player.id} className="block text-[11px] text-slate-500 mt-0.5" />
                       </div>
                     </div>
 

@@ -9,6 +9,7 @@ import {
   DarkroomView,
 } from '../engine/darkroom';
 import { PlayerAvatar } from './PlayerAvatar';
+import { HeightTag } from './HeightTag';
 
 /** Where a player's rookie season was (Rookie Mayhem). */
 export interface RookieSeasonInfo {
@@ -91,6 +92,10 @@ function MysteryCard({
   const player = card.revealed && card.cardId ? playersMap[card.cardId] : null;
   const face = !player && variant === 'sniper' ? card.face ?? null : null;
   // Just enough of a card for the photo: no rating or ratings on it.
+  // Height is public knowledge once the name is showing: find any card of this player-season.
+  const faceCardId = face
+    ? Object.values(playersMap).find((p) => p.name === face.name && p.year === face.year && p.teamAbbr === face.teamAbbr)?.id ?? null
+    : null;
   const faceAvatar = face
     ? ({ id: `face-${card.letter}`, name: face.name, nbaId: face.nbaId, teamAbbr: face.teamAbbr, jersey: face.jersey } as PlayerCard)
     : null;
@@ -153,6 +158,7 @@ function MysteryCard({
               </span>
               <span className="sm:hidden font-bold text-orange-400 text-sm tabular-nums">{player.ovr}</span>
             </div>
+            <HeightTag cardId={player.id} withWeight={false} className="block font-mono text-[10px] text-slate-500 mt-0.5" />
           </div>
           <div className="text-right shrink-0 hidden sm:block">
             <div className="font-mono text-xl font-bold text-orange-400 tabular-nums leading-none">{player.ovr}</div>
@@ -174,6 +180,9 @@ function MysteryCard({
             <div className="font-mono text-[11px] text-slate-300 mt-1" data-testid="sniper-season">
               {seasonLabel(face.year)} · {face.teamAbbr}
             </div>
+            {faceCardId && (
+              <HeightTag cardId={faceCardId} withWeight={false} className="block font-mono text-[10px] text-slate-500 mt-0.5" />
+            )}
           </div>
         </div>
       ) : (
