@@ -375,6 +375,49 @@ test('rookie mayhem party: server deals prime cards with rookie lines, face-down
   }
 });
 
+test('season sniper party: faces show name and season only, flips show the rating', async () => {
+  const svc = createPartyService(createMemoryStorage());
+  const created = await handlePartyRequest(
+    { method: 'POST', segments: [], body: { hostToken: HOST, hostName: 'Ugi', draftMode: 'sniper' }, query: {} },
+    svc
+  );
+  const code = (created.body as { room: { id: string } }).room.id;
+  await handlePartyRequest({ method: 'POST', segments: [code, 'join'], body: { guestToken: GUEST, guestName: 'Friend' }, query: {} }, svc);
+  const started = await handlePartyRequest(
+    { method: 'POST', segments: [code, 'start'], body: { playerToken: HOST, draftMode: 'sniper', draftOrder: ['A', 'B'] }, query: {} },
+    svc
+  );
+  assert.equal(started.status, 200);
+  type Face = { name: string; year: number; teamAbbr: string } & Record<string, unknown>;
+  type ClientRoom = {
+    darkroom?: unknown;
+    draftMode: string;
+    darkroomView: { packs: { cards: { letter: string; cardId: string | null; line: Record<string, unknown>; face?: Face }[] }[] };
+  };
+  let room = (started.body as { room: ClientRoom }).room;
+  assert.equal(room.draftMode, 'sniper');
+  assert.equal(room.darkroom, undefined);
+  for (const c of room.darkroomView.packs[0].cards) {
+    assert.equal(c.cardId, null);
+    assert.deepEqual(c.line, {});
+    assert.ok(c.face && c.face.name && c.face.year > 1940 && c.face.teamAbbr);
+    assert.equal(c.face.ovr, undefined);
+    assert.equal(c.face.id, undefined);
+  }
+  const req = (action: string, body: Record<string, unknown>) =>
+    handlePartyRequest({ method: 'POST', segments: [code, action], body, query: {} }, svc);
+  room = ((await req('pick', { playerToken: HOST, letter: 'C' })).body as { room: ClientRoom }).room;
+  room = ((await req('pick', { playerToken: GUEST, letter: 'D' })).body as { room: ClientRoom }).room;
+  const flipped = room.darkroomView.packs[0].cards.filter((c) => c.cardId);
+  assert.deepEqual(flipped.map((c) => c.letter).sort(), ['C', 'D']);
+  const { BASE_PLAYERS } = await import('../src/data/players.js');
+  for (const c of flipped) {
+    const card = BASE_PLAYERS.find((p) => p.id === c.cardId)!;
+    assert.equal(c.face!.name, card.name);
+    assert.equal(typeof c.line.ppg, 'number');
+  }
+});
+
 test('rematch: both pick the same option — same teams, or back to the lobby for a new draft', async () => {
   const { buildNewRoom, applyJoin, applyRematch } = await import('./partyLogic.js');
   const make = () => {

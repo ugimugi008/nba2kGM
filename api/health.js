@@ -32628,7 +32628,7 @@ function darkroomDraftOrder() {
   return order;
 }
 function isDarkroomMode(mode) {
-  return mode === "darkroom" || mode === "rookie";
+  return mode === "darkroom" || mode === "rookie" || mode === "sniper";
 }
 function shuffle(arr, rng) {
   const a = [...arr];
@@ -32756,6 +32756,26 @@ function chooseCalibre(rng) {
   return "loaded";
 }
 var tierOf = (ovr) => ovr >= 90 ? "A" : ovr >= 85 ? "B" : ovr >= 80 ? "C" : ovr >= 74 ? "D" : "E";
+var fameCache = /* @__PURE__ */ new WeakMap();
+function sniperFame(pool) {
+  let m = fameCache.get(pool);
+  if (m) return m;
+  m = /* @__PURE__ */ new Map();
+  for (const p of pool) {
+    const cur = m.get(p.norm);
+    if (!cur) m.set(p.norm, { peak: p.card.ovr, peakYear: p.card.year, fame: 0, n: 1 });
+    else {
+      cur.n++;
+      if (p.card.ovr > cur.peak) {
+        cur.peak = p.card.ovr;
+        cur.peakYear = p.card.year;
+      }
+    }
+  }
+  for (const v of m.values()) v.fame = v.peak + Math.min(8, v.n) * 0.75;
+  fameCache.set(pool, m);
+  return m;
+}
 function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") {
   const open = shuffle(
     pool.filter((p) => !usedNames.has(p.norm) && fitsSlot(p.card, slot)),
@@ -32779,7 +32799,30 @@ function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") 
   const baitFrom = (tiers) => avail.filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr))).slice(0, hunt ? 40 : 1).sort((a, b) => flashy(b) - flashy(a))[0];
   const sleeperFrom = (tiers) => avail.filter((p) => !chosenNames.has(p.norm) && tiers.includes(tierOf(p.card.ovr))).slice(0, hunt ? 30 : 1).sort((a, b) => flashy(a) - flashy(b))[0];
   let theme = chooseTheme(rng, slot);
-  if (calibre === "loaded") {
+  if (variant === "sniper") {
+    const famous = sniperFame(pool);
+    const r = rng();
+    theme = r < 0.5 ? "classic" : r < 0.78 ? "ambush" : "minefield";
+    const open2 = (pc) => !chosenNames.has(pc.norm);
+    const fallen = () => avail.find((p) => open2(p) && (famous.get(p.norm)?.peak ?? 0) >= 88 && famous.get(p.norm).peak - p.card.ovr >= 7);
+    const prime = () => avail.find((p) => open2(p) && p.card.ovr >= 88 && famous.get(p.norm).peak - p.card.ovr <= 1);
+    const unsung = () => avail.filter((p) => open2(p) && p.card.ovr >= 82 && famous.get(p.norm).peak - p.card.ovr <= 1).slice(0, 40).sort((a, b) => famous.get(a.norm).fame - famous.get(b.norm).fame)[0];
+    if (calibre !== "loaded") {
+      if (theme === "classic") {
+        take(rng() < 0.5 ? prime() : unsung(), "sleeper");
+        take(fallen(), "bait");
+        take(fromTiers("C"), "honest");
+      } else if (theme === "ambush") {
+        take(prime(), "double");
+        take(fallen(), "bait");
+        take(unsung(), "sleeper");
+      } else {
+        take(fallen(), "bait");
+        take(fallen(), "bait");
+        take(unsung(), "sleeper");
+      }
+    }
+  } else if (calibre === "loaded") {
     const anchors = avail.filter((p) => p.card.ovr >= 86);
     const anchor = pickOne(anchors, rng);
     const band = anchor ? avail.filter((p) => Math.abs(p.card.ovr - anchor.card.ovr) <= 2) : [];
@@ -32793,7 +32836,7 @@ function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") 
       calibre = "quad";
     }
   }
-  if (calibre === "loaded") {
+  if (calibre === "loaded" || variant === "sniper") {
   } else if (theme === "twins") {
     const anchor = avail.find((p) => "BCD".includes(tierOf(p.card.ovr)));
     const twin = anchor ? avail.filter((p) => p.norm !== anchor.norm && Math.abs(p.card.ovr - anchor.card.ovr) >= 6).sort((a, b) => lineDistance(a.line, anchor.line) - lineDistance(b.line, anchor.line))[0] : void 0;
@@ -32814,7 +32857,7 @@ function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") 
       theme = "classic";
     }
   }
-  if (calibre !== "loaded" && theme === "mirage") {
+  if (calibre !== "loaded" && variant !== "sniper" && theme === "mirage") {
     const old = avail.filter((p) => p.year <= 1985);
     const modern = avail.filter((p) => p.year >= 2e3);
     if (old.length >= 2 && modern.length >= 3) {
@@ -32826,7 +32869,7 @@ function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") 
       theme = "classic";
     }
   }
-  if (calibre !== "loaded" && theme === "ambush") {
+  if (calibre !== "loaded" && variant !== "sniper" && theme === "ambush") {
     const stars = avail.filter((p) => tierOf(p.card.ovr) === "A");
     if (stars.length >= 2) {
       take(stars[0], "double");
@@ -32836,17 +32879,17 @@ function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") 
       theme = "classic";
     }
   }
-  if (calibre !== "loaded" && theme === "minefield") {
+  if (calibre !== "loaded" && variant !== "sniper" && theme === "minefield") {
     take(sleeperFrom("B"), "sleeper");
     take(baitFrom("DE"), "bait");
     take(baitFrom("CD"), "bait");
   }
-  if (calibre !== "loaded" && theme === "blind") {
+  if (calibre !== "loaded" && variant !== "sniper" && theme === "blind") {
     take(fromTiers("AB"), "blind");
     take(fromTiers("DE"), "blind");
     take(fromTiers("C"), rng() < 0.5 ? "blind" : "honest");
   }
-  if (calibre !== "loaded" && theme === "classic") {
+  if (calibre !== "loaded" && variant !== "sniper" && theme === "classic") {
     const r = rng();
     if (r < 0.45) take(sleeperFrom("AB"), "sleeper");
     else take(fromTiers("AB"), r < 0.7 ? "double" : "honest");
@@ -32900,11 +32943,12 @@ function dealPack(round, slot, pool, usedNames, rng, pct, variant = "darkroom") 
     letter: LETTERS[i],
     cardId: c.pc.card.id,
     role: c.role,
+    // Season Sniper shows no numbers at all, so there is nothing to cover.
     // Rookie lines already mislead on their own (Kobe scored 7.6 as a rookie), so the
     // dealer covers a little less there.
-    hidden: coversFor(c.pc, c.role, rng, pct, c.twinKeys, variant === "rookie")
+    hidden: variant === "sniper" ? [] : coversFor(c.pc, c.role, rng, pct, c.twinKeys, variant === "rookie")
   }));
-  balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
+  if (variant !== "sniper") balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
   return { round, slot, theme, cards };
 }
 function balanceLooks(cards, byId, pct) {
@@ -35674,6 +35718,7 @@ function rookiePoolSource() {
 var ROOKIE_STATS_PLAYER_COUNT = Object.keys(RAW).length;
 
 // server/partyLogic.ts
+var CARD_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p]));
 var PLAYER_NORM_NAME_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, normalizePlayerName(p.name)]));
 var PLAYER_OVR_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p.ovr]));
 var ROOM_TTL_SECONDS = 6 * 60 * 60;
@@ -35708,7 +35753,7 @@ function emptyLineup() {
   return { starters: [], bench: [], minutes: {}, locked: false };
 }
 function parseDraftMode(raw) {
-  return raw === "open" ? "open" : raw === "darkroom" ? "darkroom" : raw === "rookie" ? "rookie" : "spin";
+  return raw === "open" ? "open" : raw === "darkroom" ? "darkroom" : raw === "rookie" ? "rookie" : raw === "sniper" ? "sniper" : "spin";
 }
 function randomSeed() {
   const c = globalThis.crypto;
@@ -35848,7 +35893,11 @@ function applyStart(room, token, payload) {
     room.ceiling85Mode = false;
     room.poolIds = [];
     room.draftOrder = darkroomDraftOrder();
-    room.darkroom = room.draftMode === "rookie" ? dealDarkroom(randomSeed(), rookiePoolSource(), "rookie") : dealDarkroom(randomSeed(), { cards: BASE_PLAYERS, statsFor: getSeasonStats });
+    room.darkroom = room.draftMode === "rookie" ? dealDarkroom(randomSeed(), rookiePoolSource(), "rookie") : dealDarkroom(
+      randomSeed(),
+      { cards: BASE_PLAYERS, statsFor: getSeasonStats },
+      room.draftMode === "sniper" ? "sniper" : "darkroom"
+    );
   }
   return {};
 }

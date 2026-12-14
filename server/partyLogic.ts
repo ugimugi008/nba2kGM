@@ -33,6 +33,7 @@ function statsForDeal(deal: DarkroomDeal) {
   return deal.variant === 'rookie' ? getRookieLine : getSeasonStats;
 }
 
+const CARD_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p]));
 const PLAYER_NORM_NAME_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, normalizePlayerName(p.name)]));
 const PLAYER_OVR_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p.ovr]));
 
@@ -81,7 +82,15 @@ function emptyLineup(): TeamLineup {
 }
 
 function parseDraftMode(raw: unknown): DraftMode {
-  return raw === 'open' ? 'open' : raw === 'darkroom' ? 'darkroom' : raw === 'rookie' ? 'rookie' : 'spin';
+  return raw === 'open'
+    ? 'open'
+    : raw === 'darkroom'
+      ? 'darkroom'
+      : raw === 'rookie'
+        ? 'rookie'
+        : raw === 'sniper'
+          ? 'sniper'
+          : 'spin';
 }
 
 function randomSeed(): number {
@@ -101,7 +110,7 @@ function randomSeed(): number {
 export function roomForClient(room: RoomState): RoomState {
   if (!room.darkroom) return room;
   const { darkroom, ...rest } = room;
-  return { ...rest, darkroomView: buildDarkroomView(darkroom, room, statsForDeal(darkroom)) };
+  return { ...rest, darkroomView: buildDarkroomView(darkroom, room, statsForDeal(darkroom), (id) => CARD_BY_ID.get(id)) };
 }
 
 function cleanName(raw: unknown, fallback: string): string {
@@ -280,7 +289,11 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
     room.darkroom =
       room.draftMode === 'rookie'
         ? dealDarkroom(randomSeed(), rookiePoolSource(), 'rookie')
-        : dealDarkroom(randomSeed(), { cards: BASE_PLAYERS, statsFor: getSeasonStats });
+        : dealDarkroom(
+            randomSeed(),
+            { cards: BASE_PLAYERS, statsFor: getSeasonStats },
+            room.draftMode === 'sniper' ? 'sniper' : 'darkroom'
+          );
   }
   return {};
 }

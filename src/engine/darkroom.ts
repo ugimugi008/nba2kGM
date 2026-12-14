@@ -148,12 +148,15 @@ export interface DarkroomPack {
 export type DarkroomStage = 'picking' | 'chosen' | 'all';
 
 /** Full deal, kept on the server (party) or in local state (solo). Never sent to a client as-is. */
-/** Darkroom shows each card's own season; Rookie Mayhem shows the player's rookie season. */
-export type DarkroomVariant = 'darkroom' | 'rookie';
+/**
+ * Darkroom shows each card's own season; Rookie Mayhem shows the player's rookie season;
+ * Season Sniper shows the player's name and season only — no rating, no numbers.
+ */
+export type DarkroomVariant = 'darkroom' | 'rookie' | 'sniper';
 
-/** Draft modes that run on the face-down card flow (Darkroom and Rookie Mayhem). */
+/** Draft modes that run on the face-down card flow (Darkroom, Rookie Mayhem, Season Sniper). */
 export function isDarkroomMode(mode: string | undefined | null): mode is DarkroomVariant {
-  return mode === 'darkroom' || mode === 'rookie';
+  return mode === 'darkroom' || mode === 'rookie' || mode === 'sniper';
 }
 
 export interface DarkroomDeal {
@@ -337,6 +340,28 @@ function chooseCalibre(rng: Rng): DealCalibre {
 
 const tierOf = (ovr: number) => (ovr >= 90 ? 'A' : ovr >= 85 ? 'B' : ovr >= 80 ? 'C' : ovr >= 74 ? 'D' : 'E');
 
+/** Each player's career best (peak OVR), the year of it, and a fame score (peak + how many cards he has). */
+const fameCache = new WeakMap<PoolCard[], Map<string, { peak: number; peakYear: number; fame: number }>>();
+function sniperFame(pool: PoolCard[]) {
+  let m = fameCache.get(pool);
+  if (m) return m;
+  m = new Map();
+  for (const p of pool) {
+    const cur = m.get(p.norm);
+    if (!cur) m.set(p.norm, { peak: p.card.ovr, peakYear: p.card.year, fame: 0, n: 1 } as never);
+    else {
+      (cur as unknown as { n: number }).n++;
+      if (p.card.ovr > cur.peak) {
+        cur.peak = p.card.ovr;
+        cur.peakYear = p.card.year;
+      }
+    }
+  }
+  for (const v of m.values()) v.fame = v.peak + Math.min(8, (v as unknown as { n: number }).n) * 0.75;
+  fameCache.set(pool, m);
+  return m;
+}
+
 function dealPack(
   round: number,
   slot: DarkroomSlot,
@@ -382,7 +407,43 @@ function dealPack(
       .sort((a, b) => flashy(a) - flashy(b))[0];
   let theme = chooseTheme(rng, slot);
 
-  if (calibre === 'loaded') {
+  if (variant === 'sniper') {
+    // Season Sniper: names are face-up, so the trap is the season. Themes:
+    //  classic   — a star at his peak or an unsung peak season, one fallen/raw big name, a filler
+    //  ambush    — two big names, only one of them in his prime, plus an unsung peak
+    //  minefield — two big names in the wrong season and one quiet peak season
+    const famous = sniperFame(pool);
+    const r = rng();
+    theme = r < 0.5 ? 'classic' : r < 0.78 ? 'ambush' : 'minefield';
+    const open = (pc: PoolCard) => !chosenNames.has(pc.norm);
+    // Fallen or not-yet star: a big name (career best 88+) dealt 7+ below his best season.
+    const fallen = () =>
+      avail.find((p) => open(p) && (famous.get(p.norm)?.peak ?? 0) >= 88 && (famous.get(p.norm)!.peak - p.card.ovr) >= 7);
+    // Star in his prime: within a point of his best season.
+    const prime = () =>
+      avail.find((p) => open(p) && p.card.ovr >= 88 && (famous.get(p.norm)!.peak - p.card.ovr) <= 1);
+    // Unsung peak: a strong season from a player with few cards and a modest career best.
+    const unsung = () =>
+      avail
+        .filter((p) => open(p) && p.card.ovr >= 82 && famous.get(p.norm)!.peak - p.card.ovr <= 1)
+        .slice(0, 40)
+        .sort((a, b) => famous.get(a.norm)!.fame - famous.get(b.norm)!.fame)[0];
+    if (calibre !== 'loaded') {
+      if (theme === 'classic') {
+        take(rng() < 0.5 ? prime() : unsung(), 'sleeper');
+        take(fallen(), 'bait');
+        take(fromTiers('C'), 'honest');
+      } else if (theme === 'ambush') {
+        take(prime(), 'double');
+        take(fallen(), 'bait');
+        take(unsung(), 'sleeper');
+      } else {
+        take(fallen(), 'bait');
+        take(fallen(), 'bait');
+        take(unsung(), 'sleeper');
+      }
+    }
+  } else if (calibre === 'loaded') {
     // Five stars within a couple of points of each other: every pick is a good one,
     // the covers decide who reads the room best.
     const anchors = avail.filter((p) => p.card.ovr >= 86);
@@ -399,7 +460,7 @@ function dealPack(
     }
   }
 
-  if (calibre === 'loaded') {
+  if (calibre === 'loaded' || variant === 'sniper') {
     // already dealt
   } else if (theme === 'twins') {
     const anchor = avail.find((p) => 'BCD'.includes(tierOf(p.card.ovr)));
@@ -431,7 +492,7 @@ function dealPack(
     }
   }
 
-  if (calibre !== 'loaded' && theme === 'mirage') {
+  if (calibre !== 'loaded' && variant !== 'sniper' && theme === 'mirage') {
     const old = avail.filter((p) => p.year <= 1985);
     const modern = avail.filter((p) => p.year >= 2000);
     if (old.length >= 2 && modern.length >= 3) {
@@ -444,7 +505,7 @@ function dealPack(
     }
   }
 
-  if (calibre !== 'loaded' && theme === 'ambush') {
+  if (calibre !== 'loaded' && variant !== 'sniper' && theme === 'ambush') {
     const stars = avail.filter((p) => tierOf(p.card.ovr) === 'A');
     if (stars.length >= 2) {
       take(stars[0], 'double');
@@ -455,19 +516,19 @@ function dealPack(
     }
   }
 
-  if (calibre !== 'loaded' && theme === 'minefield') {
+  if (calibre !== 'loaded' && variant !== 'sniper' && theme === 'minefield') {
     take(sleeperFrom('B'), 'sleeper');
     take(baitFrom('DE'), 'bait');
     take(baitFrom('CD'), 'bait');
   }
 
-  if (calibre !== 'loaded' && theme === 'blind') {
+  if (calibre !== 'loaded' && variant !== 'sniper' && theme === 'blind') {
     take(fromTiers('AB'), 'blind');
     take(fromTiers('DE'), 'blind');
     take(fromTiers('C'), rng() < 0.5 ? 'blind' : 'honest');
   }
 
-  if (calibre !== 'loaded' && theme === 'classic') {
+  if (calibre !== 'loaded' && variant !== 'sniper' && theme === 'classic') {
     const r = rng();
     if (r < 0.45) take(sleeperFrom('AB'), 'sleeper');
     else take(fromTiers('AB'), r < 0.7 ? 'double' : 'honest');
@@ -532,11 +593,15 @@ function dealPack(
     letter: LETTERS[i],
     cardId: c.pc.card.id,
     role: c.role,
+    // Season Sniper shows no numbers at all, so there is nothing to cover.
     // Rookie lines already mislead on their own (Kobe scored 7.6 as a rookie), so the
     // dealer covers a little less there.
-    hidden: coversFor(c.pc, c.role, rng, pct, (c as { twinKeys?: DarkroomStatKey[] }).twinKeys, variant === 'rookie'),
+    hidden:
+      variant === 'sniper'
+        ? []
+        : coversFor(c.pc, c.role, rng, pct, (c as { twinKeys?: DarkroomStatKey[] }).twinKeys, variant === 'rookie'),
   }));
-  balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
+  if (variant !== 'sniper') balanceLooks(cards, new Map(chosen.map((c) => [c.pc.card.id, c.pc])), pct);
   return { round, slot, theme, cards };
 }
 
@@ -642,6 +707,31 @@ export interface DarkroomCardView {
   /** Who locked in / took this card. */
   pickedBy: 'A' | 'B' | null;
   revealed: boolean;
+  /** Season Sniper: who and which season, shown face-down. No rating or numbers. */
+  face?: SniperFace | null;
+}
+
+/** What a Season Sniper card shows before it flips. */
+export interface SniperFace {
+  name: string;
+  /** Season end year (2016 = the 2015-16 season). */
+  year: number;
+  teamAbbr: string;
+  isHistoric: boolean;
+  /** For the photo only. */
+  nbaId: string;
+  jersey: string;
+}
+
+export function sniperFaceOf(card: PlayerCard): SniperFace {
+  return {
+    name: card.name,
+    year: card.year,
+    teamAbbr: card.teamAbbr,
+    isHistoric: card.isHistoric,
+    nbaId: card.nbaId,
+    jersey: card.jersey,
+  };
 }
 
 export interface DarkroomPackView {
@@ -677,8 +767,11 @@ export function firstPickerOfRound(round: number): 'A' | 'B' {
 export function buildDarkroomView(
   deal: DarkroomDeal,
   progress: DarkroomProgress,
-  statsFor: (cardId: string) => SeasonStatLine | null
+  statsFor: (cardId: string) => SeasonStatLine | null,
+  /** Season Sniper needs the cards themselves to print name and season on the face. */
+  cardFor?: (cardId: string) => PlayerCard | undefined
 ): DarkroomView {
+  const sniper = deal.variant === 'sniper';
   const a = new Set(progress.teamARoster);
   const b = new Set(progress.teamBRoster);
   const packs = deal.packs.slice(0, Math.min(deal.round + 1, deal.packs.length)).map((pack) => {
@@ -697,14 +790,17 @@ export function buildDarkroomView(
         }
         const revealed = !isCurrent || deal.stage === 'all' || (deal.stage === 'chosen' && pickedBy !== null);
         const line = statsFor(c.cardId);
+        const card = sniper ? cardFor?.(c.cardId) : undefined;
         return {
           letter: c.letter,
           cardId: revealed ? c.cardId : null,
           shownPos: pack.slot === 'ANY' ? null : (pack.slot as Position),
-          line: line ? visibleLine(line, revealed ? [] : c.hidden) : {},
+          // Season Sniper shows no numbers until the card flips.
+          line: line && (revealed || !sniper) ? visibleLine(line, revealed ? [] : c.hidden) : {},
           hidden: c.hidden,
           pickedBy,
           revealed,
+          ...(sniper ? { face: card ? sniperFaceOf(card) : null } : {}),
         } as DarkroomCardView;
       }),
     };
@@ -840,13 +936,54 @@ export function rookieCardScore(line: VisibleStatLine): number {
   );
 }
 
+/**
+ * Season Sniper: what a well-read fan would guess a card is worth from the name and the
+ * season alone — the player's career best, minus a drop for every season away from it
+ * (steeper before the peak than after, the way careers usually run).
+ */
+export function sniperGuess(face: SniperFace, careers: Map<string, { peak: number; peakYear: number }>): number {
+  const c = careers.get(sniperNorm(face.name, face.year));
+  if (!c) return 80;
+  const d = face.year - c.peakYear;
+  return c.peak - (d < 0 ? -d * 1.6 : d * 1.2);
+}
+
+function sniperNorm(name: string, year: number) {
+  return name === 'Mike Dunleavy' ? `mikedunleavy${year < 2000 ? 'sr' : 'jr'}` : normalizePlayerName(name);
+}
+
+const careerCache = new WeakMap<PlayerCard[], Map<string, { peak: number; peakYear: number }>>();
+/** Career best and its season for every player in a card list (what a fan "knows"). */
+export function sniperCareers(cards: PlayerCard[]) {
+  let m = careerCache.get(cards);
+  if (m) return m;
+  m = new Map();
+  for (const card of cards) {
+    if (card.isCustom) continue;
+    const key = sniperNorm(card.name, card.year);
+    const cur = m.get(key);
+    if (!cur || card.ovr > cur.peak) m.set(key, { peak: card.ovr, peakYear: card.year });
+  }
+  careerCache.set(cards, m);
+  return m;
+}
+
 export function cpuPickDarkroomLetter(
   pack: DarkroomPackView,
   rng: Rng,
-  variant: DarkroomVariant = 'darkroom'
+  variant: DarkroomVariant = 'darkroom',
+  /** Season Sniper: the card list the CPU "knows" careers from. */
+  cards?: PlayerCard[]
 ): DarkroomLetter | null {
   const open = pack.cards.filter((c) => c.pickedBy === null && !c.revealed);
   if (open.length === 0) return null;
+  if (variant === 'sniper') {
+    const careers = cards ? sniperCareers(cards) : new Map();
+    const best = open
+      .map((c) => ({ c, s: (c.face ? sniperGuess(c.face, careers) : 80) + (rng() - 0.5) * 5 }))
+      .sort((x, y) => y.s - x.s);
+    return best[0].c.letter;
+  }
   if (variant === 'rookie') {
     const best = open
       .map((c) => {

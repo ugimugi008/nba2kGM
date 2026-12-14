@@ -255,3 +255,60 @@ test('a full Rookie Mayhem draft: prime cards only, rookie lines on the cards, C
   }
   assert.ok(cpu > rnd, `cpu ${cpu} vs random ${rnd}`);
 });
+
+test('a full Season Sniper draft: names and seasons face-up, no numbers, traps dealt, CPU beats random', () => {
+  let cpu = 0;
+  let rnd = 0;
+  let fallenStars = 0;
+  let packs = 0;
+  const careers = new Map<string, number>();
+  for (const p of BASE_PLAYERS) careers.set(p.name, Math.max(careers.get(p.name) ?? 0, p.ovr));
+  for (let g = 0; g < 30; g++) {
+    let room: Room = { ...newRoom(0), darkroom: dealDarkroom(1300 + g, SRC, 'sniper') };
+    assert.equal(room.darkroom.variant, 'sniper');
+    const rng = createSeededRng(g);
+    const view = () => buildDarkroomView(room.darkroom, room, getSeasonStats, (id) => byId.get(id));
+    for (let r = 0; r < 13; r++) {
+      const v = view().packs[r];
+      packs++;
+      assert.equal(v.cards.length, 5);
+      for (const c of v.cards) {
+        const dealt = room.darkroom.packs[r].cards.find((x) => x.letter === c.letter)!;
+        const card = byId.get(dealt.cardId)!;
+        // Face-down: who and which season, but no id, no rating, no numbers.
+        assert.equal(c.cardId, null);
+        assert.deepEqual(c.line, {});
+        assert.deepEqual(c.hidden, []);
+        assert.equal(c.face!.name, card.name);
+        assert.equal(c.face!.year, card.year);
+        assert.equal(c.face!.teamAbbr, card.teamAbbr);
+        assert.equal((c.face as unknown as { ovr?: number }).ovr, undefined);
+        if (careers.get(card.name)! >= 88 && careers.get(card.name)! - card.ovr >= 7) fallenStars++;
+      }
+      for (let k = 0; k < 2; k++) {
+        const pack = view().packs[r];
+        const side = room.draftOrder[room.pickIndex];
+        const open = pack.cards.filter((c) => !c.pickedBy);
+        const letter =
+          side === 'A'
+            ? cpuPickDarkroomLetter(pack, rng, 'sniper', BASE_PLAYERS)!
+            : open[Math.floor(rng() * open.length)].letter;
+        const id = room.darkroom.packs[r].cards.find((c) => c.letter === letter)!.cardId;
+        room = pick(room, letter);
+        if (side === 'A') cpu += byId.get(id)!.ovr;
+        else rnd += byId.get(id)!.ovr;
+      }
+      // After the flip the cards show their real season line.
+      room = step(room, 'reveal');
+      const flipped = view().packs[r].cards;
+      assert.ok(flipped.every((c) => c.revealed && c.cardId && typeof c.line.ppg === 'number'));
+      room = step(room, 'next');
+    }
+    const names = [...room.teamARoster, ...room.teamBRoster].map((id) => byId.get(id)!.name);
+    assert.equal(new Set(names).size, 26);
+  }
+  // Big names in the wrong season show up in most packs: that's the trap.
+  assert.ok(fallenStars / packs > 0.6, `fallen stars per pack ${fallenStars / packs}`);
+  assert.ok(cpu > rnd, `cpu ${cpu} vs random ${rnd}`);
+  console.log(`sniper: cpu avg ${(cpu / 390).toFixed(1)} vs random ${(rnd / 390).toFixed(1)}, fallen per pack ${(fallenStars / packs).toFixed(2)}`);
+});

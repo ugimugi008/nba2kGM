@@ -79,7 +79,10 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
           hostToken: str(body.hostToken),
           hostName: str(body.hostName),
           draftMode:
-            body.draftMode === 'open' || body.draftMode === 'darkroom' || body.draftMode === 'rookie'
+            body.draftMode === 'open' ||
+            body.draftMode === 'darkroom' ||
+            body.draftMode === 'rookie' ||
+            body.draftMode === 'sniper'
               ? body.draftMode
               : 'spin',
           spiralMode: Boolean(body.spiralMode),

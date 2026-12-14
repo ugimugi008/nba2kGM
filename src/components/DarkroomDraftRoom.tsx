@@ -89,6 +89,11 @@ function MysteryCard({
   onInspect: (p: PlayerCard) => void;
 }) {
   const player = card.revealed && card.cardId ? playersMap[card.cardId] : null;
+  const face = !player && variant === 'sniper' ? card.face ?? null : null;
+  // Just enough of a card for the photo: no rating or ratings on it.
+  const faceAvatar = face
+    ? ({ id: `face-${card.letter}`, name: face.name, nbaId: face.nbaId, teamAbbr: face.teamAbbr, jersey: face.jersey } as PlayerCard)
+    : null;
   const hidden = new Set(card.hidden);
   const isMine = card.pickedBy === mySide;
   const isTheirs = card.pickedBy !== null && !isMine;
@@ -111,7 +116,9 @@ function MysteryCard({
     <div
       role={pickable ? 'button' : undefined}
       tabIndex={pickable ? 0 : undefined}
-      aria-label={pickable ? `Pick mystery card ${card.letter}` : undefined}
+      aria-label={
+        pickable ? (face ? `Pick ${face.name} ${seasonLabel(face.year)}` : `Pick mystery card ${card.letter}`) : undefined
+      }
       data-testid={`darkroom-card-${card.letter}`}
       onClick={pickable ? () => onPick(card.letter) : undefined}
       onKeyDown={
@@ -152,6 +159,23 @@ function MysteryCard({
             <div className="text-[9px] text-slate-400">OVR</div>
           </div>
         </button>
+      ) : face && faceAvatar ? (
+        <div className="flex flex-col items-center gap-2 pt-1" data-testid="sniper-face">
+          <div className="relative">
+            <PlayerAvatar player={faceAvatar} size="lg" />
+            <span className="absolute -top-1.5 -left-1.5 w-6 h-6 rounded-full bg-orange-500 text-slate-950 font-extrabold text-xs flex items-center justify-center shadow">
+              {card.letter}
+            </span>
+          </div>
+          <div className="text-center min-w-0 w-full">
+            <div className="text-[13px] sm:text-sm font-extrabold tracking-wide text-white uppercase leading-tight break-words">
+              {face.name}
+            </div>
+            <div className="font-mono text-[11px] text-slate-300 mt-1" data-testid="sniper-season">
+              {seasonLabel(face.year)} · {face.teamAbbr}
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="rounded-lg px-2.5 py-2 border border-dashed border-white/25 bg-[#11141A]/60 flex items-center justify-center gap-2 min-h-[60px]">
           <span className="w-6 h-6 rounded-full bg-orange-500 text-slate-950 font-extrabold text-xs flex items-center justify-center shrink-0">
@@ -184,6 +208,12 @@ function MysteryCard({
       {variant === 'rookie' && (
         <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500 text-center">Rookie season</div>
       )}
+      {variant === 'sniper' && !card.revealed ? (
+        <div className="rounded-lg border border-dashed border-amber-500/75 bg-amber-500/[0.07] flex flex-col items-center justify-center py-4 mt-auto">
+          <span className="font-mono text-3xl font-bold text-amber-400 leading-none">?</span>
+          <span className="text-[10px] font-bold tracking-wider text-amber-400 mt-1">OVR</span>
+        </div>
+      ) : (
       <div className="flex flex-col gap-1.5">
         {STAT_ROWS.map(({ key, label }) => {
           const wasHidden = hidden.has(key);
@@ -223,6 +253,7 @@ function MysteryCard({
           );
         })}
       </div>
+      )}
     </div>
   );
 }
@@ -283,7 +314,7 @@ export function DarkroomDraftRoom({
               }`}
             >
               {isMyTurn
-                ? 'Your Turn — Pick a Mystery Card'
+                ? variant === 'sniper' ? 'Your Turn — Snipe a Season' : 'Your Turn — Pick a Mystery Card'
                 : myLocked
                   ? `Locked in — waiting for ${sideName(otherSide)}...`
                   : `Waiting for ${sideName(otherSide)} to pick...`}
@@ -367,7 +398,7 @@ export function DarkroomDraftRoom({
     if (roundIdx === view.currentRound && lockedThisRound.has(side)) {
       return (
         <div className="rounded-lg px-3 py-2 border border-dashed border-amber-500/60 bg-amber-500/[0.06] flex items-center justify-center min-h-[56px]">
-          <span className="font-mono text-xs font-semibold text-amber-400">Mystery Card Locked</span>
+          <span className="font-mono text-xs font-semibold text-amber-400">{variant === 'sniper' ? 'Pick Locked' : 'Mystery Card Locked'}</span>
         </div>
       );
     }
@@ -421,6 +452,11 @@ export function DarkroomDraftRoom({
           {variant === 'rookie' && (
             <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-orange-400 mb-1" data-testid="rookie-mayhem-tag">
               Rookie Mayhem · rookie stats, prime cards
+            </div>
+          )}
+          {variant === 'sniper' && (
+            <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-orange-400 mb-1" data-testid="sniper-tag">
+              Season Sniper · name and season only
             </div>
           )}
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-wide text-white uppercase leading-none">

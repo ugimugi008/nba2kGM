@@ -115,7 +115,8 @@ export const PARTY_TIPOFF_COUNTDOWN_MS = 3000;
 export const MAX_OPEN_POOL_SIZE = 2500;
 
 /** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
-export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie';
+/** 'sniper' = Season Sniper: the Darkroom flow, but cards show name + season only (no rating, no stats). */
+export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie' | 'sniper';
 export type SimSpeed = 1 | 4 | 16;
 export type RematchChoice = 'same' | 'redraft';
 

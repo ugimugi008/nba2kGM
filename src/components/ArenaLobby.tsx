@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AVAILABLE_2K_YEARS } from '../data/players';
 import { DraftMode, RoomState, SeriesMode } from '../types/game';
-import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff } from 'lucide-react';
+import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff, Crosshair } from 'lucide-react';
 
 interface ArenaLobbyProps {
   playerToken: string;
@@ -284,7 +284,7 @@ export function ArenaLobby({
 
           <div className="flex flex-wrap items-center gap-3">
             {/* Draft Format: Spin vs Open Pool */}
-            <div className="flex items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg">
+            <div className="flex flex-wrap items-center gap-y-1 p-1 bg-[#0B0F17] border border-white/10 rounded-lg max-w-full">
               <button
                 type="button"
                 onClick={() => onChangeDraftMode('spin')}
@@ -334,9 +334,22 @@ export function ArenaLobby({
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Rookie Mayhem</span>
               </button>
+              <button
+                type="button"
+                onClick={() => onChangeDraftMode('sniper')}
+                data-testid="mode-sniper"
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+                  draftMode === 'sniper'
+                    ? 'bg-violet-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Season Sniper</span>
+              </button>
             </div>
 
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && (
+            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && (
             <>
             {/* Spiral Mode ON / OFF */}
             <button
@@ -386,7 +399,7 @@ export function ArenaLobby({
             )}
 
             {/* Historic Toggle ON / OFF (Darkroom always uses every card) */}
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && (
+            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && (
             <button
               type="button"
               role="switch"
@@ -481,6 +494,22 @@ export function ArenaLobby({
           </div>
         )}
 
+        {draftMode === 'sniper' && (
+          <div
+            data-testid="sniper-rules"
+            className="bg-[#0B0F17] border border-violet-500/40 rounded-lg px-4 py-3 text-xs text-slate-300 space-y-1"
+          >
+            <div className="font-semibold text-violet-300">Season Sniper (13 rounds, 5 cards each)</div>
+            <div>
+              Same table as the Darkroom, flipped around: every card shows the player&apos;s name, photo and season —
+              and nothing else. No rating, no stats. You have to know which season was the good one: LeBron in 2013 is
+              not LeBron in 2004, and a role player&apos;s best year can beat a legend&apos;s last. The rating and the real
+              stat line show when the card flips. Rounds: PG, SG, SF, PF, C — twice — then three wildcards; then set your
+              lineup and play as usual. Spiral and Ceiling rules are off.
+            </div>
+          </div>
+        )}
+
         {spiralMode && (
           <div className="bg-[#0B0F17] border border-emerald-500/35 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-emerald-300">
@@ -515,7 +544,7 @@ export function ArenaLobby({
         )}
 
         {/* 2K9, 2K12 - 2K27 Year Chips */}
-        <div className={`space-y-2.5 ${draftMode === 'darkroom' || draftMode === 'rookie' ? 'hidden' : ''}`}>
+        <div className={`space-y-2.5 ${draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
               Active 2K Editions ({selectedYears.length} of {AVAILABLE_2K_YEARS.length} selected)
