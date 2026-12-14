@@ -9,3 +9,7 @@
 
 Attribute order: finishing, postControl, midRange, threePoint, freeThrow, ballHandle, passAccuracy, vision,
 perimeterD, interiorD, steal, block, offReb, defReb, speed, strength, vertical, stamina.
+
+Heights and weights shown in the game come from Basketball-Reference for every player (`bball_*.txt`:
+`slug|first season|last season|height in|weight lb`), matched by name and career years; the attributes
+themselves are unchanged by this.
