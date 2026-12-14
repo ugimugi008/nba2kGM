@@ -2,6 +2,7 @@
 
 // src/types/game.ts
 var PARTY_TIPOFF_COUNTDOWN_MS = 3e3;
+var MAX_OPEN_POOL_SIZE = 2500;
 
 // src/data/cards/classic1950s.ts
 var CLASSIC1950S = [
@@ -35833,7 +35834,7 @@ function applyStart(room, token, payload) {
   room.includeHistoric = Boolean(payload.includeHistoric);
   room.selectedYears = cleanYears(payload.selectedYears);
   room.seriesMode = payload.seriesMode === "bo7" ? "bo7" : "single";
-  room.poolIds = cleanIdList(payload.poolIds, 500);
+  room.poolIds = cleanIdList(payload.poolIds, MAX_OPEN_POOL_SIZE);
   room.draftOrder = draftOrder;
   room.pickIndex = 0;
   room.spinState = makeInitialSpinState();

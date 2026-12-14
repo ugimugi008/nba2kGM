@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PlayerCard, Position } from '../types/game';
 import { canPlayPosition, formatPlayerPositions } from '../data/positions';
@@ -29,6 +29,8 @@ interface DraftRoomProps {
 
 type SortKey = 'ovr' | 'inside' | 'shooting' | 'playmaking' | 'defense' | 'rebounding';
 
+const POOL_PAGE_SIZE = 60;
+
 export function DraftRoom({
   poolPlayers,
   playersMap,
@@ -52,6 +54,9 @@ export function DraftRoom({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('ovr');
   const [activeTabMobile, setActiveTabMobile] = useState<'POOL' | 'ROSTERS'>('POOL');
+  // The full pool can hold 1,600+ cards; render the best ones first and page in more on request.
+  const [visibleCount, setVisibleCount] = useState(POOL_PAGE_SIZE);
+  useEffect(() => setVisibleCount(POOL_PAGE_SIZE), [posFilter, eraFilter, searchQuery, sortBy]);
 
   const currentTurn = draftOrder[pickIndex] ?? null;
   const isMyTurn = currentTurn === mySide;
@@ -310,7 +315,7 @@ export function DraftRoom({
           {/* Draft Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[680px] overflow-y-auto pr-1">
             <AnimatePresence mode="popLayout">
-              {availablePlayers.map((player) => {
+              {availablePlayers.slice(0, visibleCount).map((player) => {
                 const ceilingBlocked = typeof maxOvrCap === 'number' && player.ovr > maxOvrCap;
                 const spiralBlocked = spiralMode && !canDraftInSpiral(myRosterOvrs, player.ovr);
                 const isBlocked = ceilingBlocked || spiralBlocked;
@@ -403,6 +408,16 @@ export function DraftRoom({
                 );
               })}
             </AnimatePresence>
+            {availablePlayers.length > visibleCount && (
+              <button
+                type="button"
+                data-testid="pool-show-more"
+                onClick={() => setVisibleCount((n) => n + POOL_PAGE_SIZE)}
+                className="sm:col-span-2 min-h-[44px] py-2.5 text-xs font-semibold rounded-lg border border-white/10 bg-[#0B0F17] text-slate-300 hover:text-white hover:border-white/20 transition-colors"
+              >
+                Show more ({Math.min(visibleCount, availablePlayers.length)} of {availablePlayers.length} shown)
+              </button>
+            )}
           </div>
         </section>
 

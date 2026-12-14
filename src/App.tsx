@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AVAILABLE_2K_YEARS, BASE_PLAYERS } from './data/players';
+import { buildOpenPoolIds } from './engine/openPool';
 import {
   buildDefaultLineup,
   generateAlternatingDraftOrder,
@@ -443,43 +444,12 @@ export default function App() {
 
   // Build draft pool respecting Historic toggle, OVR ceiling & selected 2K years (guarantee >= 30 unique names)
   const buildDraftPoolIds = useCallback(() => {
-    const yearSet = new Set(selectedYears);
-    let candidates = allPlayers.filter((p) => {
-      if (typeof lobbyMaxOvrCap === 'number' && p.ovr > lobbyMaxOvrCap) return false;
-      if (p.isHistoric) return includeHistoric;
-      return yearSet.has(p.year);
+    return buildOpenPoolIds(allPlayers, {
+      includeHistoric,
+      selectedYears,
+      maxOvrCap: lobbyMaxOvrCap,
+      randomizePool,
     });
-
-    const uniqueNamesCount = () => new Set(candidates.map((c) => c.name)).size;
-    if (uniqueNamesCount() < 30) {
-      const existingIds = new Set(candidates.map((c) => c.id));
-      const extras = allPlayers.filter(
-        (p) =>
-          !existingIds.has(p.id) &&
-          (includeHistoric || !p.isHistoric) &&
-          (typeof lobbyMaxOvrCap !== 'number' || p.ovr <= lobbyMaxOvrCap)
-      );
-      candidates = [...candidates, ...extras];
-    }
-
-    if (randomizePool && candidates.length > 44) {
-      const shuffled = [...candidates].sort(() => Math.random() - 0.5);
-      // Ensure at least 30 distinct names in random slice
-      const seenNames = new Set<string>();
-      const primary: PlayerCard[] = [];
-      const overflow: PlayerCard[] = [];
-      for (const c of shuffled) {
-        if (!seenNames.has(c.name) && primary.length < 36) {
-          seenNames.add(c.name);
-          primary.push(c);
-        } else {
-          overflow.push(c);
-        }
-      }
-      candidates = [...primary, ...overflow].slice(0, 44);
-    }
-
-    return candidates.slice(0, 480).map((c) => c.id);
   }, [allPlayers, lobbyMaxOvrCap, includeHistoric, selectedYears, randomizePool]);
 
   // Practice Mode: Start immediately (also triggered by ?autostart=1)

@@ -196,6 +196,18 @@ async function openPoolRoom(
 }
 
 for (const backend of backends) {
+  test(`[${backend.name}] keeps the whole Open Pool, historic and 2K cards together`, async () => {
+    const { BASE_PLAYERS } = await import('../src/data/players.js');
+    const ids = BASE_PLAYERS.map((p) => p.id);
+    const { room } = await openPoolRoom(backend, {}, ids, ['A', 'B']);
+    assert.equal(room.poolIds.length, ids.length);
+    const kept = new Set(room.poolIds);
+    assert.ok(BASE_PLAYERS.some((p) => p.isHistoric && kept.has(p.id)));
+    assert.ok(BASE_PLAYERS.some((p) => !p.isHistoric && kept.has(p.id)));
+  });
+}
+
+for (const backend of backends) {
   test(`[${backend.name}] rejects another version of an already-drafted player`, async () => {
     const { svc, code } = await openPoolRoom(backend, {}, ['durant_2k15', 'durant_2k18', 'curry_2k16'], ['A', 'B']);
     assert.equal((await svc.pickPlayer(code, HOST, 'durant_2k15')).error, undefined);

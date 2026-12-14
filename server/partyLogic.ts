@@ -12,7 +12,7 @@ import type {
   SpinState,
   TeamLineup,
 } from '../src/types/game.js';
-import { PARTY_TIPOFF_COUNTDOWN_MS } from '../src/types/game.js';
+import { MAX_OPEN_POOL_SIZE, PARTY_TIPOFF_COUNTDOWN_MS } from '../src/types/game.js';
 import { AVAILABLE_2K_YEARS, BASE_PLAYERS } from '../src/data/players.js';
 import { getMaxOvrCap, normalizePlayerName } from '../src/engine/spinDraft.js';
 import { canDraftInSpiral } from '../src/engine/spiralDraft.js';
@@ -262,7 +262,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   room.includeHistoric = Boolean(payload.includeHistoric);
   room.selectedYears = cleanYears(payload.selectedYears);
   room.seriesMode = payload.seriesMode === 'bo7' ? 'bo7' : 'single';
-  room.poolIds = cleanIdList(payload.poolIds, 500);
+  room.poolIds = cleanIdList(payload.poolIds, MAX_OPEN_POOL_SIZE);
   room.draftOrder = draftOrder;
   room.pickIndex = 0;
   room.spinState = makeInitialSpinState();

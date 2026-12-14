@@ -111,6 +111,8 @@ export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finis
 export type SeriesMode = 'single' | 'bo7';
 /** Party ready check: seconds of countdown between both players ticking Ready and tip-off. */
 export const PARTY_TIPOFF_COUNTDOWN_MS = 3000;
+/** Largest Open Pool a party room accepts (the whole card database fits). */
+export const MAX_OPEN_POOL_SIZE = 2500;
 
 /** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
 export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie';
