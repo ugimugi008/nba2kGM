@@ -194,11 +194,13 @@ export interface UnitFit {
   turnoverDelta: number;
   /** Added to the defense against shots at the rim (positive = harder to score). */
   rimDelta: number;
+  /** Added to every shot's make chance: a real ball handler creates better looks. */
+  shotQualityDelta: number;
 }
 
 export function computeUnitFit(players: { card: PlayerCard; a: Record<AttributeKey, number> }[]): UnitFit {
   if (players.length === 0) {
-    return { shooters: 0, bestHandler: 0, rimProtection: 0, bestPerimeterD: 0, spacingDelta: 0, turnoverDelta: 0, rimDelta: 0 };
+    return { shooters: 0, bestHandler: 0, rimProtection: 0, bestPerimeterD: 0, spacingDelta: 0, turnoverDelta: 0, rimDelta: 0, shotQualityDelta: 0 };
   }
   const shooters = players.filter((p) => p.a.threePoint >= 78 && p.card.threePtTendency >= 30).length;
   const bestHandler = Math.max(...players.map((p) => (p.a.ballHandle + p.a.vision) / 2));
@@ -209,9 +211,10 @@ export function computeUnitFit(players: { card: PlayerCard; a: Record<AttributeK
     bestHandler,
     rimProtection,
     bestPerimeterD,
-    spacingDelta: Math.max(-0.03, Math.min(0.024, (shooters - 2) * 0.012)),
-    turnoverDelta: bestHandler >= 85 ? -0.008 : bestHandler < 68 ? 0.02 : bestHandler < 74 ? 0.008 : 0,
-    rimDelta: rimProtection >= 88 ? 0.02 : rimProtection < 60 ? -0.025 : 0,
+    spacingDelta: Math.max(-0.065, Math.min(0.04, (shooters - 2) * 0.026)),
+    turnoverDelta: bestHandler >= 85 ? -0.012 : bestHandler < 68 ? 0.045 : bestHandler < 74 ? 0.025 : 0,
+    rimDelta: rimProtection >= 88 ? 0.03 : rimProtection < 60 ? -0.04 : 0,
+    shotQualityDelta: bestHandler >= 85 ? 0.01 : bestHandler < 68 ? -0.045 : bestHandler < 74 ? -0.025 : 0,
   };
 }
 
@@ -385,14 +388,14 @@ export function computeTeamChemistry(
   if (secondUnit.length >= 4) {
     const benchFit = unitFitOf(secondUnit, playersMap);
     if (benchFit.bestHandler < 70) {
-      chem -= 4;
+      chem -= 6;
       modifiers.push({
         label: 'Bench Without a Handler',
         impact: 'negative',
         detail: 'When the starters sit, nobody can run the offense.',
       });
     } else if (benchFit.shooters >= 2 && benchFit.bestHandler >= 80) {
-      chem += 3;
+      chem += 5;
       modifiers.push({
         label: 'Second Unit Fits',
         impact: 'positive',
@@ -400,7 +403,7 @@ export function computeTeamChemistry(
       });
     }
     if (benchFit.shooters === 0) {
-      chem -= 3;
+      chem -= 4;
       modifiers.push({
         label: 'Bench Can’t Shoot',
         impact: 'negative',
@@ -675,7 +678,7 @@ export function simulateMatchup(
     // Quarter break stamina recovery
     if (quarter > 1) {
       for (const id of Object.keys(staminaMap)) {
-        staminaMap[id] = Math.min(100, staminaMap[id] + (quarter === 3 ? 22 : 10));
+        staminaMap[id] = Math.min(100, staminaMap[id] + (quarter === 3 ? 22 : quarter === 4 ? 8 : 10));
       }
       emitEvent(
         quarter,
@@ -712,7 +715,10 @@ export function simulateMatchup(
           boxMap[id].minutes = Number((boxMap[id].minutes + 48 / totalPossessions).toFixed(2));
           const staminaAttr = attrById[id]?.stamina ?? 85;
           const drain = Math.max(0.8, Math.min(1.3, 1 + (85 - staminaAttr) * 0.012));
-          staminaMap[id] = Math.max(18, staminaMap[id] - 1.35 * paceScale * drain);
+          // Heavy legs: every minute past ~32 costs more, and the 4th quarter drains harder.
+          const heavyLegs = 1 + Math.max(0, boxMap[id].minutes - 32) * 0.035;
+          const lateGame = quarter === 4 ? 1.15 : 1;
+          staminaMap[id] = Math.max(15, staminaMap[id] - 1.35 * paceScale * drain * heavyLegs * lateGame);
         } else {
           staminaMap[id] = Math.min(100, staminaMap[id] + 2.55 * paceScale);
         }
@@ -726,7 +732,10 @@ export function simulateMatchup(
       const defFit = unitFit(defCards);
 
       // Unit averages
-      const tired = (c: PlayerCard) => ((staminaMap[c.id] ?? 100) < 55 ? 0.9 : 1);
+      const tired = (c: PlayerCard) => {
+        const st = staminaMap[c.id] ?? 100;
+        return st < 45 ? 0.86 : st < 58 ? 0.92 : 1;
+      };
       const avgDefDefense = avg(defCards, (c) => c.defense * tired(c));
       const avgDefPerimeter = avg(defCards, (c) => A(c).perimeterD * tired(c));
       const avgDefInterior = avg(defCards, (c) => A(c).interiorD * tired(c));
@@ -813,9 +822,9 @@ export function simulateMatchup(
 
         // Fatigue factor: below 65 stamina hurts legs & decision-making
         const shooterFatiguePenalty =
-          shooterStam < 65 ? (65 - shooterStam) * 0.0028 : 0;
+          shooterStam < 68 ? (68 - shooterStam) * 0.0036 : 0;
         const defenderFatigueBonus =
-          defStam < 65 ? (65 - defStam) * 0.002 : 0;
+          defStam < 68 ? (68 - defStam) * 0.0028 : 0;
 
         // Offense vs Defense Clash friction:
         // When elite offense (>= 88) clashes with elite defense (>= 88),
@@ -954,16 +963,16 @@ export function simulateMatchup(
         let skillDelta: number;
         let defenseDelta: number;
         if (shotType === 'three') {
-          baseMake = 0.357;
+          baseMake = 0.349;
           skillDelta = (sa.threePoint - 80) * 0.0042;
           defenseDelta = (da.perimeterD * 0.5 + avgDefPerimeter * 0.5 - 70) * 0.0026;
         } else if (shotType === 'mid') {
           const manD = isPerimeterPlayer(shooter) ? da.perimeterD : (da.perimeterD + da.interiorD) / 2;
-          baseMake = 0.43;
-          skillDelta = (sa.midRange - 80) * 0.0042;
+          baseMake = 0.422;
+          skillDelta = (sa.midRange - 80) * 0.0042 + offFit.spacingDelta * 0.4;
           defenseDelta = (manD * 0.55 + avgDefPerimeter * 0.45 - 70) * 0.0028;
         } else {
-          baseMake = 0.6 + (isPutback ? 0.04 : 0);
+          baseMake = 0.592 + (isPutback ? 0.04 : 0);
           skillDelta =
             (sa.finishing - 82) * 0.0045 +
             (sa.vertical - 73) * 0.0008 +
@@ -975,7 +984,7 @@ export function simulateMatchup(
           // Spacing: shooters on the floor keep the paint open (a team of non-shooters drives into a crowd).
           skillDelta += offFit.spacingDelta;
         }
-        const chemDelta = (offChem - defChem) * 0.0012;
+        const chemDelta = (offChem - defChem) * 0.0012 + offFit.shotQualityDelta;
         const heatDelta = shooterHeat * 0.022;
 
         const makeProb = Math.max(
