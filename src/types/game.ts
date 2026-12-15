@@ -63,6 +63,8 @@ export interface PlayerBoxScore {
   fga: number;
   tpm: number;
   tpa: number;
+  /** Personal fouls (6 = fouled out). */
+  pf?: number;
   ftm: number;
   fta: number;
   plusMinus: number;
@@ -105,6 +107,13 @@ export interface SimGameResult {
   offRebB: number;
   secondChancePtsA: number;
   secondChancePtsB: number;
+  /** Points on fast breaks, points in the paint (rim + post), and possessions each team had. */
+  fastBreakPtsA?: number;
+  fastBreakPtsB?: number;
+  paintPtsA?: number;
+  paintPtsB?: number;
+  possessionsA?: number;
+  possessionsB?: number;
 }
 
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';

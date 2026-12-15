@@ -498,3 +498,43 @@ test('attributes drive the box score: rim protectors block, ball hawks steal, fi
   assert.ok(warriors.shooters >= 3 && warriors.spacingDelta > 0 && warriors.turnoverDelta <= 0);
   assert.ok(bigs.rimProtection > 90);
 });
+
+test('game flow: real pace, personal fouls, fast breaks, post-ups and passing', () => {
+  const ids = (names: [string, number][]) =>
+    names.map(([n, y]) => BASE_PLAYERS.filter((p) => p.name === n).sort((a, b) => Math.abs(a.year - y) - Math.abs(b.year - y))[0].id);
+  const teamA = ids([['Steve Nash', 2007], ['Kobe Bryant', 2008], ['Scottie Pippen', 1996], ['Tim Duncan', 2003], ["Shaquille O'Neal", 2001], ['Jason Kidd', 2002], ['Ray Allen', 2005], ['Ben Wallace', 2004], ['Manu Ginobili', 2005], ['Dennis Rodman', 1996]]);
+  const teamB = ids([['Magic Johnson', 1987], ['Michael Jordan', 1996], ['Larry Bird', 1986], ['Karl Malone', 1997], ['Hakeem Olajuwon', 1994], ['John Stockton', 1995], ['Reggie Miller', 1998], ['Dikembe Mutombo', 1995], ['Clyde Drexler', 1995], ['Kevin McHale', 1987]]);
+  const la = buildDefaultLineup(teamA, playersMap);
+  const lb = buildDefaultLineup(teamB, playersMap);
+  let fast = 0, paint = 0, poss = 0, pf = 0, ast = 0, fgm = 0, posts = 0, doubles = 0, maxPf = 0, games = 0;
+  for (let i = 0; i < 40; i++) {
+    const r = simulateMatchup(teamA, la, teamB, lb, playersMap, 777000 + i);
+    games++;
+    fast += (r.fastBreakPtsA ?? 0) + (r.fastBreakPtsB ?? 0);
+    paint += (r.paintPtsA ?? 0) + (r.paintPtsB ?? 0);
+    poss += (r.possessionsA ?? 0) + (r.possessionsB ?? 0);
+    assert.ok(Math.abs((r.possessionsA ?? 0) - (r.possessionsB ?? 0)) <= 4, 'possessions alternate');
+    for (const b of r.finalBoxScores) {
+      pf += b.pf ?? 0;
+      maxPf = Math.max(maxPf, b.pf ?? 0);
+      ast += b.ast;
+      fgm += b.fgm;
+    }
+    posts += r.events.filter((e) => e.headline.includes('post-up')).length;
+    doubles += r.events.filter((e) => e.headline.includes('double')).length;
+    // Events run forward in time within each quarter.
+    for (let q = 1; q <= 4; q++) {
+      const clocks = r.events.filter((e) => e.quarter === q).map((e) => e.clockSeconds);
+      for (let k = 1; k < clocks.length; k++) assert.ok(clocks[k] <= clocks[k - 1], `Q${q} clock runs down`);
+    }
+  }
+  const perTeam = (x: number) => x / (games * 2);
+  assert.ok(perTeam(poss) > 90 && perTeam(poss) < 112, `pace ${perTeam(poss)}`);
+  assert.ok(perTeam(pf) > 15 && perTeam(pf) < 26, `fouls ${perTeam(pf)}`);
+  assert.ok(maxPf <= 6, 'nobody passes six fouls');
+  assert.ok(perTeam(fast) > 4, `fast-break points ${perTeam(fast)}`);
+  assert.ok(perTeam(paint) > 30, `paint points ${perTeam(paint)}`);
+  assert.ok(ast / fgm > 0.5 && ast / fgm < 0.72, `assisted share ${ast / fgm}`);
+  assert.ok(posts > 20, `post-up baskets show in the feed: ${posts}`);
+  assert.ok(doubles > 3, `double-teams show in the feed: ${doubles}`);
+});

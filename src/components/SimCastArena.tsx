@@ -360,6 +360,13 @@ export function SimCastArena({
                 2nd-chance pts: {teamAName} {simResult.secondChancePtsA ?? 0} ({simResult.offRebA ?? 0} OREB) ·{' '}
                 {teamBName} {simResult.secondChancePtsB ?? 0} ({simResult.offRebB ?? 0} OREB)
               </div>
+              {simResult.fastBreakPtsA !== undefined && (
+                <div data-testid="team-stats-line" className="font-mono text-xs text-slate-400 tabular-nums">
+                  Fast break: {teamAName} {simResult.fastBreakPtsA} · {teamBName} {simResult.fastBreakPtsB ?? 0}
+                  {'  '}| Paint: {teamAName} {simResult.paintPtsA ?? 0} · {teamBName} {simResult.paintPtsB ?? 0}
+                  {'  '}| Pace: {Math.round(((simResult.possessionsA ?? 0) + (simResult.possessionsB ?? 0)) / 2)}
+                </div>
+              )}
             </div>
           </div>
 
@@ -657,6 +664,7 @@ export function SimCastArena({
                   <th className="py-2 px-2 text-right font-medium">FG</th>
                   <th className="py-2 px-2 text-right font-medium">3PT</th>
                   <th className="py-2 px-2 text-right font-medium">FT</th>
+                  <th className="py-2 px-2 text-right font-medium">PF</th>
                   <th className="py-2 pl-2 text-right font-medium">+/-</th>
                 </tr>
               </thead>
@@ -698,6 +706,12 @@ export function SimCastArena({
                     </td>
                     <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
                       {row.ftm}-{row.fta}
+                    </td>
+                    <td
+                      className={`py-2.5 px-2 text-right font-mono tabular-nums ${(row.pf ?? 0) >= 6 ? 'text-red-400 font-bold' : (row.pf ?? 0) >= 5 ? 'text-amber-300' : 'text-slate-400'}`}
+                      title={(row.pf ?? 0) >= 6 ? 'Fouled out' : undefined}
+                    >
+                      {row.pf ?? 0}
                     </td>
                     <td
                       className={`py-2.5 pl-2 text-right font-mono tabular-nums font-semibold ${

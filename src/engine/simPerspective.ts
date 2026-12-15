@@ -24,6 +24,12 @@ export function mirrorSimResult(r: SimGameResult): SimGameResult {
     offRebB: r.offRebA,
     secondChancePtsA: r.secondChancePtsB,
     secondChancePtsB: r.secondChancePtsA,
+    fastBreakPtsA: r.fastBreakPtsB,
+    fastBreakPtsB: r.fastBreakPtsA,
+    paintPtsA: r.paintPtsB,
+    paintPtsB: r.paintPtsA,
+    possessionsA: r.possessionsB,
+    possessionsB: r.possessionsA,
     events: r.events.map((e) => ({
       ...e,
       scoreA: e.scoreB,
