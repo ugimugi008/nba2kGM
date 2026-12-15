@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPartyService } from './partyService.js';
 import { handlePartyRequest } from './partyHandler.js';
-import { TIPOFF_COUNTDOWN_MS } from './partyLogic.js';
+import { HALFTIME_FORCE_AFTER_MS, TIPOFF_COUNTDOWN_MS, applyHalftime, applyTipoff } from './partyLogic.js';
 import type { RoomState } from '../src/types/game.js';
 import {
   createMemoryStorage,
@@ -97,9 +97,20 @@ for (const backend of backends) {
 
     // Both lock lineups AT THE SAME TIME — neither lock may be lost.
     const [lockA, lockB] = await Promise.all([
-      svc.lockLineup(code, HOST, { starters: ['bird_86'], bench: [], minutes: { bird_86: 240 }, locked: true }),
+      svc.lockLineup(code, HOST, {
+        starters: ['bird_86'],
+        bench: [],
+        minutes: { bird_86: 240 },
+        locked: true,
+        plan: { defense: 'pressure', pace: 'warp' },
+        halftimePlan: { pace: 'run' },
+      }),
       svc.lockLineup(code, GUEST, { starters: ['magic_87'], bench: [], minutes: { magic_87: 240 }, locked: true }),
     ]);
+    // The game plan is kept (cleaned up); a halftime change can't sneak in with the lineup.
+    const planned = (await svc.getRoom(code)).room!.teamALineup;
+    assert.deepEqual(planned.plan, { pace: 'balanced', offense: 'balanced', defense: 'pressure', doubleStar: false });
+    assert.equal(planned.halftimePlan, undefined);
     assert.ok(lockA.room && lockB.room);
     // Ready check: both locked starts the tip-off countdown; nothing starts early.
     const counting = (await svc.getRoom(code)).room!;
@@ -124,6 +135,29 @@ for (const backend of backends) {
     assert.equal(afterLock.tipoffAt, null);
     assert.ok(afterLock.teamALineup.locked && afterLock.teamBLineup.locked);
     assert.ok(afterLock.simSeed >= 100_000);
+
+    // Halftime: each side sends its second-half plan once; play resumes when both are in,
+    // or when one has waited long enough and restarts it alone.
+    const ht1 = (await svc.halftime(code, HOST, { pace: 'run', offense: 'bogus' }, 1)).room!;
+    assert.equal(ht1.halftime?.done, false);
+    assert.ok(ht1.halftime?.A);
+    assert.deepEqual(ht1.teamALineup.halftimePlan, { pace: 'run', offense: 'balanced', defense: 'balanced', doubleStar: false });
+    assert.equal((await svc.halftime(code, HOST, { pace: 'grind' }, 1)).room!.teamALineup.halftimePlan?.pace, 'run', 'one halftime plan per side');
+    assert.equal((await svc.halftime(code, HOST, null, 1, true)).room!.halftime?.done, false, 'too early to restart alone');
+    assert.equal((await svc.halftime(code, GUEST, {}, 2)).room!.halftime?.B ?? null, null, 'a stale game number is ignored');
+    assert.equal((await svc.halftime(code, 'stranger', {}, 1)).status, 403);
+    {
+      const realNow2 = Date.now;
+      Date.now = () => realNow2() + HALFTIME_FORCE_AFTER_MS + 100;
+      try {
+        assert.equal((await svc.halftime(code, GUEST, null, 1, true)).room!.halftime?.done, false, 'only a ready player may restart');
+        assert.equal((await svc.halftime(code, HOST, null, 1, true)).room!.halftime?.done, true);
+      } finally {
+        Date.now = realNow2;
+      }
+    }
+    const lateGuest = (await svc.halftime(code, GUEST, { defense: 'paint' }, 1)).room!;
+    assert.equal(lateGuest.teamBLineup.halftimePlan, undefined, 'too late once play resumed');
 
     assert.equal(afterLock.simSpeed, 1);
     assert.equal(afterLock.simPaused, false);
@@ -459,4 +493,34 @@ test('rematch: both pick the same option — same teams, or back to the lobby fo
   applyRematch(room, HOST, 'same', 7);
   applyRematch(room, HOST, null, 7);
   assert.deepEqual(room.rematchVote, { A: null, B: null });
+});
+
+test('halftime: both plans in resumes play; skipping to the final closes it; the next tip-off clears it', () => {
+  const room = {
+    status: 'simulating',
+    gameNumber: 3,
+    hostUid: 'h',
+    guestUid: 'g',
+    teamALineup: { starters: [], bench: [], minutes: {}, locked: true, plan: { pace: 'run', offense: 'balanced', defense: 'balanced', doubleStar: false } },
+    teamBLineup: { starters: [], bench: [], minutes: {}, locked: true },
+    halftime: null,
+    simJumpFinal: false,
+  } as unknown as RoomState;
+  applyHalftime(room, 'h', { pace: 'run' }, 3);
+  assert.equal(room.teamALineup.halftimePlan, undefined, 'same plan: no change stored');
+  assert.equal(room.halftime?.done, false);
+  applyHalftime(room, 'g', { doubleStar: true }, 3);
+  assert.equal(room.halftime?.done, true);
+  assert.equal(room.teamBLineup.halftimePlan?.doubleStar, true);
+
+  const jumped = { ...room, halftime: null, simJumpFinal: true, teamBLineup: { ...room.teamBLineup } } as RoomState;
+  delete jumped.teamBLineup.halftimePlan;
+  assert.deepEqual(applyHalftime(jumped, 'g', { pace: 'grind' }, 3), { changed: false });
+
+  const next = { ...room, status: 'lineup', tipoffAt: Date.now() - 1000 } as RoomState;
+  next.teamALineup = { ...next.teamALineup, locked: true };
+  next.teamBLineup = { ...next.teamBLineup, locked: true };
+  applyTipoff(next, 'h');
+  assert.equal(next.halftime, null);
+  assert.equal(next.teamBLineup.halftimePlan, undefined);
 });

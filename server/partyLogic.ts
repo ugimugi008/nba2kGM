@@ -5,6 +5,7 @@
  */
 import type {
   DraftMode,
+  GamePlan,
   RematchChoice,
   RoomState,
   SeriesMode,
@@ -134,6 +135,21 @@ function cleanIdList(raw: unknown, max: number): string[] {
     .slice(0, max) as string[];
 }
 
+const PLAN_PACES = ['grind', 'balanced', 'run'];
+const PLAN_OFFENSES = ['post', 'balanced', 'threes'];
+const PLAN_DEFENSES = ['paint', 'balanced', 'pressure'];
+
+/** A game plan from the client (unknown values become Balanced). */
+export function cleanPlan(raw: unknown): GamePlan {
+  const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<GamePlan>;
+  return {
+    pace: (PLAN_PACES.includes(p.pace as string) ? p.pace : 'balanced') as GamePlan['pace'],
+    offense: (PLAN_OFFENSES.includes(p.offense as string) ? p.offense : 'balanced') as GamePlan['offense'],
+    defense: (PLAN_DEFENSES.includes(p.defense as string) ? p.defense : 'balanced') as GamePlan['defense'],
+    doubleStar: Boolean(p.doubleStar),
+  };
+}
+
 function cleanLineup(raw: unknown): TeamLineup | null {
   if (!raw || typeof raw !== 'object') return null;
   const l = raw as Partial<TeamLineup>;
@@ -146,7 +162,10 @@ function cleanLineup(raw: unknown): TeamLineup | null {
       if (Number.isFinite(n)) minutes[id.slice(0, 80)] = Math.max(0, Math.min(240, n));
     }
   }
-  return { starters, bench, minutes, locked: Boolean(l.locked) };
+  const lineup: TeamLineup = { starters, bench, minutes, locked: Boolean(l.locked) };
+  // The halftime change only comes through the halftime step.
+  if (l.plan) lineup.plan = cleanPlan(l.plan);
+  return lineup;
 }
 
 /** Draft rule toggles. Spiral and the OVR ceilings are mutually exclusive in the lobby. */
@@ -493,7 +512,54 @@ export function applyTipoff(room: RoomState, token: string): ActionResult {
   room.tipoffAt = null;
   room.simSeed = Math.floor(Math.random() * 900_000_000) + 100_000;
   room.simStartedAt = Date.now();
+  room.halftime = null;
+  delete room.teamALineup.halftimePlan;
+  delete room.teamBLineup.halftimePlan;
   resetPlayback(room);
+  return {};
+}
+
+/** How long a ready player waits before they may restart play without the other one. */
+export const HALFTIME_FORCE_AFTER_MS = 20_000;
+
+/**
+ * Halftime adjustments: each player sends their second-half plan; play resumes when both have
+ * (or when one has waited long enough and presses continue: force).
+ */
+export function applyHalftime(
+  room: RoomState,
+  token: string,
+  rawPlan: unknown,
+  expectedGameNumber: number,
+  force = false
+): ActionResult {
+  if (!isMember(room, token)) {
+    return { error: 'You are not part of this party room.', status: 403 };
+  }
+  // Once someone skipped to the final buzzer the second half is settled.
+  if (room.status !== 'simulating' || room.gameNumber !== expectedGameNumber || room.halftime?.done || room.simJumpFinal) {
+    return { changed: false };
+  }
+  const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
+  const state = { A: null, B: null, done: false, ...(room.halftime ?? {}) } as { A: number | null; B: number | null; done: boolean };
+  if (force) {
+    const mine = state[side];
+    if (mine === null || Date.now() - mine < HALFTIME_FORCE_AFTER_MS) return { changed: false };
+    state.done = true;
+    room.halftime = state;
+    return {};
+  }
+  if (state[side] !== null) return { changed: false };
+  const lineup = side === 'A' ? room.teamALineup : room.teamBLineup;
+  const plan = cleanPlan(rawPlan);
+  const before = cleanPlan(lineup.plan);
+  const changed =
+    plan.pace !== before.pace || plan.offense !== before.offense || plan.defense !== before.defense || plan.doubleStar !== before.doubleStar;
+  if (changed) lineup.halftimePlan = plan;
+  else delete lineup.halftimePlan;
+  state[side] = Date.now();
+  if (state.A !== null && state.B !== null) state.done = true;
+  room.halftime = state;
   return {};
 }
 

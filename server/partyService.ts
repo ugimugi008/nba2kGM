@@ -2,6 +2,7 @@ import type { RoomState } from '../src/types/game.js';
 import {
   type ActionResult,
   applyFinish,
+  applyHalftime,
   applyJoin,
   applyDarkroomAction,
   applyLineup,
@@ -121,6 +122,8 @@ export function createPartyService(storage: RoomStorage) {
       mutate(code, (room) => applyRematch(room, token, choice, expectedGame)),
     nextSeriesGame: (code: string, token: string, expectedGame: number, winner: 'A' | 'B', ready = true) =>
       mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),
+    halftime: (code: string, token: string, plan: unknown, expectedGame: number, force = false) =>
+      mutate(code, (room) => applyHalftime(room, token, plan, expectedGame, force)),
     simControl: (code: string, token: string, payload: Parameters<typeof applySimControl>[2]) =>
       mutate(code, (room) => applySimControl(room, token, payload)),
     finishRoom: (code: string, token: string) =>

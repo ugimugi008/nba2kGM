@@ -6,6 +6,8 @@ import {
   generateAlternatingDraftOrder,
   simulateMatchup,
 } from './engine/simEngine';
+import { cpuGamePlan, normalizePlan, samePlan, teamTraits } from './engine/gamePlan';
+import type { HalftimeConfig } from './components/HalftimePanel';
 import {
   getMaxOvrCap,
   normalizePlayerName,
@@ -1073,16 +1075,20 @@ export default function App() {
           ? {
               ...prev,
               teamALineup: finalLineup,
-              teamBLineup:
-                prev.teamBLineup.starters.length === 5
-                  ? { ...prev.teamBLineup, locked: true }
-                  : { ...buildDefaultLineup(prev.teamBRoster, playersMap), locked: true },
+              teamBLineup: (() => {
+                const base =
+                  prev.teamBLineup.starters.length === 5 ? prev.teamBLineup : buildDefaultLineup(prev.teamBRoster, playersMap);
+                const { halftimePlan: _h, ...rest } = base;
+                // The computer coach reads your lineup and picks its own plan (with a little variety).
+                return { ...rest, plan: cpuGamePlan(rest, finalLineup, playersMap, Math.random), locked: true };
+              })(),
               status: 'simulating',
               simSeed: seed,
               simStartedAt: Date.now(),
               simSpeed: 1,
               simPaused: false,
               simJumpFinal: false,
+              halftime: null,
             }
           : null
       );
@@ -1168,6 +1174,67 @@ export default function App() {
     const named = nameTeamsInFeed(activeSimResult, activeSession.hostName, activeSession.guestName || 'Challenger');
     return mySide === 'B' ? mirrorSimResult(named) : named;
   }, [activeSimResult, mySide, activeSession?.hostName, activeSession?.guestName]);
+
+  // Halftime adjustments: the game pauses after the 2nd quarter; the second half is re-simulated
+  // with the new plans (the first half is identical, it uses the same seed and the same plans).
+  const halftimeConfig = useMemo<HalftimeConfig | null>(() => {
+    if (!activeSession || activeSession.status !== 'simulating') return null;
+    const myLineup = mySide === 'A' ? activeSession.teamALineup : activeSession.teamBLineup;
+    const theirLineup = mySide === 'A' ? activeSession.teamBLineup : activeSession.teamALineup;
+    if (myLineup.starters.length !== 5 || theirLineup.starters.length !== 5) return null;
+    const theirSide: 'A' | 'B' = mySide === 'A' ? 'B' : 'A';
+    const ht = activeSession.halftime ?? null;
+    const myName = (mySide === 'A' ? activeSession.hostName : activeSession.guestName) || 'You';
+    const opponentName = (mySide === 'A' ? activeSession.guestName : activeSession.hostName) || 'Opponent';
+    return {
+      myPlan: normalizePlan(myLineup.plan),
+      theirPlan: normalizePlan(theirLineup.plan),
+      me: teamTraits(myLineup, playersMap),
+      them: teamTraits(theirLineup, playersMap),
+      myName: isPracticeMode ? 'Team A' : myName,
+      opponentName: isPracticeMode ? 'Team B' : opponentName,
+      resolved: Boolean(ht?.done),
+      party: partyRoom
+        ? {
+            meReady: ht?.[mySide] != null,
+            opponentReady: ht?.[theirSide] != null,
+            myReadyAt: ht?.[mySide] ?? null,
+            forceAfterMs: 20_000,
+          }
+        : null,
+      onSubmit: (plan) => {
+        if (partyRoom) {
+          void sendPartyAction(
+            partyRoom.id,
+            'halftime',
+            { plan, expectedGameNumber: partyRoom.gameNumber },
+            'Unable to send your halftime plan.'
+          );
+          return;
+        }
+        setPracticeRoom((prev) => {
+          if (!prev) return prev;
+          const { halftimePlan: _h, ...rest } = prev.teamALineup;
+          const changed = !samePlan(plan, prev.teamALineup.plan);
+          const now = Date.now();
+          return {
+            ...prev,
+            teamALineup: changed ? { ...rest, halftimePlan: normalizePlan(plan) } : rest,
+            halftime: { A: now, B: now, done: true },
+          };
+        });
+      },
+      onForce: partyRoom
+        ? () =>
+            void sendPartyAction(
+              partyRoom.id,
+              'halftime',
+              { force: true, expectedGameNumber: partyRoom.gameNumber },
+              'Unable to restart play.'
+            )
+        : undefined,
+    };
+  }, [activeSession, mySide, playersMap, partyRoom, isPracticeMode, sendPartyAction]);
 
   // Party rematch vote (same teams / new draft); a press of your current pick takes it back.
   const handleRematchVote = async (choice: RematchChoice | null) => {
@@ -1543,6 +1610,8 @@ export default function App() {
           opponentTeamName={mySide === 'A' ? activeSession.guestName : activeSession.hostName}
           rosterIds={mySide === 'A' ? activeSession.teamARoster : activeSession.teamBRoster}
           lineup={localLineupDraft}
+          opponentRosterIds={mySide === 'A' ? activeSession.teamBRoster : activeSession.teamARoster}
+          opponentLineup={mySide === 'A' ? activeSession.teamBLineup : activeSession.teamALineup}
           opponentLocked={
             mySide === 'A'
               ? activeSession.teamBLineup.locked
@@ -1561,6 +1630,7 @@ export default function App() {
         <SimCastArena
           simResult={viewSimResult}
           playersMap={playersMap}
+          halftime={halftimeConfig}
           teamAName={mySide === 'B' ? activeSession.guestName || 'Challenger' : activeSession.hostName}
           teamBName={mySide === 'B' ? activeSession.hostName : activeSession.guestName || 'Challenger'}
           leftLabel={isPracticeMode ? 'Team A' : 'Your Team'}

@@ -10,6 +10,8 @@ import {
   SimSpeed,
 } from '../types/game';
 import { PlayerAvatar } from './PlayerAvatar';
+import { HalftimePanel, type HalftimeConfig } from './HalftimePanel';
+import { planFeedback, planLabel } from '../engine/gamePlan';
 import {
   Play,
   Pause,
@@ -58,6 +60,8 @@ interface SimCastArenaProps {
   onRematchVote?: (choice: RematchChoice | null) => void;
   /** Solo: play again with the same teams. */
   onRunItBack?: () => void;
+  /** Halftime adjustments (null = play straight through). */
+  halftime?: HalftimeConfig | null;
 }
 
 const REMATCH_OPTIONS: { choice: RematchChoice; title: string; sub: string }[] = [
@@ -97,6 +101,7 @@ export function SimCastArena({
   rematch = null,
   onRematchVote,
   onRunItBack,
+  halftime = null,
 }: SimCastArenaProps) {
   const [eventCursor, setEventCursor] = useState(0);
   const [boxTab, setBoxTab] = useState<'A' | 'B'>('A');
@@ -107,6 +112,14 @@ export function SimCastArena({
   const totalEvents = simResult.events.length;
   const currentEvent = simResult.events[Math.min(eventCursor, totalEvents - 1)];
   const isFinished = eventCursor >= totalEvents - 1;
+  // Play stops on the last event of the 2nd quarter until halftime adjustments are in.
+  const halftimeIndex = useMemo(
+    () => simResult.events.findIndex((e) => e.quarter === 3 && e.tag === 'quarter'),
+    [simResult.events]
+  );
+  const atHalftime = Boolean(
+    halftime && !halftime.resolved && !simJumpFinal && halftimeIndex > 0 && eventCursor >= halftimeIndex - 1 && !isFinished
+  );
 
   // Reset cursor when a new simulation seed arrives
   useEffect(() => {
@@ -123,13 +136,13 @@ export function SimCastArena({
 
   // Playback timer
   useEffect(() => {
-    if (!isPlaying || isFinished) return;
+    if (!isPlaying || isFinished || atHalftime) return;
     const delayMs = speed === 1 ? 520 : speed === 4 ? 165 : 42;
     const timer = window.setTimeout(() => {
       setEventCursor((prev) => Math.min(totalEvents - 1, prev + 1));
     }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [isPlaying, isFinished, speed, eventCursor, totalEvents]);
+  }, [isPlaying, isFinished, atHalftime, speed, eventCursor, totalEvents]);
 
   // Trigger completion callback once when simulation reaches final buzzer
   useEffect(() => {
@@ -181,6 +194,8 @@ export function SimCastArena({
       : projectedWinsA >= 4 || projectedWinsB >= 4;
 
   const momentumPct = 50 + currentEvent.momentum * 0.45; // 5..95
+  const starNameOf = (id: string | null | undefined) =>
+    id ? simResult.finalBoxScores.find((b) => b.playerId === id)?.name ?? null : null;
 
   return (
     <main
@@ -333,6 +348,15 @@ export function SimCastArena({
           </div>
         </div>
       </section>
+
+      {atHalftime && halftime && (
+        <HalftimePanel
+          config={{ ...halftime, myName: teamAName, opponentName: teamBName }}
+          boxScores={Object.values(currentEvent.boxScores)}
+          scoreMine={currentEvent.scoreA}
+          scoreTheirs={currentEvent.scoreB}
+        />
+      )}
 
       {/* Post-Game MVP & Series Actions Banner */}
       {isFinished && (
@@ -487,6 +511,49 @@ export function SimCastArena({
             </button>
           </div>
         </motion.section>
+      )}
+
+      {isFinished && (simResult.planA || (simResult.matchups && simResult.matchups.length > 0)) && (
+        <section data-testid="plan-report" className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="bg-[#131A26] border border-white/10 rounded-xl p-4 space-y-2">
+            <h3 className="text-sm font-semibold text-white">Game plans</h3>
+            <div className="text-xs text-slate-300">
+              <span className="text-orange-300 font-semibold">{teamAName}:</span>{' '}
+              {planLabel(simResult.planA, starNameOf(simResult.starB))}
+              {simResult.halftimePlanA && <> → after half: {planLabel(simResult.halftimePlanA, starNameOf(simResult.starB))}</>}
+            </div>
+            <ul data-testid="plan-feedback" className="space-y-1">
+              {planFeedback(simResult, 'A').map((line) => (
+                <li key={line} className="text-xs text-slate-400 leading-snug">• {line}</li>
+              ))}
+            </ul>
+            <div className="text-xs text-slate-300 pt-1 border-t border-white/10">
+              <span className="text-sky-300 font-semibold">{teamBName}:</span>{' '}
+              {planLabel(simResult.planB, starNameOf(simResult.starA))}
+              {simResult.halftimePlanB && <> → after half: {planLabel(simResult.halftimePlanB, starNameOf(simResult.starA))}</>}
+            </div>
+          </div>
+          <div className="bg-[#131A26] border border-white/10 rounded-xl p-4 space-y-2">
+            <h3 className="text-sm font-semibold text-white">Key matchups</h3>
+            {(['A', 'B'] as const).map((team) => {
+              const rows = (simResult.matchups ?? []).filter((m) => m.team === team);
+              if (rows.length === 0) return null;
+              return (
+                <div key={team} className="space-y-1">
+                  <div className={`text-[11px] font-semibold ${team === 'A' ? 'text-orange-300' : 'text-sky-300'}`}>
+                    {team === 'A' ? `${teamAName} defense` : `${teamBName} defense`}
+                  </div>
+                  {rows.map((m) => (
+                    <div key={m.defenderId + m.offenderId} data-testid="matchup-line" className="text-xs text-slate-300 font-mono tabular-nums">
+                      {m.defenderName} on {m.offenderName}: {m.fgm}/{m.fga} FG · {m.pts} pts{m.tov ? ` · ${m.tov} TOV` : ''}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+            <p className="text-[11px] text-slate-500">Half-court shots and turnovers with him as the primary defender.</p>
+          </div>
+        </section>
       )}
 
       {/* Live On-Court 5v5 Stamina & Hot/Cold Strip */}

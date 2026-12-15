@@ -32552,6 +32552,15 @@ function normalizePlayerName(name) {
 }
 
 // src/engine/simEngine.ts
+var PERMS_5 = (() => {
+  const out2 = [];
+  const go = (rest, acc) => {
+    if (rest.length === 0) out2.push(acc);
+    for (let i = 0; i < rest.length; i++) go([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, rest[i]]);
+  };
+  go([0, 1, 2, 3, 4], []);
+  return out2;
+})();
 function createSeededRng(seed) {
   let a = seed >>> 0;
   return function next() {
@@ -35835,6 +35844,18 @@ function cleanIdList(raw, max) {
   if (!Array.isArray(raw)) return [];
   return raw.filter((v) => typeof v === "string" && v.length > 0 && v.length <= 80).slice(0, max);
 }
+var PLAN_PACES = ["grind", "balanced", "run"];
+var PLAN_OFFENSES = ["post", "balanced", "threes"];
+var PLAN_DEFENSES = ["paint", "balanced", "pressure"];
+function cleanPlan(raw) {
+  const p = raw && typeof raw === "object" ? raw : {};
+  return {
+    pace: PLAN_PACES.includes(p.pace) ? p.pace : "balanced",
+    offense: PLAN_OFFENSES.includes(p.offense) ? p.offense : "balanced",
+    defense: PLAN_DEFENSES.includes(p.defense) ? p.defense : "balanced",
+    doubleStar: Boolean(p.doubleStar)
+  };
+}
 function cleanLineup(raw) {
   if (!raw || typeof raw !== "object") return null;
   const l = raw;
@@ -35847,7 +35868,9 @@ function cleanLineup(raw) {
       if (Number.isFinite(n)) minutes[id.slice(0, 80)] = Math.max(0, Math.min(240, n));
     }
   }
-  return { starters, bench, minutes, locked: Boolean(l.locked) };
+  const lineup = { starters, bench, minutes, locked: Boolean(l.locked) };
+  if (l.plan) lineup.plan = cleanPlan(l.plan);
+  return lineup;
 }
 function applyRuleFlags(room, flags) {
   room.spiralMode = Boolean(flags.spiralMode);
@@ -36122,7 +36145,39 @@ function applyTipoff(room, token) {
   room.tipoffAt = null;
   room.simSeed = Math.floor(Math.random() * 9e8) + 1e5;
   room.simStartedAt = Date.now();
+  room.halftime = null;
+  delete room.teamALineup.halftimePlan;
+  delete room.teamBLineup.halftimePlan;
   resetPlayback(room);
+  return {};
+}
+var HALFTIME_FORCE_AFTER_MS = 2e4;
+function applyHalftime(room, token, rawPlan, expectedGameNumber, force = false) {
+  if (!isMember(room, token)) {
+    return { error: "You are not part of this party room.", status: 403 };
+  }
+  if (room.status !== "simulating" || room.gameNumber !== expectedGameNumber || room.halftime?.done || room.simJumpFinal) {
+    return { changed: false };
+  }
+  const side = token === room.hostUid ? "A" : "B";
+  const state = { A: null, B: null, done: false, ...room.halftime ?? {} };
+  if (force) {
+    const mine = state[side];
+    if (mine === null || Date.now() - mine < HALFTIME_FORCE_AFTER_MS) return { changed: false };
+    state.done = true;
+    room.halftime = state;
+    return {};
+  }
+  if (state[side] !== null) return { changed: false };
+  const lineup = side === "A" ? room.teamALineup : room.teamBLineup;
+  const plan = cleanPlan(rawPlan);
+  const before = cleanPlan(lineup.plan);
+  const changed = plan.pace !== before.pace || plan.offense !== before.offense || plan.defense !== before.defense || plan.doubleStar !== before.doubleStar;
+  if (changed) lineup.halftimePlan = plan;
+  else delete lineup.halftimePlan;
+  state[side] = Date.now();
+  if (state.A !== null && state.B !== null) state.done = true;
+  room.halftime = state;
   return {};
 }
 function applyNextGame(room, token, expectedGameNumber, winner, ready = true) {
@@ -36292,6 +36347,7 @@ function createPartyService(storage) {
     tipoff: (code, token) => mutate(code, (room) => applyTipoff(room, token)),
     rematch: (code, token, choice, expectedGame) => mutate(code, (room) => applyRematch(room, token, choice, expectedGame)),
     nextSeriesGame: (code, token, expectedGame, winner, ready = true) => mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),
+    halftime: (code, token, plan, expectedGame, force = false) => mutate(code, (room) => applyHalftime(room, token, plan, expectedGame, force)),
     simControl: (code, token, payload) => mutate(code, (room) => applySimControl(room, token, payload)),
     finishRoom: (code, token) => mutate(code, (room) => applyFinish(room, token))
   };
@@ -36539,6 +36595,10 @@ async function handlePartyRequest(req, service) {
             body.winner === "B" ? "B" : "A",
             body.ready !== false
           )
+        );
+      case "halftime":
+        return out(
+          await svc.halftime(code, token, body.plan, Number(body.expectedGameNumber) || 1, body.force === true)
         );
       case "sim-control":
         return out(

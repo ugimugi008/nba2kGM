@@ -155,6 +155,10 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
             body.ready !== false
           )
         );
+      case 'halftime':
+        return out(
+          await svc.halftime(code, token, body.plan, Number(body.expectedGameNumber) || 1, body.force === true)
+        );
       case 'sim-control':
         return out(
           await svc.simControl(code, token, {

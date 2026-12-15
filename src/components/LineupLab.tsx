@@ -9,6 +9,8 @@ import {
 } from '../engine/simEngine';
 import { formatPlayerPositions, getEffectiveOvr, getPositionMismatchPenalty } from '../data/positions';
 import { PlayerAvatar } from './PlayerAvatar';
+import { GamePlanPanel } from './GamePlanPanel';
+import { BALANCED_PLAN, normalizePlan, teamTraits } from '../engine/gamePlan';
 import { Lock, RotateCcw, ArrowLeftRight, CheckCircle2 } from 'lucide-react';
 
 interface LineupLabProps {
@@ -17,6 +19,9 @@ interface LineupLabProps {
   opponentTeamName: string;
   rosterIds: string[];
   lineup: TeamLineup;
+  /** The other team (for the scouting report and plan suggestions). */
+  opponentRosterIds?: string[];
+  opponentLineup?: TeamLineup | null;
   opponentLocked: boolean;
   playersMap: Record<string, PlayerCard>;
   onUpdateLineup: (next: TeamLineup) => void;
@@ -36,6 +41,8 @@ export function LineupLab({
   opponentTeamName,
   rosterIds,
   lineup,
+  opponentRosterIds = [],
+  opponentLineup = null,
   opponentLocked,
   playersMap,
   onUpdateLineup,
@@ -50,6 +57,18 @@ export function LineupLab({
     () => computeTeamChemistry(lineup, playersMap),
     [lineup, playersMap]
   );
+
+  const myTraits = useMemo(() => teamTraits(lineup, playersMap), [lineup, playersMap]);
+  // Scout from their saved lineup if they have one, else the lineup the coach would pick from their roster.
+  const theirTraits = useMemo(() => {
+    const theirs =
+      opponentLineup && opponentLineup.starters.length === 5
+        ? opponentLineup
+        : opponentRosterIds.length >= 5
+          ? buildDefaultLineup(opponentRosterIds, playersMap)
+          : null;
+    return theirs ? teamTraits(theirs, playersMap) : null;
+  }, [opponentLineup, opponentRosterIds, playersMap]);
 
   const totalMinutes = useMemo(
     () =>
@@ -135,7 +154,7 @@ export function LineupLab({
 
   const handleResetOptimal = () => {
     if (lineup.locked) return;
-    onUpdateLineup(buildDefaultLineup(rosterIds, playersMap));
+    onUpdateLineup({ ...buildDefaultLineup(rosterIds, playersMap), plan: lineup.plan });
     setSelectedId(null);
   };
 
@@ -144,7 +163,8 @@ export function LineupLab({
       { ...lineup.minutes },
       [...lineup.starters, ...lineup.bench]
     );
-    onLockLineup({ ...lineup, minutes: normalized, locked: true });
+    const { halftimePlan: _ignored, ...rest } = lineup;
+    onLockLineup({ ...rest, plan: normalizePlan(lineup.plan), minutes: normalized, locked: true });
   };
 
   return (
@@ -242,6 +262,17 @@ export function LineupLab({
           </span>
           <span className="text-xs text-slate-400">Either player can still untick Ready during the countdown</span>
         </div>
+      )}
+
+      {theirTraits && (
+        <GamePlanPanel
+          plan={normalizePlan(lineup.plan ?? BALANCED_PLAN)}
+          onChange={(plan) => !lineup.locked && onUpdateLineup({ ...lineup, plan })}
+          locked={lineup.locked}
+          me={myTraits}
+          them={theirTraits}
+          opponentName={opponentTeamName}
+        />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

@@ -24,3 +24,23 @@ test("mirrored game: Team B's view swaps every side, and mirroring twice gives t
   const named = nameTeamsInFeed(r, 'Ugi', 'Dimash');
   assert.ok(named.events[named.events.length - 1].headline.startsWith('FINAL: Ugi '));
 });
+
+test('mirrored game: plans, stars and matchups swap sides', async () => {
+  const { mirrorSimResult: mirror } = await import('./simPerspective');
+  const r = {
+    planA: { pace: 'run', offense: 'balanced', defense: 'balanced', doubleStar: false },
+    halftimePlanB: { pace: 'grind', offense: 'post', defense: 'paint', doubleStar: true },
+    starA: 'a1',
+    matchups: [{ team: 'A', defenderId: 'd', defenderName: 'D', offenderId: 'o', offenderName: 'O', fga: 5, fgm: 2, pts: 4, tov: 1 }],
+    finalScoreA: 1, finalScoreB: 2, quarterScoresA: [0, 0, 0, 1], quarterScoresB: [0, 0, 0, 2], winner: 'B',
+    mvp: { team: 'B' }, finalBoxScores: [], events: [], chemistryA: {}, chemistryB: {}, offRebA: 0, offRebB: 0, secondChancePtsA: 0, secondChancePtsB: 0, fastBreakPtsA: 0, fastBreakPtsB: 0, paintPtsA: 0, paintPtsB: 0, possessionsA: 0, possessionsB: 0,
+  } as never;
+  const m = mirror(r) as unknown as Record<string, unknown>;
+  assert.deepEqual(m.planB, { pace: 'run', offense: 'balanced', defense: 'balanced', doubleStar: false });
+  assert.equal('planA' in m, false);
+  assert.equal((m.halftimePlanA as { pace: string }).pace, 'grind');
+  assert.equal('halftimePlanB' in m, false);
+  assert.equal(m.starB, 'a1');
+  assert.equal((m.matchups as { team: string }[])[0].team, 'B');
+  assert.deepEqual(mirror(mirror(r)), r);
+});

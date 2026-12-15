@@ -24,11 +24,55 @@ export interface PlayerCard {
   isCustom?: boolean;
 }
 
+export type PacePlan = 'grind' | 'balanced' | 'run';
+export type OffensePlan = 'post' | 'balanced' | 'threes';
+export type DefensePlan = 'paint' | 'balanced' | 'pressure';
+
+/** The coach's game plan: three choices (Balanced = no change) and whether to double their star. */
+export interface GamePlan {
+  pace: PacePlan;
+  offense: OffensePlan;
+  defense: DefensePlan;
+  doubleStar: boolean;
+}
+
 export interface TeamLineup {
   starters: string[]; // 5 player IDs (PG, SG, SF, PF, C order)
   bench: string[]; // 8 player IDs
   minutes: Record<string, number>; // target minutes per player (sum = 240)
   locked: boolean;
+  /** Game plan for the whole game (missing = Balanced everywhere). */
+  plan?: GamePlan;
+  /** A halftime change: used from the 3rd quarter on. */
+  halftimePlan?: GamePlan;
+}
+
+/** Team numbers for part of a game. */
+export interface HalfStats {
+  fastBreakPtsA: number;
+  fastBreakPtsB: number;
+  paintPtsA: number;
+  paintPtsB: number;
+  postPtsA: number;
+  postPtsB: number;
+  possessionsA: number;
+  possessionsB: number;
+  kickOutA: { fga: number; fgm: number; pts: number };
+  kickOutB: { fga: number; fgm: number; pts: number };
+}
+
+/** Who guarded whom: one defender against one scorer over the game (half-court shots and turnovers). */
+export interface MatchupLine {
+  /** The defending team. */
+  team: 'A' | 'B';
+  defenderId: string;
+  defenderName: string;
+  offenderId: string;
+  offenderName: string;
+  fga: number;
+  fgm: number;
+  pts: number;
+  tov: number;
 }
 
 export interface ChemistryReport {
@@ -114,6 +158,24 @@ export interface SimGameResult {
   paintPtsB?: number;
   possessionsA?: number;
   possessionsB?: number;
+  /** Points on post-ups. */
+  postPtsA?: number;
+  postPtsB?: number;
+  /** Shots after a double-team kick-out (the team with the ball). */
+  kickOutA?: { fga: number; fgm: number; pts: number };
+  kickOutB?: { fga: number; fgm: number; pts: number };
+  /** Each team's star (the man a double-team goes after). */
+  starA?: string | null;
+  starB?: string | null;
+  /** Plans used: first half, and the second half if it changed. */
+  planA?: GamePlan;
+  planB?: GamePlan;
+  halftimePlanA?: GamePlan;
+  halftimePlanB?: GamePlan;
+  /** The same team numbers at halftime (so a plan used for one half can be judged on that half). */
+  firstHalf?: HalfStats;
+  /** Key matchups (each team's main scorers and the man who guarded them most). */
+  matchups?: MatchupLine[];
 }
 
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
@@ -198,6 +260,8 @@ export interface RoomState {
   rematchVote?: { A: RematchChoice | null; B: RematchChoice | null } | null;
   /** Party ready check after a series game: who is ready for the next one. */
   nextReady?: { A: boolean; B: boolean } | null;
+  /** Party halftime: when each player confirmed their adjustments (ms), and whether play resumed. */
+  halftime?: { A: number | null; B: number | null; done: boolean } | null;
   /** Darkroom draft: the full deal. Kept on the server (party) or locally (solo); never sent to clients. */
   darkroom?: DarkroomDeal;
   /** Darkroom draft as a client may see it (face-down cards carry no id). Sent by the server. */

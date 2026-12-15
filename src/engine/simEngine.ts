@@ -1,5 +1,8 @@
 import {
   ChemistryReport,
+  GamePlan,
+  HalfStats,
+  MatchupLine,
   PlayerBoxScore,
   PlayerCard,
   Position,
@@ -11,6 +14,18 @@ import { canPlayPosition, getPositionMismatchPenalty } from '../data/positions';
 import { getPlayerFtPct } from '../data/freeThrows';
 import type { AttributeKey } from '../data/attributes';
 import { attributesOf, penalizedAttributes } from './playerAttributes';
+import { normalizePlan, starOf } from './gamePlan';
+
+/** Every order of five defenders (for matchup assignments). */
+const PERMS_5: number[][] = (() => {
+  const out: number[][] = [];
+  const go = (rest: number[], acc: number[]) => {
+    if (rest.length === 0) out.push(acc);
+    for (let i = 0; i < rest.length; i++) go([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, rest[i]]);
+  };
+  go([0, 1, 2, 3, 4], []);
+  return out;
+})();
 
 const STARTER_SLOTS_ORDER: Position[] = ['PG', 'SG', 'SF', 'PF', 'C'];
 
@@ -653,6 +668,9 @@ export function simulateMatchup(
   const H = (c: PlayerCard) => heightById[c.id] ?? 79;
   const avg = (cards: PlayerCard[], f: (c: PlayerCard) => number) => cards.reduce((t, c) => t + f(c), 0) / cards.length;
   const isPerimeterPlayer = (c: PlayerCard) => c.pos === 'PG' || c.pos === 'SG' || c.pos === 'SF';
+  // "Feed the post" goes through big men who score inside (post game or finishing).
+  const isInsideThreat = (c: PlayerCard) =>
+    (c.pos === 'PF' || c.pos === 'C' || H(c) >= 81) && Math.max(A(c).postControl, A(c).finishing) >= 84;
 
   // ---- On-floor chemistry: whoever is actually out there, bench units included ----
   const unitCache = new Map<string, UnitFit>();
@@ -674,6 +692,71 @@ export function simulateMatchup(
     return base * sizeMult;
   };
 
+
+  // ---- Game plans (Balanced = no change); a halftime change counts from the 3rd quarter ----
+  const plans = {
+    A: { first: normalizePlan(teamALineup.plan), second: teamALineup.halftimePlan ? normalizePlan(teamALineup.halftimePlan) : null },
+    B: { first: normalizePlan(teamBLineup.plan), second: teamBLineup.halftimePlan ? normalizePlan(teamBLineup.halftimePlan) : null },
+  };
+  const planOf = (team: 'A' | 'B', quarter: number): GamePlan => {
+    const p = plans[team];
+    return quarter >= 3 && p.second ? p.second : p.first;
+  };
+  const stars: Record<'A' | 'B', string | null> = { A: starOf(teamALineup, playersMap), B: starOf(teamBLineup, playersMap) };
+
+  // ---- Matchup defense: each defender takes the scorer he guards best, the biggest threats first ----
+  const threatOf = (c: PlayerCard) => Math.pow(Math.max(4, c.ovr * 0.5 + Math.max(c.inside, c.shooting) * 0.5 - 62), 1.5);
+  const guardFit = (d: PlayerCard, o: PlayerCard) => {
+    const da = A(d);
+    const oa = A(o);
+    const heightGap = H(o) - H(d);
+    if (isPerimeterPlayer(o) || o.threePtTendency >= 35) {
+      return da.perimeterD * 0.72 + da.speed * 0.28 - Math.max(0, oa.speed - da.speed - 8) * 0.5 - Math.max(0, heightGap - 4) * 1.5;
+    }
+    return da.interiorD * 0.62 + da.strength * 0.2 + da.block * 0.18 - Math.max(0, heightGap - 1) * 3;
+  };
+  const assignCache = new Map<string, Map<string, PlayerCard>>();
+  const assignDefense = (offCards: PlayerCard[], defCards: PlayerCard[]): Map<string, PlayerCard> => {
+    const key = offCards.map((c) => c.id).join(',') + '|' + defCards.map((c) => c.id).join(',');
+    let m = assignCache.get(key);
+    if (m) return m;
+    m = new Map();
+    if (offCards.length === 5 && defCards.length === 5) {
+      const w = offCards.map(threatOf);
+      const fit = offCards.map((o) => defCards.map((d) => guardFit(d, o)));
+      let bestPerm = PERMS_5[0];
+      let bestScore = -Infinity;
+      for (const perm of PERMS_5) {
+        let score = 0;
+        for (let i = 0; i < 5; i++) score += w[i] * fit[i][perm[i]];
+        if (score > bestScore) {
+          bestScore = score;
+          bestPerm = perm;
+        }
+      }
+      offCards.forEach((o, i) => m!.set(o.id, defCards[bestPerm[i]]));
+    } else {
+      const free = [...defCards];
+      for (const o of [...offCards].sort((x, y) => threatOf(y) - threatOf(x))) {
+        if (free.length === 0) break;
+        let bi = 0;
+        for (let i = 1; i < free.length; i++) if (guardFit(free[i], o) > guardFit(free[bi], o)) bi = i;
+        m.set(o.id, free[bi]);
+        free.splice(bi, 1);
+      }
+    }
+    assignCache.set(key, m);
+    return m;
+  };
+  const matchStats: Record<string, { team: 'A' | 'B'; defId: string; offId: string; fga: number; fgm: number; pts: number; tov: number }> = {};
+  const trackMatchup = (defTeam: 'A' | 'B', d: PlayerCard, o: PlayerCard, fga: number, fgm: number, pts: number, tov: number) => {
+    const k = d.id + '>' + o.id;
+    const row = (matchStats[k] ??= { team: defTeam, defId: d.id, offId: o.id, fga: 0, fgm: 0, pts: 0, tov: 0 });
+    row.fga += fga;
+    row.fgm += fgm;
+    row.pts += pts;
+    row.tov += tov;
+  };
 
   // ---- Game clock & pace ----
   // Possessions run on a real 12-minute clock. Each team plays at its own speed (its players'
@@ -744,11 +827,15 @@ export function simulateMatchup(
   let paintPtsB = 0;
   let possessionsA = 0;
   let possessionsB = 0;
+  let postPtsA = 0;
+  let postPtsB = 0;
+  const kickOut = { A: { fga: 0, fgm: 0, pts: 0 }, B: { fga: 0, fgm: 0, pts: 0 } };
 
   const tipWinner: 'A' | 'B' = rng() < 0.5 ? 'A' : 'B';
   const tipLoser: 'A' | 'B' = tipWinner === 'A' ? 'B' : 'A';
   // The last possession's ending can start a fast break the other way.
-  let transition: { kind: 'steal' | 'dreb'; by: string | null } | null = null;
+  type Transition = { kind: 'steal' | 'dreb'; by: string | null; long?: boolean };
+  let transition = null as Transition | null;
 
   const isGarbageTime = (quarter: number, clock: number) =>
     quarter === 4 && clock <= 360 && Math.abs(scoreA - scoreB) >= 18;
@@ -760,7 +847,15 @@ export function simulateMatchup(
     return ids.some((id) => (foulsMap[id] ?? 0) >= FOUL_OUT || (!crunch && (foulsMap[id] ?? 0) >= FOUL_TROUBLE[quarter - 1]));
   };
 
+  let firstHalf: HalfStats | null = null;
   for (let quarter = 1; quarter <= 4; quarter++) {
+    if (quarter === 3) {
+      firstHalf = {
+        fastBreakPtsA, fastBreakPtsB, paintPtsA, paintPtsB, postPtsA, postPtsB, possessionsA, possessionsB,
+        kickOutA: { ...kickOut.A },
+        kickOutB: { ...kickOut.B },
+      };
+    }
     let clock = 720;
     teamFoulsA = 0;
     teamFoulsB = 0;
@@ -789,6 +884,8 @@ export function simulateMatchup(
     while (clock > 0) {
       const offTeam = possessionTeam;
       const defTeam: 'A' | 'B' = offTeam === 'A' ? 'B' : 'A';
+      const offPlan = planOf(offTeam, quarter);
+      const defPlan = planOf(defTeam, quarter);
       if (offTeam === 'A') possessionsA += 1;
       else possessionsB += 1;
 
@@ -835,13 +932,20 @@ export function simulateMatchup(
       const defScore = offTeam === 'A' ? scoreB : scoreA;
 
       // ---- How long this possession takes ----
-      const offPace = (offTeam === 'A' ? paceA : paceB) * 0.6 + gamePace * 0.4;
+      const offPace =
+        ((offTeam === 'A' ? paceA : paceB) * 0.6 + gamePace * 0.4) *
+        (offPlan.pace === 'run' ? 1.08 : offPlan.pace === 'grind' ? 0.92 : 1) *
+        (defPlan.pace === 'run' ? 1.02 : defPlan.pace === 'grind' ? 0.98 : 1);
       const offSpeedAvg = avg(offCards, (c) => A(c).speed);
       const defSpeedAvg = avg(defCards, (c) => A(c).speed);
       let fastBreak = false;
       if (transition) {
-        const base = transition.kind === 'steal' ? 0.52 : 0.17;
-        const chance = Math.max(0.03, Math.min(0.75, base * (1 + (offSpeedAvg - defSpeedAvg) * 0.03 + (offSpeedAvg - 72) * 0.012)));
+        const base = transition.kind === 'steal' ? 0.52 : transition.long ? 0.22 : 0.17;
+        const speedEdge = offSpeedAvg - defSpeedAvg;
+        const planMult =
+          (offPlan.pace === 'run' ? 1.25 + Math.max(-0.2, Math.min(0.45, speedEdge * 0.06)) : offPlan.pace === 'grind' ? 0.6 : 1) *
+          (defPlan.pace === 'grind' ? 0.72 : defPlan.pace === 'run' ? 1.12 : 1);
+        const chance = Math.max(0.03, Math.min(0.8, base * planMult * (1 + (offSpeedAvg - defSpeedAvg) * 0.03 + (offSpeedAvg - 72) * 0.012)));
         fastBreak = rng() < chance;
       }
       const lateLead = quarter === 4 && clock <= 30 && offScore > defScore;
@@ -853,9 +957,10 @@ export function simulateMatchup(
         ? 5 + rng() * 3
         : lateLead
           ? Math.min(clock, 22 + rng() * 2)
-          : (HALFCOURT_SECONDS / offPace) * (0.65 + rng() * 0.7);
+          : (HALFCOURT_SECONDS / offPace) * (0.65 + rng() * 0.7) * (offPlan.offense === 'post' ? 1.06 : 1);
       duration = Math.min(duration, clock);
-      const stealer = transition?.kind === 'steal' ? transition.by : null;
+      const prevTransition = transition as Transition | null;
+      const stealer: string | null = prevTransition && prevTransition.kind === 'steal' ? prevTransition.by : null;
       transition = null;
 
       // Minutes & stamina (Stamina attribute sets how fast legs go)
@@ -870,7 +975,10 @@ export function simulateMatchup(
             // Heavy legs: every minute past ~32 costs more, and the 4th quarter drains harder.
             const heavyLegs = 1 + Math.max(0, boxMap[id].minutes - 32) * 0.035;
             const lateGame = quarter === 4 ? 1.15 : 1;
-            staminaMap[id] = Math.max(15, staminaMap[id] - STAMINA_DRAIN_PER_SEC * dt * drain * heavyLegs * lateGame);
+            // Running and pressing cost legs; grinding saves them.
+            const plan = planOf(boxMap[id].team, quarter);
+            const planDrain = (plan.pace === 'run' ? 1.12 : plan.pace === 'grind' ? 0.9 : 1) * (plan.defense === 'pressure' ? 1.07 : 1);
+            staminaMap[id] = Math.max(15, staminaMap[id] - STAMINA_DRAIN_PER_SEC * dt * drain * heavyLegs * lateGame * planDrain);
           } else {
             staminaMap[id] = Math.min(100, staminaMap[id] + STAMINA_RECOVER_PER_SEC * dt);
           }
@@ -903,7 +1011,16 @@ export function simulateMatchup(
       const avgOffReb = avg(offCards, (c) => A(c).offReb);
 
       // Offensive rebound share (NBA range ~20-33%): offensive boards vs defensive boards, five on five.
-      const offRebProb = Math.max(0.14, Math.min(0.38, 0.245 + (avgOffReb - avgDefReb + 10) * 0.0045));
+      const offRebProb = Math.max(
+        0.12,
+        Math.min(
+          0.4,
+          0.245 +
+            (avgOffReb - avgDefReb + 10) * 0.0045 +
+            (offPlan.pace === 'run' ? -0.025 : 0) +
+            (defPlan.defense === 'paint' ? -0.015 : 0)
+        )
+      );
 
       const creditPoints = (pts: number, momentumStep: number, secondChance: boolean, kind: 'fastbreak' | 'paint' | 'other' = 'other') => {
         if (offTeam === 'A') {
@@ -982,6 +1099,7 @@ export function simulateMatchup(
       let possessionOver = false;
       let defensiveRebound = false;
       let stolenBy: string | null = null;
+      let longMiss = false;
       for (let attempt = 0; attempt < 4 && !possessionOver; attempt++) {
         const secondChance = attempt > 0;
         if (secondChance) advanceClock(Math.min(clock, 4 + rng() * 4));
@@ -1005,7 +1123,7 @@ export function simulateMatchup(
         }
         if (!shooter && isBreak) {
           // The fast players run it out; the man who made the steal often finishes it himself.
-          const thief = stealer ? offCards.find((c) => c.id === stealer) : undefined;
+          const thief: PlayerCard | undefined = stealer ? offCards.find((c) => c.id === stealer) : undefined;
           if (thief && rng() < 0.45) {
             shooter = thief;
           } else {
@@ -1022,14 +1140,21 @@ export function simulateMatchup(
             const scoringSkill =
               Math.max(c.inside, c.shooting) * 0.55 + ((c.inside + c.shooting) / 2) * 0.45;
             const usageBase = Math.max(2, (c.ovr - 64) * 0.5 + (scoringSkill - 62) * 0.65);
-            return Math.pow(usageBase, 1.78) * (1 + heat * 0.14) * (stam < 50 ? 0.8 : 1.0);
+            const ca = A(c);
+          const planUsage =
+            (offPlan.offense === 'post' && isInsideThreat(c) ? 1.4 : 1) *
+            (offPlan.offense === 'threes' && ca.threePoint >= 78 && c.threePtTendency >= 30 ? 1.15 : 1) *
+            (defPlan.doubleStar && c.id === stars[offTeam] ? 0.88 : 1);
+          return Math.pow(usageBase, 1.78) * (1 + heat * 0.14) * (stam < 50 ? 0.8 : 1.0) * planUsage;
           });
           shooterIdx = pickWeightedIndex(shooterWeights, rng);
           shooter = offCards[shooterIdx];
         }
         let sa = A(shooter);
-        // Matchup: whoever guards his position (a versatile defender can take anyone).
+        // Matchup: the man assigned to him (best defenders on the biggest threats).
+        const assignment = assignDefense(offCards, defCards);
         const findDefender = (c: PlayerCard) =>
+          assignment.get(c.id) ??
           defCards.find((d) => d.pos === c.pos) ??
           defCards.find((d) => canPlayPosition(d, c.pos)) ??
           defCards[Math.min(Math.max(0, offCards.indexOf(c)), defCards.length - 1)];
@@ -1048,20 +1173,29 @@ export function simulateMatchup(
         const clashFriction = isHeavyClash ? 0.04 + Math.max(0, avgDefDefense - 86) * 0.0035 : 0;
 
         // ---- What kind of shot: three, post-up, drive to the rim, or mid-range ----
+        const threeMult =
+          (offPlan.offense === 'threes'
+            ? sa.threePoint >= 80 ? 1.5 : sa.threePoint >= 75 ? 1.35 : 1.3
+            : offPlan.offense === 'post' ? (isInsideThreat(shooter) ? 0.5 : 0.85) : 1) *
+          (defPlan.defense === 'paint' ? (sa.threePoint >= 75 ? 1.25 : 1.05) : 1);
         const threeShare =
-          isPutback || shooter.threePtTendency <= 3 ? 0 : Math.min(0.62, shooter.threePtTendency / 155);
-        const postShare = Math.max(
+          isPutback || shooter.threePtTendency <= 3 ? 0 : Math.min(0.74, (shooter.threePtTendency / 155) * threeMult);
+        let postShare = Math.max(
           0,
           Math.min(0.5, (sa.postControl - 62) * 0.009 + (H(shooter) - 79) * 0.012 + (sa.strength - 70) * 0.003)
         );
+        // Fed down low: a big gets deep position (more post-ups, fewer jumpers; the rest at the rim).
+        const fedInside = offPlan.offense === 'post' && isInsideThreat(shooter);
+        if (fedInside && sa.postControl >= 80) postShare = Math.min(0.6, postShare * 1.3 + 0.04);
+        else if (offPlan.offense === 'threes') postShare *= 0.8;
         const rimShare = Math.max(
           0.28,
-          Math.min(0.85, 0.52 + (sa.finishing - sa.midRange) * 0.011 + (H(shooter) - 78) * 0.012)
+          Math.min(0.92, 0.52 + (sa.finishing - sa.midRange) * 0.011 + (H(shooter) - 78) * 0.012 + (fedInside ? 0.2 : 0))
         );
         let shotType: 'three' | 'mid' | 'rim' | 'post';
         if (isPutback) shotType = 'rim';
         else if (isBreak) {
-          const trailer = sa.threePoint >= 78 && shooter.threePtTendency >= 30;
+          const trailer: boolean = sa.threePoint >= 78 && shooter.threePtTendency >= 30;
           shotType = trailer && rng() < 0.2 ? 'three' : 'rim';
         } else if (rng() < threeShare) shotType = 'three';
         else if (rng() < postShare) shotType = 'post';
@@ -1089,10 +1223,13 @@ export function simulateMatchup(
         }
 
         // ---- Double-team: a dominant post scorer, or a star going one-on-one ----
-        if (!isBreak && !isPutback && !passer) {
+        const starTargeted = defPlan.doubleStar && shooter.id === stars[offTeam];
+        if (!isBreak && !isPutback && (!passer || (starTargeted && rng() < 0.6))) {
           const dominantPost = shotType === 'post' && sa.postControl >= 78 && (sa.strength >= 80 || H(shooter) >= 83);
           const starIso = shooter.ovr >= 94 || shooterHeat >= 2;
-          const doubleChance = dominantPost ? 0.3 + (sa.postControl - 78) * 0.012 : starIso ? 0.16 : 0;
+          const plannedDouble = defPlan.doubleStar && shooter.id === stars[offTeam];
+          const autoDouble = dominantPost ? 0.3 + (sa.postControl - 78) * 0.012 : starIso ? 0.16 : 0;
+          const doubleChance = plannedDouble ? Math.max(autoDouble, 0.7) : autoDouble;
           if (doubleChance > 0 && rng() < doubleChance) {
             doubled = true;
             const kickOut = Math.max(0.2, Math.min(0.85, 0.3 + (sa.vision - 70) * 0.012 + (sa.passAccuracy - 70) * 0.006));
@@ -1129,7 +1266,8 @@ export function simulateMatchup(
         const forcedIntoDouble = doubled && !openLook;
 
         // ---- Fouls away from the shot: reach-ins and holds (free throws once a team is in the bonus) ----
-        if (!isPutback && rng() < (isBreak ? 0.03 : 0.045)) {
+        const reachRate = (isBreak ? 0.03 : 0.045) * (defPlan.defense === 'pressure' ? 1.6 : defPlan.defense === 'paint' ? 0.85 : 1);
+        if (!isPutback && rng() < reachRate) {
           const fw = defCards.map((d) => 1 + A(d).strength / 120 + (d.pos === 'C' || d.pos === 'PF' ? 0.35 : 0) + (d.id === primaryDefender.id ? 1.2 : 0));
           const fouler = whoFouls(defCards[pickWeightedIndex(fw, rng)], defCards, quarter, clock);
           const bonus = inBonus(defTeam);
@@ -1155,6 +1293,11 @@ export function simulateMatchup(
           ? A(passer).passAccuracy * 0.45 + sa.ballHandle * 0.2 + avgOffPassing * 0.35
           : sa.ballHandle * 0.5 + avgOffPassing * 0.5;
         const pressure = avgDefSteal * 0.6 + da.steal * 0.4;
+        // Ball pressure hurts shaky handlers most; elite ones barely notice.
+        const handleSkill = passer ? A(passer).passAccuracy * 0.5 + sa.ballHandle * 0.5 : sa.ballHandle;
+        const planTov =
+          (defPlan.defense === 'pressure' ? 0.006 + Math.max(0, 78 - handleSkill) * 0.0028 : 0) +
+          (offPlan.pace === 'run' ? 0.006 : offPlan.pace === 'grind' ? -0.008 : 0);
         const tovProb =
           Math.max(
             0.05,
@@ -1166,7 +1309,8 @@ export function simulateMatchup(
                 (75 - offChem) * 0.001 +
                 offFit.turnoverDelta +
                 (isHeavyClash ? 0.015 : 0) +
-                (forcedIntoDouble ? 0.06 : 0) +
+                (forcedIntoDouble ? (defPlan.doubleStar ? 0.09 : 0.06) : 0) +
+                planTov +
                 shooterFatiguePenalty * 0.4
             )
           ) * (isPutback ? 0.35 : isBreak ? 0.55 : secondChance ? 0.7 : 1);
@@ -1175,7 +1319,8 @@ export function simulateMatchup(
           // A bad pass is on the passer; otherwise the ball handler coughed it up.
           const culprit = passer && rng() < 0.55 ? passer : shooter;
           boxMap[culprit.id].tov += 1;
-          const stealShare = Math.max(0.4, Math.min(0.78, 0.6 + (pressure - 61) * 0.005));
+          if (!isBreak && !isPutback && culprit === shooter) trackMatchup(defTeam, primaryDefender, shooter, 0, 0, 0, 1);
+          const stealShare = Math.max(0.4, Math.min(0.85, 0.6 + (pressure - 61) * 0.005 + (defPlan.defense === 'pressure' ? 0.08 : 0)));
           if (rng() < stealShare) {
             const stealerWeights = defCards.map((d) => Math.pow(Math.max(15, A(d).steal - 25), 1.7) * (d.id === primaryDefender.id ? 1.4 : 1));
             const thief = defCards[pickWeightedIndex(stealerWeights, rng)];
@@ -1211,10 +1356,12 @@ export function simulateMatchup(
             : shotType === 'mid'
               ? 0.045 + starFoulDraw
               : shotType === 'post'
-                ? Math.min(0.22, 0.11 + (sa.postControl - 75) * 0.0012 + (sa.strength - 70) * 0.0012 + starFoulDraw)
+                ? Math.min(0.24, 0.11 + (sa.postControl - 75) * 0.0012 + (sa.strength - 70) * 0.0012 + starFoulDraw + (defPlan.defense === 'paint' ? 0.01 : 0) + (fedInside ? 0.03 : 0))
                 : Math.min(
-                    0.28,
-                    0.115 + (sa.finishing - 80) * 0.0018 + (sa.strength - 67) * 0.0008 + starFoulDraw + (isPutback ? 0.03 : 0) + (isBreak ? 0.04 : 0)
+                    0.3,
+                    0.115 + (sa.finishing - 80) * 0.0018 + (sa.strength - 67) * 0.0008 + starFoulDraw + (isPutback ? 0.03 : 0) + (isBreak ? 0.04 : 0) +
+                      (defPlan.defense === 'pressure' && !isBreak ? 0.012 : 0) +
+                      (fedInside && !openLook ? 0.02 : 0)
                   );
         if (rng() < foulProb) {
           const fouler = whoFouls(shotType === 'rim' && !isBreak && rng() < 0.3 ? rimProtector.c : primaryDefender, defCards, quarter, clock);
@@ -1291,9 +1438,39 @@ export function simulateMatchup(
           : isPutback || isBreak
             ? 0
             : (sa.ballHandle - 75) * 0.0005 - 0.02;
-        const openDelta = openLook ? 0.06 : 0;
-        if (openLook) defenseDelta *= 0.5;
-        const forcedDelta = forcedIntoDouble ? -0.08 : 0;
+        // The game plans: sagging into the paint leaves shooters open; pressure gets beaten off the dribble.
+        let planDelta = 0;
+        if (!isBreak && !isPutback) {
+          const speedEdge = offSpeedAvg - defSpeedAvg;
+          // Early offense: running beats a slower defense down the floor; grinding means late-clock shots,
+          // and a grinding defense takes away a faster team's early looks.
+          if (offPlan.pace === 'run') planDelta += Math.max(-0.025, Math.min(0.025, speedEdge * 0.003));
+          else if (offPlan.pace === 'grind') planDelta -= 0.006;
+          if (defPlan.pace === 'grind' && speedEdge > 0) planDelta -= Math.min(0.02, speedEdge * 0.003);
+          // Let it fly: spacing pays off with real shooters on the floor and backfires without them.
+          if (offPlan.offense === 'threes') planDelta += Math.max(-0.03, Math.min(0.03, (offFit.shooters - 2.5) * 0.012));
+          // Feed the post: an elite big draws the defense in and the offense runs through him.
+          if (offPlan.offense === 'post') {
+            const bestInside = Math.max(0, ...offCards.filter(isInsideThreat).map((c) => Math.max(A(c).postControl, A(c).finishing)));
+            const postFit = bestInside === 0 ? -0.018 : Math.max(-0.018, Math.min(0.025, (bestInside - 92) * 0.003));
+            planDelta += defPlan.defense === 'paint' && postFit > 0 ? postFit * 0.5 : postFit;
+          }
+          if (shotType === 'three') {
+            planDelta +=
+              defPlan.defense === 'paint' ? 0.015 + Math.max(0, sa.threePoint - 75) * 0.0035 : defPlan.defense === 'pressure' ? -0.008 : 0;
+            if (offPlan.offense === 'threes' && sa.threePoint < 75) planDelta -= 0.03;
+          } else if (shotType === 'mid') {
+            planDelta += defPlan.defense === 'paint' ? 0.005 : defPlan.defense === 'pressure' ? 0.005 + Math.max(0, sa.ballHandle - 75) * 0.001 : 0;
+          } else if (shotType === 'post') {
+            planDelta += defPlan.defense === 'paint' ? -0.05 : 0;
+          } else {
+            // Drives: the sag walls off the rim; pressure gets beaten off the dribble (worse against great handlers).
+            planDelta += defPlan.defense === 'paint' ? -0.05 : defPlan.defense === 'pressure' ? 0.006 + Math.max(0, sa.ballHandle - 75) * 0.0025 : 0;
+          }
+        }
+        const openDelta = openLook ? (defPlan.doubleStar ? 0.08 : 0.06) : 0;
+        if (openLook) defenseDelta *= defPlan.doubleStar ? 0.4 : 0.5;
+        const forcedDelta = forcedIntoDouble ? (defPlan.doubleStar ? -0.12 : -0.08) : 0;
         const chemDelta = (offChem - defChem) * 0.0012 + offFit.shotQualityDelta;
         const heatDelta = shooterHeat * 0.022;
         // Score effects: a big lead breeds a little complacency, a big deficit some urgency.
@@ -1304,17 +1481,28 @@ export function simulateMatchup(
           0.16,
           Math.min(
             0.82,
-            baseMake + skillDelta - defenseDelta + chemDelta + heatDelta + creationDelta + openDelta + forcedDelta + scoreEffect -
+            baseMake + skillDelta - defenseDelta + chemDelta + heatDelta + creationDelta + openDelta + forcedDelta + scoreEffect + planDelta -
               shooterFatiguePenalty + defenderFatigueBonus - clashFriction
           )
         );
 
-        const isThree = shotType === 'three';
+        const isThree: boolean = shotType === 'three';
         boxMap[shooter.id].fga += 1;
         if (isThree) boxMap[shooter.id].tpa += 1;
+        const guarded = !isBreak && !isPutback && !openLook;
+        if (openLook) kickOut[offTeam].fga += 1;
 
         if (rng() < makeProb) {
           const pts = isThree ? 3 : 2;
+          if (guarded) trackMatchup(defTeam, primaryDefender, shooter, 1, 1, pts, 0);
+          if (openLook) {
+            kickOut[offTeam].fgm += 1;
+            kickOut[offTeam].pts += pts;
+          }
+          if (shotType === 'post' && !isBreak) {
+            if (offTeam === 'A') postPtsA += pts;
+            else postPtsB += pts;
+          }
           boxMap[shooter.id].fgm += 1;
           if (isThree) boxMap[shooter.id].tpm += 1;
           boxMap[shooter.id].pts += pts;
@@ -1413,6 +1601,7 @@ export function simulateMatchup(
         }
 
         // ---- Miss: possible block, heat cool-down, rebound ----
+        if (guarded) trackMatchup(defTeam, primaryDefender, shooter, 1, 0, 0, 0);
         const prevHeat = heatMap[shooter.id] ?? 0;
         heatMap[shooter.id] = Math.max(-3, prevHeat - 1);
 
@@ -1442,7 +1631,8 @@ export function simulateMatchup(
           boxMap[blockedBy.id].blk += 1;
         }
 
-        const isOffReb: boolean = rng() < offRebProb * (blockedBy ? 0.85 : 1) * (isBreak ? 0.7 : 1);
+        // A double-team rotation leaves the glass open.
+        const isOffReb: boolean = rng() < (offRebProb + (doubled ? 0.03 : 0)) * (blockedBy ? 0.85 : 1) * (isBreak ? 0.7 : 1);
         const rebPool: PlayerCard[] = isOffReb ? offCards : defCards;
         const rebWeights = rebPool.map((c) => getRebWeight(c, isOffReb));
         const rebounder: PlayerCard = rebPool[pickWeightedIndex(rebWeights, rng)];
@@ -1483,6 +1673,7 @@ export function simulateMatchup(
 
         if (!isOffReb) {
           defensiveRebound = true;
+          longMiss = isThree && !blockedBy;
           possessionOver = true;
           break;
         }
@@ -1498,7 +1689,7 @@ export function simulateMatchup(
       }
 
       // Next possession goes the other way; a steal or a defensive board can start a break.
-      transition = stolenBy ? { kind: 'steal', by: stolenBy } : defensiveRebound ? { kind: 'dreb', by: null } : null;
+      transition = stolenBy ? { kind: 'steal', by: stolenBy } : defensiveRebound ? { kind: 'dreb', by: null, long: longMiss } : null;
       possessionTeam = defTeam;
       if (clock < 1) clock = 0;
     }
@@ -1547,6 +1738,30 @@ export function simulateMatchup(
     minutes: Math.round(b.minutes),
   }));
 
+  // Key matchups: each team's two busiest scorers and the man who guarded them most.
+  const matchups: MatchupLine[] = [];
+  for (const team of ['A', 'B'] as const) {
+    const rows = Object.values(matchStats).filter((r) => r.team === team);
+    const byOffender = new Map<string, number>();
+    for (const r of rows) byOffender.set(r.offId, (byOffender.get(r.offId) ?? 0) + r.fga + r.tov);
+    const top = [...byOffender.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2);
+    for (const [offId] of top) {
+      const main = rows.filter((r) => r.offId === offId).sort((x, y) => y.fga + y.tov - (x.fga + x.tov))[0];
+      if (!main || main.fga < 4) continue;
+      matchups.push({
+        team,
+        defenderId: main.defId,
+        defenderName: boxMap[main.defId]?.name ?? '',
+        offenderId: offId,
+        offenderName: boxMap[offId]?.name ?? '',
+        fga: main.fga,
+        fgm: main.fgm,
+        pts: main.pts,
+        tov: main.tov,
+      });
+    }
+  }
+
   const winner: 'A' | 'B' = scoreA > scoreB ? 'A' : 'B';
   const winnerStats = finalBoxScores.filter((b) => b.team === winner);
   const mvp =
@@ -1578,5 +1793,17 @@ export function simulateMatchup(
     paintPtsB,
     possessionsA,
     possessionsB,
+    postPtsA,
+    postPtsB,
+    kickOutA: kickOut.A,
+    kickOutB: kickOut.B,
+    starA: stars.A,
+    starB: stars.B,
+    planA: plans.A.first,
+    planB: plans.B.first,
+    ...(plans.A.second ? { halftimePlanA: plans.A.second } : {}),
+    ...(plans.B.second ? { halftimePlanB: plans.B.second } : {}),
+    matchups,
+    ...(firstHalf ? { firstHalf } : {}),
   };
 }
