@@ -7,6 +7,20 @@ import {
   simulateMatchup,
 } from './engine/simEngine';
 import { cpuGamePlan, normalizePlan, samePlan, teamTraits } from './engine/gamePlan';
+import {
+  applyBlacktopAction,
+  blacktopActor,
+  blacktopView,
+  cpuBlacktopAction,
+  cpuStyleOf,
+  dealBlacktop,
+  BLACKTOP_BUDGET,
+  CPU_STYLE_TEXT,
+  POOL_TYPE_TEXT,
+  type BlacktopAction,
+} from './engine/blacktop';
+import { blacktopLineup, simulateBlacktop } from './engine/blacktopSim';
+import { BlacktopAuctionRoom } from './components/BlacktopAuctionRoom';
 import type { HalftimeConfig } from './components/HalftimePanel';
 import {
   getMaxOvrCap,
@@ -463,8 +477,10 @@ export default function App() {
     clearParty();
     setRoomError(null);
     const isDarkroom = isDarkroomMode(draftMode);
+    const isBlacktop = draftMode === 'blacktop';
     const poolIds = draftMode === 'open' ? buildDraftPoolIds() : [];
-    const order = isDarkroom ? darkroomDraftOrder() : generateAlternatingDraftOrder('A', 26);
+    const order = isDarkroom ? darkroomDraftOrder() : isBlacktop ? [] : generateAlternatingDraftOrder('A', 26);
+    const blacktopSeed = Math.floor(Math.random() * 4_000_000_000) + 1;
     let darkroom: RoomState['darkroom'];
     if (isDarkroom) {
       const seed = Math.floor(Math.random() * 4_000_000_000) + 1;
@@ -488,21 +504,22 @@ export default function App() {
       guestName: 'CPU GM',
       status: 'drafting',
       draftMode,
-      spiralMode: isDarkroom ? false : spiralMode,
-      ceiling85Mode: isDarkroom ? false : ceiling85Mode,
-      ceiling80Mode: isDarkroom ? false : ceiling80Mode,
+      spiralMode: isDarkroom || isBlacktop ? false : spiralMode,
+      ceiling85Mode: isDarkroom || isBlacktop ? false : ceiling85Mode,
+      ceiling80Mode: isDarkroom || isBlacktop ? false : ceiling80Mode,
       includeHistoric,
       selectedYears,
       poolIds,
       draftOrder: order,
       darkroom,
+      ...(isBlacktop ? { blacktop: dealBlacktop(blacktopSeed, BASE_PLAYERS), blacktopCpuStyle: cpuStyleOf(blacktopSeed) } : {}),
       pickIndex: 0,
       spinState: { ...INITIAL_SPIN_STATE },
       teamARoster: [],
       teamBRoster: [],
       teamALineup: EMPTY_LINEUP,
       teamBLineup: EMPTY_LINEUP,
-      seriesMode,
+      seriesMode: isBlacktop ? 'single' : seriesMode,
       teamAWins: 0,
       teamBWins: 0,
       gameNumber: 1,
@@ -520,6 +537,46 @@ export default function App() {
       void handleStartPracticeDraft();
     }
   }, [urlParams, practiceRoom, partyRoom, handleStartPracticeDraft]);
+
+  // Solo Blacktop: the computer GM bids (or keeps / gives) when it's its move.
+  useEffect(() => {
+    if (!practiceRoom || practiceRoom.status !== 'drafting' || practiceRoom.draftMode !== 'blacktop' || !practiceRoom.blacktop) return;
+    const deal = practiceRoom.blacktop;
+    if (deal.mode === 'done') {
+      // Teams are set: a moment to see the last card and the deck reveal, then tip-off.
+      const t = window.setTimeout(() => {
+        setPracticeRoom((prev) => {
+          if (!prev || prev.status !== 'drafting' || !prev.blacktop || prev.blacktop.mode !== 'done') return prev;
+          const { A, B } = prev.blacktop.rosters;
+          return {
+            ...prev,
+            status: 'simulating',
+            teamARoster: A,
+            teamBRoster: B,
+            teamALineup: blacktopLineup(A, playersMap),
+            teamBLineup: blacktopLineup(B, playersMap),
+            simSeed: Math.floor(Math.random() * 900_000_000) + 100_000,
+            simStartedAt: Date.now(),
+            simSpeed: 1,
+            simPaused: false,
+            simJumpFinal: false,
+            halftime: null,
+          };
+        });
+        setActiveView('simcast');
+      }, 2600);
+      return () => window.clearTimeout(t);
+    }
+    if (blacktopActor(deal) !== 'B') return;
+    const t = window.setTimeout(() => {
+      const action = cpuBlacktopAction(blacktopView(deal), 'B', cardById, Math.random, practiceRoom.blacktopCpuStyle ?? 'balanced');
+      if (!action) return;
+      const res = applyBlacktopAction(deal, 'B', action);
+      if ('error' in res) return;
+      setPracticeRoom((prev) => (prev && prev.blacktop === deal ? { ...prev, blacktop: res.deal } : prev));
+    }, 950);
+    return () => window.clearTimeout(t);
+  }, [practiceRoom, cardById, playersMap]);
 
   // CPU GM auto-spin & auto-pick in Practice Mode
   useEffect(() => {
@@ -903,6 +960,30 @@ export default function App() {
     }
   };
 
+  // Blacktop: bid / pass / keep / give.
+  const handleBlacktopAction = async (action: BlacktopAction) => {
+    if (!activeSession || activeSession.status !== 'drafting' || activeSession.draftMode !== 'blacktop') return;
+    if (isPracticeMode) {
+      setPracticeRoom((prev) => {
+        if (!prev?.blacktop) return prev;
+        const res = applyBlacktopAction(prev.blacktop, 'A', action);
+        if ('error' in res) {
+          setRoomError(res.error);
+          return prev;
+        }
+        return { ...prev, blacktop: res.deal };
+      });
+      return;
+    }
+    if (!partyRoom?.blacktopView) return;
+    await sendPartyAction(
+      partyRoom.id,
+      'blacktop',
+      { action, expectedIndex: partyRoom.blacktopView.index, expectedBids: partyRoom.blacktopView.bids.length },
+      'Unable to send your move.'
+    );
+  };
+
   const handleDarkroomPick = async (letter: string) => {
     if (!activeSession || activeSession.status !== 'drafting' || !isDarkroomMode(activeSession.draftMode)) return;
     if (activeSession.draftOrder[activeSession.pickIndex] !== mySide) return;
@@ -1158,6 +1239,9 @@ export default function App() {
     if (!activeSession || activeSession.status !== 'simulating' || !activeSession.simSeed) {
       return null;
     }
+    if (activeSession.draftMode === 'blacktop') {
+      return simulateBlacktop(activeSession.teamARoster, activeSession.teamBRoster, playersMap, activeSession.simSeed);
+    }
     return simulateMatchup(
       activeSession.teamARoster,
       activeSession.teamALineup,
@@ -1175,10 +1259,25 @@ export default function App() {
     return mySide === 'B' ? mirrorSimResult(named) : named;
   }, [activeSimResult, mySide, activeSession?.hostName, activeSession?.guestName]);
 
+  // Blacktop: what the deck was and what each side spent (left = you).
+  const blacktopNote = useMemo(() => {
+    if (!activeSession || activeSession.draftMode !== 'blacktop') return null;
+    const v = activeSession.blacktopView ?? (activeSession.blacktop ? blacktopView(activeSession.blacktop) : null);
+    if (!v || !v.poolType) return null;
+    const theirSide = mySide === 'A' ? 'B' : 'A';
+    return {
+      poolName: POOL_TYPE_TEXT[v.poolType].name,
+      poolDetail: POOL_TYPE_TEXT[v.poolType].detail,
+      spentLeft: BLACKTOP_BUDGET - v.money[mySide],
+      spentRight: BLACKTOP_BUDGET - v.money[theirSide],
+      extra: isPracticeMode && activeSession.blacktopCpuStyle ? `The computer ${CPU_STYLE_TEXT[activeSession.blacktopCpuStyle]}.` : undefined,
+    };
+  }, [activeSession, mySide, isPracticeMode]);
+
   // Halftime adjustments: the game pauses after the 2nd quarter; the second half is re-simulated
   // with the new plans (the first half is identical, it uses the same seed and the same plans).
   const halftimeConfig = useMemo<HalftimeConfig | null>(() => {
-    if (!activeSession || activeSession.status !== 'simulating') return null;
+    if (!activeSession || activeSession.status !== 'simulating' || activeSession.draftMode === 'blacktop') return null;
     const myLineup = mySide === 'A' ? activeSession.teamALineup : activeSession.teamBLineup;
     const theirLineup = mySide === 'A' ? activeSession.teamBLineup : activeSession.teamALineup;
     if (myLineup.starters.length !== 5 || theirLineup.starters.length !== 5) return null;
@@ -1249,6 +1348,26 @@ export default function App() {
 
   // Solo: play again with the same two teams.
   const handleRunItBackSolo = () => {
+    if (practiceRoom?.draftMode === 'blacktop') {
+      // Same two teams, a new game to 50 (no lineup step on the blacktop).
+      setPracticeRoom((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: 'simulating',
+              gameNumber: 1,
+              teamAWins: 0,
+              teamBWins: 0,
+              simSeed: Math.floor(Math.random() * 900_000_000) + 100_000,
+              simStartedAt: Date.now(),
+              simSpeed: 1,
+              simPaused: false,
+              simJumpFinal: false,
+            }
+          : null
+      );
+      return;
+    }
     setPracticeRoom((prev) =>
       prev
         ? {
@@ -1582,6 +1701,18 @@ export default function App() {
         />
       )}
 
+      {activeView === 'draft' && activeSession && activeSession.draftMode === 'blacktop' && (activeSession.blacktopView || activeSession.blacktop) && (
+        <BlacktopAuctionRoom
+          view={activeSession.blacktopView ?? blacktopView(activeSession.blacktop!)}
+          playersMap={playersMap}
+          mySide={mySide}
+          myName={isPracticeMode ? 'You' : (mySide === 'A' ? activeSession.hostName : activeSession.guestName) || 'You'}
+          opponentName={isPracticeMode ? 'CPU GM' : (mySide === 'A' ? activeSession.guestName : activeSession.hostName) || 'Opponent'}
+          onAction={(a) => void handleBlacktopAction(a)}
+          onInspectPlayer={setInspectedPlayer}
+        />
+      )}
+
       {activeView === 'draft' && activeSession && activeSession.draftMode === 'open' && (
         <DraftRoom
           poolPlayers={poolPlayersForDraft}
@@ -1631,6 +1762,7 @@ export default function App() {
           simResult={viewSimResult}
           playersMap={playersMap}
           halftime={halftimeConfig}
+          blacktopNote={blacktopNote}
           teamAName={mySide === 'B' ? activeSession.guestName || 'Challenger' : activeSession.hostName}
           teamBName={mySide === 'B' ? activeSession.hostName : activeSession.guestName || 'Challenger'}
           leftLabel={isPracticeMode ? 'Team A' : 'Your Team'}

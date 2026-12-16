@@ -33125,6 +33125,222 @@ function darkroomCardScore(line) {
   return n("ppg", 11) * 1 + n("rpg", 5) * 0.75 + n("apg", 2.6) * 1 + n("spg", 0.9) * 2 + n("bpg", 0.6) * 1.6 + (n("tsPct", 55) - 55) * 0.25 + (winPct - 0.5) * 10;
 }
 
+// src/engine/blacktop.ts
+function createSeededRng2(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a |= 0;
+    a = a + 1831565813 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+var BLACKTOP_BUDGET = 20;
+var BLACKTOP_TEAM_SIZE = 5;
+var BLACKTOP_DECK_SIZE = BLACKTOP_TEAM_SIZE * 2;
+var otherSide = (s) => s === "A" ? "B" : "A";
+function blacktopView(deal) {
+  const { deck, poolType, seed: _seed, ...rest } = deal;
+  return {
+    ...rest,
+    total: deck.length,
+    currentCardId: deal.mode === "done" ? null : deck[deal.index] ?? null,
+    poolType: deal.mode === "done" ? poolType : null
+  };
+}
+var ROLE = [72, 80];
+var STAR = [86, 99];
+var SUPER = [91, 99];
+var FLAT = [77, 82];
+var ANY = [70, 99];
+var POOL_WEIGHTS = [
+  ["unicorn", 3],
+  ["stars", 2],
+  ["split", 3],
+  ["frontLoaded", 2],
+  ["backLoaded", 2],
+  ["flat", 2],
+  ["chaos", 3]
+];
+function bandsFor(type, rng) {
+  const n = BLACKTOP_DECK_SIZE;
+  const shuffle2 = (a) => {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  switch (type) {
+    case "unicorn": {
+      const b = Array.from({ length: n }, () => ROLE);
+      b[Math.floor(rng() * n)] = SUPER;
+      return b;
+    }
+    case "stars":
+      return Array.from({ length: n }, () => STAR);
+    case "split":
+      return shuffle2([...Array.from({ length: n / 2 }, () => STAR), ...Array.from({ length: n / 2 }, () => ROLE)]);
+    case "frontLoaded":
+      return [...Array.from({ length: n / 2 }, () => STAR), ...Array.from({ length: n / 2 }, () => ROLE)];
+    case "backLoaded":
+      return [...Array.from({ length: n / 2 }, () => ROLE), ...Array.from({ length: n / 2 }, () => STAR)];
+    case "flat":
+      return Array.from({ length: n }, () => FLAT);
+    case "chaos":
+    default:
+      return Array.from({ length: n }, () => ANY);
+  }
+}
+var POSITIONS = ["PG", "SG", "SF", "PF", "C"];
+function positionsFor(rng) {
+  const pos = [...POSITIONS, ...POSITIONS];
+  const swaps = Math.floor(rng() * 4);
+  for (let k = 0; k < swaps; k++) pos[Math.floor(rng() * pos.length)] = POSITIONS[Math.floor(rng() * 5)];
+  for (let i = pos.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pos[i], pos[j]] = [pos[j], pos[i]];
+  }
+  return pos;
+}
+function buildBlacktopDeck(seed, cards, forcedType) {
+  const rng = createSeededRng2(seed);
+  let poolType = forcedType ?? "chaos";
+  if (!forcedType) {
+    const total = POOL_WEIGHTS.reduce((t, [, w]) => t + w, 0);
+    let r = rng() * total;
+    for (const [t, w] of POOL_WEIGHTS) {
+      r -= w;
+      if (r < 0) {
+        poolType = t;
+        break;
+      }
+    }
+  }
+  const bands = bandsFor(poolType, rng);
+  const positions = positionsFor(rng);
+  const usedNames = /* @__PURE__ */ new Set();
+  const deck = [];
+  const pickFrom = (list) => {
+    const open = list.filter((c) => !usedNames.has(c.name.toLowerCase()));
+    return open.length ? open[Math.floor(rng() * open.length)] : null;
+  };
+  for (let i = 0; i < BLACKTOP_DECK_SIZE; i++) {
+    const [lo, hi] = bands[i];
+    const inBand = (c, widen) => c.ovr >= lo - widen && c.ovr <= hi + widen;
+    let target = [lo, hi];
+    if (poolType === "chaos") {
+      const r = lo + Math.floor(rng() * (hi - lo + 1));
+      target = [Math.max(lo, r - 2), Math.min(hi, r + 2)];
+    }
+    let card = null;
+    for (let widen = 0; widen <= 12 && !card; widen += 3) {
+      card = pickFrom(cards.filter((c) => c.pos === positions[i] && c.ovr >= target[0] - widen && c.ovr <= target[1] + widen)) ?? pickFrom(cards.filter((c) => inBand(c, widen)));
+    }
+    if (!card) card = pickFrom(cards);
+    if (!card) break;
+    usedNames.add(card.name.toLowerCase());
+    deck.push(card.id);
+  }
+  return { poolType, deck };
+}
+function openerOf(deal, index) {
+  return index % 2 === 0 ? deal.firstOpener : otherSide(deal.firstOpener);
+}
+function openLot(deal) {
+  let d = { ...deal, bids: [], highBid: 0, highBidder: null, toAct: null, decider: null };
+  for (; ; ) {
+    const fullA = d.rosters.A.length >= BLACKTOP_TEAM_SIZE;
+    const fullB = d.rosters.B.length >= BLACKTOP_TEAM_SIZE;
+    if (fullA && fullB || d.index >= d.deck.length) return { ...d, mode: "done" };
+    if (fullA || fullB) {
+      const winner = fullA ? "B" : "A";
+      const cardId = d.deck[d.index];
+      d = {
+        ...d,
+        rosters: { ...d.rosters, [winner]: [...d.rosters[winner], cardId] },
+        history: [...d.history, { cardId, winner, price: 0, how: "auto" }],
+        index: d.index + 1
+      };
+      continue;
+    }
+    const opener = openerOf(d, d.index);
+    const canA = d.money.A >= 1;
+    const canB = d.money.B >= 1;
+    if (canA && canB) {
+      return {
+        ...d,
+        mode: "bidding",
+        highBid: 1,
+        highBidder: opener,
+        toAct: otherSide(opener),
+        bids: [{ side: opener, amount: 1 }]
+      };
+    }
+    return { ...d, mode: "decide", decider: canA ? "A" : canB ? "B" : opener };
+  }
+}
+function dealBlacktop(seed, cards, forcedType) {
+  const { poolType, deck } = buildBlacktopDeck(seed, cards, forcedType);
+  const firstOpener = createSeededRng2(seed ^ 1540483477)() < 0.5 ? "A" : "B";
+  return openLot({
+    seed,
+    poolType,
+    deck,
+    index: 0,
+    money: { A: BLACKTOP_BUDGET, B: BLACKTOP_BUDGET },
+    rosters: { A: [], B: [] },
+    firstOpener,
+    mode: "bidding",
+    highBid: 0,
+    highBidder: null,
+    toAct: null,
+    decider: null,
+    bids: [],
+    history: []
+  });
+}
+function award(deal, winner, price, how) {
+  const cardId = deal.deck[deal.index];
+  return openLot({
+    ...deal,
+    money: { ...deal.money, [winner]: deal.money[winner] - price },
+    rosters: { ...deal.rosters, [winner]: [...deal.rosters[winner], cardId] },
+    history: [...deal.history, { cardId, winner, price, how }],
+    index: deal.index + 1
+  });
+}
+function applyBlacktopAction(deal, side, action) {
+  if (deal.mode === "done") return { error: "The auction is over." };
+  if (action.kind === "bid" || action.kind === "pass") {
+    if (deal.mode !== "bidding") return { error: "No bidding on this card." };
+    if (deal.toAct !== side) return { error: "Wait for your turn." };
+    if (action.kind === "pass") return { deal: award(deal, deal.highBidder, deal.highBid, "bid") };
+    const amount = Math.floor(Number(action.amount));
+    if (!Number.isFinite(amount) || amount <= deal.highBid) return { error: `Bid more than $${deal.highBid}.` };
+    if (amount > deal.money[side]) return { error: `You only have $${deal.money[side]}.` };
+    const next = {
+      ...deal,
+      highBid: amount,
+      highBidder: side,
+      toAct: otherSide(side),
+      bids: [...deal.bids, { side, amount }]
+    };
+    if (deal.money[otherSide(side)] <= amount) return { deal: award(next, side, amount, "bid") };
+    return { deal: next };
+  }
+  if (deal.mode !== "decide") return { error: "This card is up for bids." };
+  if (deal.decider !== side) return { error: "The other GM decides this one." };
+  return { deal: award(deal, action.choice === "keep" ? side : otherSide(side), 0, action.choice === "keep" ? "kept" : "given") };
+}
+var POS_ORDER = ["PG", "SG", "SF", "PF", "C"];
+function blacktopLineup(ids, playersMap) {
+  const posOf = (id) => (typeof playersMap === "function" ? playersMap(id) : playersMap[id])?.pos ?? "SF";
+  const starters = [...ids].sort((x, y) => POS_ORDER.indexOf(posOf(x)) - POS_ORDER.indexOf(posOf(y)));
+  return { starters, bench: [], minutes: Object.fromEntries(starters.map((id) => [id, 48])), locked: true };
+}
+
 // src/data/seasonStats.ts
 var ROWS = {
   "curry_2k16": [79, 30.1, 5.4, 6.7, 2.1, 0.2, 66.9, 45.4, 11.2, 27, 73, 9],
@@ -35815,7 +36031,7 @@ function emptyLineup() {
   return { starters: [], bench: [], minutes: {}, locked: false };
 }
 function parseDraftMode(raw) {
-  return raw === "open" ? "open" : raw === "darkroom" ? "darkroom" : raw === "rookie" ? "rookie" : raw === "sniper" ? "sniper" : "spin";
+  return raw === "open" ? "open" : raw === "darkroom" ? "darkroom" : raw === "rookie" ? "rookie" : raw === "sniper" ? "sniper" : raw === "blacktop" ? "blacktop" : "spin";
 }
 function randomSeed() {
   const c = globalThis.crypto;
@@ -35827,9 +36043,16 @@ function randomSeed() {
   return Math.floor(Math.random() * 4294967295) + 1;
 }
 function roomForClient(room) {
-  if (!room.darkroom) return room;
-  const { darkroom, ...rest } = room;
-  return { ...rest, darkroomView: buildDarkroomView(darkroom, room, statsForDeal(darkroom), (id) => CARD_BY_ID.get(id)) };
+  let out2 = room;
+  if (out2.darkroom) {
+    const { darkroom, ...rest } = out2;
+    out2 = { ...rest, darkroomView: buildDarkroomView(darkroom, room, statsForDeal(darkroom), (id) => CARD_BY_ID.get(id)) };
+  }
+  if (out2.blacktop) {
+    const { blacktop, ...rest } = out2;
+    out2 = { ...rest, blacktopView: blacktopView(blacktop) };
+  }
+  return out2;
 }
 function cleanName(raw, fallback) {
   const trimmed = String(raw ?? "").trim().slice(0, 32);
@@ -35951,7 +36174,7 @@ function applyStart(room, token, payload) {
     return { error: "Draft already started.", status: 409 };
   }
   const draftOrder = Array.isArray(payload.draftOrder) ? payload.draftOrder.filter((s) => s === "A" || s === "B").slice(0, MAX_ROSTER * 2) : [];
-  if (draftOrder.length === 0) {
+  if (draftOrder.length === 0 && payload.draftMode !== "blacktop") {
     return { error: "Draft order is missing.", status: 400 };
   }
   room.status = "drafting";
@@ -35968,6 +36191,17 @@ function applyStart(room, token, payload) {
   room.teamBRoster = [];
   delete room.darkroom;
   delete room.darkroomView;
+  delete room.blacktop;
+  delete room.blacktopView;
+  if (room.draftMode === "blacktop") {
+    room.spiralMode = false;
+    room.ceiling80Mode = false;
+    room.ceiling85Mode = false;
+    room.seriesMode = "single";
+    room.poolIds = [];
+    room.draftOrder = [];
+    room.blacktop = dealBlacktop(randomSeed(), BASE_PLAYERS);
+  }
   if (isDarkroomMode(room.draftMode)) {
     room.spiralMode = false;
     room.ceiling80Mode = false;
@@ -36088,6 +36322,51 @@ function applyPick(room, token, playerId) {
   if (room.pickIndex >= room.draftOrder.length) {
     room.status = "lineup";
   }
+  return {};
+}
+function startBlacktopGame(room) {
+  const deal = room.blacktop;
+  const card = (id) => CARD_BY_ID.get(id);
+  room.teamARoster = [...deal.rosters.A];
+  room.teamBRoster = [...deal.rosters.B];
+  room.teamALineup = blacktopLineup(deal.rosters.A, card);
+  room.teamBLineup = blacktopLineup(deal.rosters.B, card);
+  room.status = "simulating";
+  room.gameNumber = 1;
+  room.simSeed = Math.floor(Math.random() * 9e8) + 1e5;
+  room.simStartedAt = Date.now();
+  room.halftime = null;
+  resetPlayback(room);
+}
+function cleanBlacktopAction(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const a = raw;
+  if (a.kind === "pass") return { kind: "pass" };
+  if (a.kind === "bid") {
+    const amount = Number(a.amount);
+    return Number.isInteger(amount) && amount > 0 && amount <= 100 ? { kind: "bid", amount } : null;
+  }
+  if (a.kind === "decide" && (a.choice === "keep" || a.choice === "give")) return { kind: "decide", choice: a.choice };
+  return null;
+}
+function applyBlacktop(room, token, rawAction, expectedIndex, expectedBids) {
+  if (!isMember(room, token)) {
+    return { error: "You are not part of this party room.", status: 403 };
+  }
+  if (room.status !== "drafting" || room.draftMode !== "blacktop" || !room.blacktop) {
+    return { changed: false };
+  }
+  const deal = room.blacktop;
+  if (deal.index !== expectedIndex || deal.bids.length !== expectedBids) return { changed: false };
+  const action = cleanBlacktopAction(rawAction);
+  if (!action) return { error: "Unknown move.", status: 400 };
+  const side = token === room.hostUid ? "A" : "B";
+  const result = applyBlacktopAction(deal, side, action);
+  if ("error" in result) return { error: result.error, status: 400 };
+  room.blacktop = result.deal;
+  room.teamARoster = [...result.deal.rosters.A];
+  room.teamBRoster = [...result.deal.rosters.B];
+  if (result.deal.mode === "done") startBlacktopGame(room);
   return {};
 }
 function applyDarkroomAction(room, token, step, round, ready = true) {
@@ -36230,7 +36509,9 @@ function applyRematch(room, token, choice, expectedGameNumber) {
   room.gameNumber = 1;
   room.simSeed = 0;
   resetPlayback(room);
-  if (agreed === "same") {
+  if (agreed === "same" && room.draftMode === "blacktop" && room.blacktop) {
+    startBlacktopGame(room);
+  } else if (agreed === "same") {
     room.status = "lineup";
     room.teamALineup = { ...room.teamALineup, locked: false };
     room.teamBLineup = { ...room.teamBLineup, locked: false };
@@ -36247,6 +36528,8 @@ function applyRematch(room, token, choice, expectedGameNumber) {
     room.darkroomReady = null;
     delete room.darkroom;
     delete room.darkroomView;
+    delete room.blacktop;
+    delete room.blacktopView;
   }
   return {};
 }
@@ -36347,6 +36630,7 @@ function createPartyService(storage) {
     tipoff: (code, token) => mutate(code, (room) => applyTipoff(room, token)),
     rematch: (code, token, choice, expectedGame) => mutate(code, (room) => applyRematch(room, token, choice, expectedGame)),
     nextSeriesGame: (code, token, expectedGame, winner, ready = true) => mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),
+    blacktop: (code, token, action, expectedIndex, expectedBids) => mutate(code, (room) => applyBlacktop(room, token, action, expectedIndex, expectedBids)),
     halftime: (code, token, plan, expectedGame, force = false) => mutate(code, (room) => applyHalftime(room, token, plan, expectedGame, force)),
     simControl: (code, token, payload) => mutate(code, (room) => applySimControl(room, token, payload)),
     finishRoom: (code, token) => mutate(code, (room) => applyFinish(room, token))
@@ -36595,6 +36879,10 @@ async function handlePartyRequest(req, service) {
             body.winner === "B" ? "B" : "A",
             body.ready !== false
           )
+        );
+      case "blacktop":
+        return out(
+          await svc.blacktop(code, token, body.action, Number(body.expectedIndex), Number(body.expectedBids))
         );
       case "halftime":
         return out(

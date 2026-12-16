@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AVAILABLE_2K_YEARS } from '../data/players';
 import { DraftMode, RoomState, SeriesMode } from '../types/game';
-import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff, Crosshair } from 'lucide-react';
+import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff, Crosshair, Gavel } from 'lucide-react';
 
 interface ArenaLobbyProps {
   playerToken: string;
@@ -247,7 +247,9 @@ export function ArenaLobby({
                   className="w-full min-h-[48px] px-5 py-3 bg-orange-600 hover:bg-orange-500 disabled:opacity-45 text-white font-semibold text-sm rounded-lg transition-colors whitespace-nowrap"
                 >
                   {activeRoom.guestUid
-                    ? 'Start 13-Man Draft'
+                    ? draftMode === 'blacktop'
+                      ? 'Start the Blacktop Auction'
+                      : 'Start 13-Man Draft'
                     : 'Waiting for Friend to Join Party Code...'}
                 </button>
               ) : (
@@ -347,9 +349,22 @@ export function ArenaLobby({
                 <Crosshair className="w-3.5 h-3.5" />
                 <span>Season Sniper</span>
               </button>
+              <button
+                type="button"
+                onClick={() => onChangeDraftMode('blacktop')}
+                data-testid="mode-blacktop"
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+                  draftMode === 'blacktop'
+                    ? 'bg-amber-500 text-[#0B0F17]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Gavel className="w-3.5 h-3.5" />
+                <span>Blacktop</span>
+              </button>
             </div>
 
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && (
+            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && (
             <>
             {/* Spiral Mode ON / OFF */}
             <button
@@ -399,7 +414,7 @@ export function ArenaLobby({
             )}
 
             {/* Historic Toggle ON / OFF (Darkroom always uses every card) */}
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && (
+            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && (
             <button
               type="button"
               role="switch"
@@ -434,8 +449,8 @@ export function ArenaLobby({
               </button>
             )}
 
-            {/* Series Format */}
-            <div className="flex items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg">
+            {/* Series Format (Blacktop is always one game to 50) */}
+            <div className={`flex items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg ${draftMode === 'blacktop' ? 'hidden' : ''}`}>
               <button
                 type="button"
                 onClick={() => onChangeSeriesMode('single')}
@@ -510,6 +525,24 @@ export function ArenaLobby({
           </div>
         )}
 
+        {draftMode === 'blacktop' && (
+          <div
+            data-testid="blacktop-rules"
+            className="bg-[#0B0F17] border border-amber-500/40 rounded-lg px-4 py-3 text-xs text-slate-300 space-y-1"
+          >
+            <div className="font-semibold text-amber-300">Blacktop ($20 auction, 5 on 5 to 50)</div>
+            <div>
+              Ten players come up one at a time from a hidden deck. You never know what&apos;s next: maybe one superstar
+              among role players, maybe all stars, maybe everybody is 80. You each have $20. Whoever&apos;s turn it is opens
+              at $1; then raise or pass. Run out of money and the other GM decides who gets each card that&apos;s left.
+            </div>
+            <div>
+              Then streetball: first to 50 by 1s and 2s (deep shots count 2), win by 2, loser&apos;s ball. No fouls, no
+              free throws, no bench, no game plan, so fit and stamina decide it. Single game; no Spiral or Ceiling rules.
+            </div>
+          </div>
+        )}
+
         {spiralMode && (
           <div className="bg-[#0B0F17] border border-emerald-500/35 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-emerald-300">
@@ -544,7 +577,7 @@ export function ArenaLobby({
         )}
 
         {/* 2K9, 2K12 - 2K27 Year Chips */}
-        <div className={`space-y-2.5 ${draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' ? 'hidden' : ''}`}>
+        <div className={`space-y-2.5 ${draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' || draftMode === 'blacktop' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
               Active 2K Editions ({selectedYears.length} of {AVAILABLE_2K_YEARS.length} selected)

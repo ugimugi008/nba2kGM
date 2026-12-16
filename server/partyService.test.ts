@@ -524,3 +524,51 @@ test('halftime: both plans in resumes play; skipping to the final closes it; the
   assert.equal(next.halftime, null);
   assert.equal(next.teamBLineup.halftimePlan, undefined);
 });
+
+test('blacktop party: the deck stays hidden, moves are checked, the game starts when teams are set', async () => {
+  const { applyStart, applyJoin, applyBlacktop, applyRematch, buildNewRoom, roomForClient } = await import('./partyLogic.js');
+  const room = buildNewRoom('BLKTOP', { hostToken: 'host-1', hostName: 'Host' }) as RoomState;
+  applyJoin(room, 'guest-1', 'Guest');
+  assert.deepEqual(applyStart(room, 'host-1', { draftMode: 'blacktop', seriesMode: 'bo7' } as never), {});
+  assert.equal(room.draftMode, 'blacktop');
+  assert.equal(room.seriesMode, 'single');
+  assert.ok(room.blacktop && room.blacktop.deck.length === 10);
+  const client = roomForClient(room);
+  assert.equal(client.blacktop, undefined, 'the deck never leaves the server');
+  assert.ok(client.blacktopView);
+  assert.equal(JSON.stringify(client).includes(room.blacktop.deck[9]), false, 'the last card is not visible');
+
+  const tokenOf = (s: 'A' | 'B') => (s === 'A' ? 'host-1' : 'guest-1');
+  // Stale view: ignored.
+  const deal = room.blacktop;
+  const actor = deal.toAct!;
+  assert.deepEqual(applyBlacktop(room, tokenOf(actor), { kind: 'pass' }, deal.index + 1, deal.bids.length), { changed: false });
+  // Wrong player: refused.
+  const notActor = actor === 'A' ? 'B' : 'A';
+  assert.equal(applyBlacktop(room, tokenOf(notActor), { kind: 'pass' }, deal.index, deal.bids.length).status, 400);
+  assert.equal(applyBlacktop(room, 'stranger', { kind: 'pass' }, 0, 1).status, 403);
+  assert.equal(applyBlacktop(room, tokenOf(actor), { kind: 'steal' }, deal.index, deal.bids.length).status, 400);
+
+  // Play it out: always pass (each opener pays $1).
+  let guard = 0;
+  while (room.status === 'drafting' && guard++ < 50) {
+    const d: NonNullable<RoomState['blacktop']> = room.blacktop!;
+    const who: 'A' | 'B' = d.mode === 'bidding' ? d.toAct! : d.decider!;
+    const action: Record<string, string> = d.mode === 'bidding' ? { kind: 'pass' } : { kind: 'decide', choice: 'keep' };
+    assert.deepEqual(applyBlacktop(room, tokenOf(who), action, d.index, d.bids.length), {});
+  }
+  assert.equal(room.status, 'simulating');
+  assert.equal(room.teamARoster.length, 5);
+  assert.equal(room.teamBRoster.length, 5);
+  assert.equal(room.teamALineup.starters.length, 5);
+  assert.ok(room.simSeed >= 100_000);
+  assert.ok(roomForClient(room).blacktopView?.poolType, 'pool type revealed at the end');
+
+  // Run it back: same teams, straight to a new game.
+  const seed = room.simSeed;
+  applyRematch(room, 'host-1', 'same', 1);
+  applyRematch(room, 'guest-1', 'same', 1);
+  assert.equal(room.status, 'simulating');
+  assert.notEqual(room.simSeed, seed);
+  assert.equal(room.teamARoster.length, 5);
+});

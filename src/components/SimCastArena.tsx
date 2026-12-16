@@ -62,6 +62,8 @@ interface SimCastArenaProps {
   onRunItBack?: () => void;
   /** Halftime adjustments (null = play straight through). */
   halftime?: HalftimeConfig | null;
+  /** Blacktop: what the deck was and what each side paid (shown above the game). */
+  blacktopNote?: { poolName: string; poolDetail: string; spentLeft: number; spentRight: number; extra?: string } | null;
 }
 
 const REMATCH_OPTIONS: { choice: RematchChoice; title: string; sub: string }[] = [
@@ -102,7 +104,9 @@ export function SimCastArena({
   onRematchVote,
   onRunItBack,
   halftime = null,
+  blacktopNote = null,
 }: SimCastArenaProps) {
+  const isBlacktop = simResult.format === 'blacktop';
   const [eventCursor, setEventCursor] = useState(0);
   const [boxTab, setBoxTab] = useState<'A' | 'B'>('A');
   const [hasNotifiedFinish, setHasNotifiedFinish] = useState(false);
@@ -215,15 +219,19 @@ export function SimCastArena({
               <span className="font-semibold text-orange-400">SimCast Live</span>
               <span aria-hidden="true">·</span>
               <span>
-                {seriesMode === 'bo7'
-                  ? `Game ${gameNumber} (Best of 7 · ${projectedWinsA}–${projectedWinsB})`
-                  : 'Single Matchup · Neutral Court'}
+                {isBlacktop
+                  ? 'Blacktop · first to 50 · 1s and 2s · win by 2'
+                  : seriesMode === 'bo7'
+                    ? `Game ${gameNumber} (Best of 7 · ${projectedWinsA}–${projectedWinsB})`
+                    : 'Single Matchup · Neutral Court'}
               </span>
             </div>
             <div className="font-mono font-bold text-white tabular-nums">
               {isFinished
                 ? 'FINAL'
-                : `Q${currentEvent.quarter} · ${formatClock(currentEvent.clockSeconds)}`}
+                : isBlacktop
+                  ? `To 50 · ${Math.max(0, 50 - Math.max(currentEvent.scoreA, currentEvent.scoreB))} to go`
+                  : `Q${currentEvent.quarter} · ${formatClock(currentEvent.clockSeconds)}`}
             </div>
           </div>
 
@@ -291,6 +299,22 @@ export function SimCastArena({
             </div>
 
             <div className="md:col-span-4">
+              {isBlacktop ? (
+                <div data-testid="blacktop-progress" className="bg-[#0B0F17]/80 border border-white/10 rounded-lg py-2 px-3 space-y-1.5">
+                  {([
+                    [leftShort, currentEvent.scoreA, 'bg-orange-500', 'text-orange-400'],
+                    [rightShort, currentEvent.scoreB, 'bg-sky-500', 'text-sky-400'],
+                  ] as const).map(([label, sc, bar, txt]) => (
+                    <div key={label} className="flex items-center gap-2 font-mono text-xs tabular-nums">
+                      <span className={`w-6 font-bold ${txt}`}>{label}</span>
+                      <div className="flex-1 h-2 bg-white/10 rounded-full overflow-hidden">
+                        <div className={`h-full ${bar} transition-all duration-300`} style={{ width: `${Math.min(100, (sc / 50) * 100)}%` }} />
+                      </div>
+                      <span className="w-6 text-right text-slate-300">{sc}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
               <div className="grid grid-cols-5 text-center font-mono text-xs tabular-nums bg-[#0B0F17]/80 border border-white/10 rounded-lg py-1.5 px-2">
                 <div className="text-slate-400">TEAM</div>
                 <div>Q1</div>
@@ -306,6 +330,7 @@ export function SimCastArena({
                   <div key={`qb-${i}`}>{pts}</div>
                 ))}
               </div>
+              )}
             </div>
 
             {/* Playback Speed Controls */}
@@ -348,6 +373,19 @@ export function SimCastArena({
           </div>
         </div>
       </section>
+
+      {isBlacktop && blacktopNote && (
+        <section data-testid="blacktop-note" className="bg-[#131A26] border border-amber-500/40 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-slate-300">
+            The deck was <span className="font-semibold text-amber-300">{blacktopNote.poolName}</span>: {blacktopNote.poolDetail}
+            {blacktopNote.extra ? ` ${blacktopNote.extra}` : ''}
+          </span>
+          <span className="font-mono text-slate-400 tabular-nums">
+            Spent: <span className="text-orange-300">{teamAName} ${blacktopNote.spentLeft}</span> ·{' '}
+            <span className="text-sky-300">{teamBName} ${blacktopNote.spentRight}</span>
+          </span>
+        </section>
+      )}
 
       {atHalftime && halftime && (
         <HalftimePanel
@@ -662,7 +700,7 @@ export function SimCastArena({
                 >
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-mono text-slate-400 tabular-nums">
-                      Q{ev.quarter} {formatClock(ev.clockSeconds)} · {ev.scoreA}–{ev.scoreB}
+                      {isBlacktop ? '' : `Q${ev.quarter} ${formatClock(ev.clockSeconds)} · `}{ev.scoreA}–{ev.scoreB}
                     </span>
                     {ev.tag === 'clash' && (
                       <span className="text-amber-400 font-semibold flex items-center gap-1">
@@ -692,7 +730,7 @@ export function SimCastArena({
         <section className="lg:col-span-8 bg-[#131A26] border border-white/10 rounded-xl p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-xl font-bold text-white">
-              Live 13-Man Box Score
+              {isBlacktop ? 'Box Score' : 'Live 13-Man Box Score'}
             </h2>
             <div className="flex items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg">
               <button
@@ -721,7 +759,7 @@ export function SimCastArena({
               <thead>
                 <tr className="border-b border-white/10 text-[11px] text-slate-400">
                   <th className="py-2 pr-3 font-medium">Player</th>
-                  <th className="py-2 px-2 text-right font-medium">MIN</th>
+                  {!isBlacktop && <th className="py-2 px-2 text-right font-medium">MIN</th>}
                   <th className="py-2 px-2 text-right font-medium">PTS</th>
                   <th className="py-2 px-2 text-right font-medium">REB</th>
                   <th className="py-2 px-2 text-right font-medium">AST</th>
@@ -729,9 +767,11 @@ export function SimCastArena({
                   <th className="py-2 px-2 text-right font-medium">BLK</th>
                   <th className="py-2 px-2 text-right font-medium">TOV</th>
                   <th className="py-2 px-2 text-right font-medium">FG</th>
-                  <th className="py-2 px-2 text-right font-medium">3PT</th>
-                  <th className="py-2 px-2 text-right font-medium">FT</th>
-                  <th className="py-2 px-2 text-right font-medium">PF</th>
+                  <th className="py-2 px-2 text-right font-medium" title={isBlacktop ? 'Shots from deep (worth 2)' : undefined}>
+                    {isBlacktop ? 'DEEP' : '3PT'}
+                  </th>
+                  {!isBlacktop && <th className="py-2 px-2 text-right font-medium">FT</th>}
+                  {!isBlacktop && <th className="py-2 px-2 text-right font-medium">PF</th>}
                   <th className="py-2 pl-2 text-right font-medium">+/-</th>
                 </tr>
               </thead>
@@ -744,9 +784,11 @@ export function SimCastArena({
                         {row.pos} · {row.editionLabel}
                       </div>
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
-                      {Math.round(row.minutes)}
-                    </td>
+                    {!isBlacktop && (
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
+                        {Math.round(row.minutes)}
+                      </td>
+                    )}
                     <td className="py-2.5 px-2 text-right font-mono tabular-nums font-bold text-white">
                       {row.pts}
                     </td>
@@ -771,15 +813,19 @@ export function SimCastArena({
                     <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
                       {row.tpm}-{row.tpa}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
-                      {row.ftm}-{row.fta}
-                    </td>
-                    <td
-                      className={`py-2.5 px-2 text-right font-mono tabular-nums ${(row.pf ?? 0) >= 6 ? 'text-red-400 font-bold' : (row.pf ?? 0) >= 5 ? 'text-amber-300' : 'text-slate-400'}`}
-                      title={(row.pf ?? 0) >= 6 ? 'Fouled out' : undefined}
-                    >
-                      {row.pf ?? 0}
-                    </td>
+                    {!isBlacktop && (
+                      <td className="py-2.5 px-2 text-right font-mono tabular-nums text-slate-300">
+                        {row.ftm}-{row.fta}
+                      </td>
+                    )}
+                    {!isBlacktop && (
+                      <td
+                        className={`py-2.5 px-2 text-right font-mono tabular-nums ${(row.pf ?? 0) >= 6 ? 'text-red-400 font-bold' : (row.pf ?? 0) >= 5 ? 'text-amber-300' : 'text-slate-400'}`}
+                        title={(row.pf ?? 0) >= 6 ? 'Fouled out' : undefined}
+                      >
+                        {row.pf ?? 0}
+                      </td>
+                    )}
                     <td
                       className={`py-2.5 pl-2 text-right font-mono tabular-nums font-semibold ${
                         row.plusMinus > 0

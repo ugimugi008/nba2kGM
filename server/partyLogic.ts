@@ -26,6 +26,7 @@ import {
   isDarkroomMode,
   type DarkroomDeal,
 } from '../src/engine/darkroom.js';
+import { applyBlacktopAction, blacktopLineup, blacktopView, dealBlacktop, type BlacktopAction } from '../src/engine/blacktop.js';
 import { getSeasonStats } from '../src/data/seasonStats.js';
 import { getRookieLine, rookiePoolSource } from '../src/data/rookieStats.js';
 
@@ -91,7 +92,9 @@ function parseDraftMode(raw: unknown): DraftMode {
         ? 'rookie'
         : raw === 'sniper'
           ? 'sniper'
-          : 'spin';
+          : raw === 'blacktop'
+            ? 'blacktop'
+            : 'spin';
 }
 
 function randomSeed(): number {
@@ -109,9 +112,17 @@ function randomSeed(): number {
  * server; clients get the face-down view, where unflipped cards carry no card id.
  */
 export function roomForClient(room: RoomState): RoomState {
-  if (!room.darkroom) return room;
-  const { darkroom, ...rest } = room;
-  return { ...rest, darkroomView: buildDarkroomView(darkroom, room, statsForDeal(darkroom), (id) => CARD_BY_ID.get(id)) };
+  let out = room;
+  if (out.darkroom) {
+    const { darkroom, ...rest } = out;
+    out = { ...rest, darkroomView: buildDarkroomView(darkroom, room, statsForDeal(darkroom), (id) => CARD_BY_ID.get(id)) };
+  }
+  if (out.blacktop) {
+    // Blacktop: the cards still to come stay on the server.
+    const { blacktop, ...rest } = out;
+    out = { ...rest, blacktopView: blacktopView(blacktop) };
+  }
+  return out;
 }
 
 function cleanName(raw: unknown, fallback: string): string {
@@ -280,7 +291,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   const draftOrder = Array.isArray(payload.draftOrder)
     ? payload.draftOrder.filter((s) => s === 'A' || s === 'B').slice(0, MAX_ROSTER * 2)
     : [];
-  if (draftOrder.length === 0) {
+  if (draftOrder.length === 0 && payload.draftMode !== 'blacktop') {
     return { error: 'Draft order is missing.', status: 400 };
   }
 
@@ -298,6 +309,18 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   room.teamBRoster = [];
   delete room.darkroom;
   delete room.darkroomView;
+  delete room.blacktop;
+  delete room.blacktopView;
+  if (room.draftMode === 'blacktop') {
+    // Blacktop: a $20 auction for 5-man teams, then one game to 50. No series, Spiral or Ceiling.
+    room.spiralMode = false;
+    room.ceiling80Mode = false;
+    room.ceiling85Mode = false;
+    room.seriesMode = 'single';
+    room.poolIds = [];
+    room.draftOrder = [];
+    room.blacktop = dealBlacktop(randomSeed(), BASE_PLAYERS);
+  }
   if (isDarkroomMode(room.draftMode)) {
     // Darkroom / Rookie Mayhem use every card, its own pick order, and no Spiral / Ceiling caps.
     room.spiralMode = false;
@@ -436,6 +459,59 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
   if (room.pickIndex >= room.draftOrder.length) {
     room.status = 'lineup';
   }
+  return {};
+}
+
+/** Puts a finished Blacktop auction on the court: rosters set, straight to the game (no lineup step). */
+function startBlacktopGame(room: RoomState) {
+  const deal = room.blacktop!;
+  const card = (id: string) => CARD_BY_ID.get(id);
+  room.teamARoster = [...deal.rosters.A];
+  room.teamBRoster = [...deal.rosters.B];
+  room.teamALineup = blacktopLineup(deal.rosters.A, card);
+  room.teamBLineup = blacktopLineup(deal.rosters.B, card);
+  room.status = 'simulating';
+  room.gameNumber = 1;
+  room.simSeed = Math.floor(Math.random() * 900_000_000) + 100_000;
+  room.simStartedAt = Date.now();
+  room.halftime = null;
+  resetPlayback(room);
+}
+
+function cleanBlacktopAction(raw: unknown): BlacktopAction | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const a = raw as { kind?: unknown; amount?: unknown; choice?: unknown };
+  if (a.kind === 'pass') return { kind: 'pass' };
+  if (a.kind === 'bid') {
+    const amount = Number(a.amount);
+    return Number.isInteger(amount) && amount > 0 && amount <= 100 ? { kind: 'bid', amount } : null;
+  }
+  if (a.kind === 'decide' && (a.choice === 'keep' || a.choice === 'give')) return { kind: 'decide', choice: a.choice };
+  return null;
+}
+
+/**
+ * Blacktop auction move: bid, pass, keep or give. `expectedIndex` / `expectedBids` say which card
+ * and bid the player was looking at, so a stale tap can't land on the next card.
+ */
+export function applyBlacktop(room: RoomState, token: string, rawAction: unknown, expectedIndex: number, expectedBids: number): ActionResult {
+  if (!isMember(room, token)) {
+    return { error: 'You are not part of this party room.', status: 403 };
+  }
+  if (room.status !== 'drafting' || room.draftMode !== 'blacktop' || !room.blacktop) {
+    return { changed: false };
+  }
+  const deal = room.blacktop;
+  if (deal.index !== expectedIndex || deal.bids.length !== expectedBids) return { changed: false };
+  const action = cleanBlacktopAction(rawAction);
+  if (!action) return { error: 'Unknown move.', status: 400 };
+  const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
+  const result = applyBlacktopAction(deal, side, action);
+  if ('error' in result) return { error: result.error, status: 400 };
+  room.blacktop = result.deal;
+  room.teamARoster = [...result.deal.rosters.A];
+  room.teamBRoster = [...result.deal.rosters.B];
+  if (result.deal.mode === 'done') startBlacktopGame(room);
   return {};
 }
 
@@ -633,7 +709,10 @@ export function applyRematch(
   room.gameNumber = 1;
   room.simSeed = 0;
   resetPlayback(room);
-  if (agreed === 'same') {
+  if (agreed === 'same' && room.draftMode === 'blacktop' && room.blacktop) {
+    // Same two teams, a new game to 50 (no lineup step on the blacktop).
+    startBlacktopGame(room);
+  } else if (agreed === 'same') {
     room.status = 'lineup';
     room.teamALineup = { ...room.teamALineup, locked: false };
     room.teamBLineup = { ...room.teamBLineup, locked: false };
@@ -650,6 +729,8 @@ export function applyRematch(
     room.darkroomReady = null;
     delete room.darkroom;
     delete room.darkroomView;
+    delete room.blacktop;
+    delete room.blacktopView;
   }
   return {};
 }

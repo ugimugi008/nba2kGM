@@ -1,4 +1,5 @@
 import type { DarkroomDeal, DarkroomView } from '../engine/darkroom';
+import type { BlacktopDeal, BlacktopView } from '../engine/blacktop';
 
 export type Position = 'PG' | 'SG' | 'SF' | 'PF' | 'C';
 
@@ -136,6 +137,8 @@ export interface SimPlayEvent {
 
 export interface SimGameResult {
   seed: number;
+  /** 'blacktop' = streetball to 50 (one period, no clock); missing = a regular game. */
+  format?: 'blacktop';
   finalScoreA: number;
   finalScoreB: number;
   quarterScoresA: [number, number, number, number];
@@ -187,7 +190,8 @@ export const MAX_OPEN_POOL_SIZE = 2500;
 
 /** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
 /** 'sniper' = Season Sniper: the Darkroom flow, but cards show name + season only (no rating, no stats). */
-export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie' | 'sniper';
+/** 'blacktop' = Blacktop: a blind $20 auction for 5-man teams, then streetball to 50. */
+export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie' | 'sniper' | 'blacktop';
 export type SimSpeed = 1 | 4 | 16;
 export type RematchChoice = 'same' | 'redraft';
 
@@ -266,6 +270,12 @@ export interface RoomState {
   darkroom?: DarkroomDeal;
   /** Darkroom draft as a client may see it (face-down cards carry no id). Sent by the server. */
   darkroomView?: DarkroomView;
+  /** Blacktop auction: the full deal (deck included). Kept on the server (party) or locally (solo). */
+  blacktop?: BlacktopDeal;
+  /** Blacktop auction as a client may see it (no cards still to come). Sent by the server. */
+  blacktopView?: BlacktopView;
+  /** Solo Blacktop: how the computer bids. */
+  blacktopCpuStyle?: 'aggressive' | 'balanced' | 'saver';
 }
 
 export interface MatchRecord {

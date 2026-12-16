@@ -155,6 +155,10 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
             body.ready !== false
           )
         );
+      case 'blacktop':
+        return out(
+          await svc.blacktop(code, token, body.action, Number(body.expectedIndex), Number(body.expectedBids))
+        );
       case 'halftime':
         return out(
           await svc.halftime(code, token, body.plan, Number(body.expectedGameNumber) || 1, body.force === true)
