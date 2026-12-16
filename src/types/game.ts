@@ -274,6 +274,8 @@ export interface RoomState {
   blacktop?: BlacktopDeal;
   /** Blacktop auction as a client may see it (no cards still to come). Sent by the server. */
   blacktopView?: BlacktopView;
+  /** Blacktop: after the auction, who has pressed "Ready" to tip off. */
+  blacktopReady?: { A: boolean; B: boolean } | null;
   /** Solo Blacktop: how the computer bids. */
   blacktopCpuStyle?: 'aggressive' | 'balanced' | 'saver';
 }

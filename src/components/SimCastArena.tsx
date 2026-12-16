@@ -301,6 +301,18 @@ export function SimCastArena({
             <div className="md:col-span-4">
               {isBlacktop ? (
                 <div data-testid="blacktop-progress" className="bg-[#0B0F17]/80 border border-white/10 rounded-lg py-2 px-3 space-y-1.5">
+                  {!isFinished && Math.max(currentEvent.scoreA, currentEvent.scoreB) >= 48 && (
+                    <motion.div
+                      data-testid="blacktop-game-point"
+                      animate={{ opacity: [0.55, 1, 0.55], scale: [1, 1.05, 1] }}
+                      transition={{ repeat: Infinity, duration: 1.1 }}
+                      className="text-center text-[11px] font-black tracking-[0.2em] text-amber-300"
+                    >
+                      {Math.abs(currentEvent.scoreA - currentEvent.scoreB) < 2 && Math.min(currentEvent.scoreA, currentEvent.scoreB) >= 49
+                        ? 'WIN BY 2'
+                        : 'GAME POINT'}
+                    </motion.div>
+                  )}
                   {([
                     [leftShort, currentEvent.scoreA, 'bg-orange-500', 'text-orange-400'],
                     [rightShort, currentEvent.scoreB, 'bg-sky-500', 'text-sky-400'],
@@ -308,7 +320,12 @@ export function SimCastArena({
                     <div key={label} className="flex items-center gap-2 font-mono text-xs tabular-nums">
                       <span className={`w-6 font-bold ${txt}`}>{label}</span>
                       <div className="flex-1 h-2 bg-white/10 rounded-full overflow-hidden">
-                        <div className={`h-full ${bar} transition-all duration-300`} style={{ width: `${Math.min(100, (sc / 50) * 100)}%` }} />
+                        <motion.div
+                          className={`h-full ${bar}`}
+                          initial={false}
+                          animate={{ width: `${Math.min(100, (sc / 50) * 100)}%` }}
+                          transition={{ type: 'spring', stiffness: 120, damping: 18 }}
+                        />
                       </div>
                       <span className="w-6 text-right text-slate-300">{sc}</span>
                     </div>

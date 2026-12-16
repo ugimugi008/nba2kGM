@@ -475,6 +475,7 @@ function startBlacktopGame(room: RoomState) {
   room.simSeed = Math.floor(Math.random() * 900_000_000) + 100_000;
   room.simStartedAt = Date.now();
   room.halftime = null;
+  room.blacktopReady = null;
   resetPlayback(room);
 }
 
@@ -511,7 +512,25 @@ export function applyBlacktop(room: RoomState, token: string, rawAction: unknown
   room.blacktop = result.deal;
   room.teamARoster = [...result.deal.rosters.A];
   room.teamBRoster = [...result.deal.rosters.B];
-  if (result.deal.mode === 'done') startBlacktopGame(room);
+  // Teams are set: both GMs look at the result and press Ready before the game.
+  if (result.deal.mode === 'done') room.blacktopReady = { A: false, B: false };
+  return {};
+}
+
+/** Blacktop: "Ready" after the auction; the game starts when both are ready. */
+export function applyBlacktopReady(room: RoomState, token: string): ActionResult {
+  if (!isMember(room, token)) {
+    return { error: 'You are not part of this party room.', status: 403 };
+  }
+  if (room.status !== 'drafting' || room.draftMode !== 'blacktop' || room.blacktop?.mode !== 'done') {
+    return { changed: false };
+  }
+  const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
+  const ready = { A: false, B: false, ...(room.blacktopReady ?? {}) };
+  if (ready[side]) return { changed: false };
+  ready[side] = true;
+  room.blacktopReady = ready;
+  if (ready.A && ready.B) startBlacktopGame(room);
   return {};
 }
 
@@ -731,6 +750,7 @@ export function applyRematch(
     delete room.darkroomView;
     delete room.blacktop;
     delete room.blacktopView;
+    room.blacktopReady = null;
   }
   return {};
 }

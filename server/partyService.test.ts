@@ -526,7 +526,7 @@ test('halftime: both plans in resumes play; skipping to the final closes it; the
 });
 
 test('blacktop party: the deck stays hidden, moves are checked, the game starts when teams are set', async () => {
-  const { applyStart, applyJoin, applyBlacktop, applyRematch, buildNewRoom, roomForClient } = await import('./partyLogic.js');
+  const { applyStart, applyJoin, applyBlacktop, applyBlacktopReady, applyRematch, buildNewRoom, roomForClient } = await import('./partyLogic.js');
   const room = buildNewRoom('BLKTOP', { hostToken: 'host-1', hostName: 'Host' }) as RoomState;
   applyJoin(room, 'guest-1', 'Guest');
   assert.deepEqual(applyStart(room, 'host-1', { draftMode: 'blacktop', seriesMode: 'bo7' } as never), {});
@@ -551,13 +551,23 @@ test('blacktop party: the deck stays hidden, moves are checked, the game starts 
 
   // Play it out: always pass (each opener pays $1).
   let guard = 0;
-  while (room.status === 'drafting' && guard++ < 50) {
+  while (room.blacktop?.mode !== 'done' && guard++ < 50) {
     const d: NonNullable<RoomState['blacktop']> = room.blacktop!;
     const who: 'A' | 'B' = d.mode === 'bidding' ? d.toAct! : d.decider!;
     const action: Record<string, string> = d.mode === 'bidding' ? { kind: 'pass' } : { kind: 'decide', choice: 'keep' };
     assert.deepEqual(applyBlacktop(room, tokenOf(who), action, d.index, d.bids.length), {});
   }
+  // Teams are set: nobody is rushed into the game; both press Ready.
+  assert.equal(room.status, 'drafting');
+  assert.equal(room.blacktop?.mode, 'done');
+  assert.deepEqual(room.blacktopReady, { A: false, B: false });
+  assert.deepEqual(applyBlacktopReady(room, 'host-1'), {});
+  assert.deepEqual(applyBlacktopReady(room, 'host-1'), { changed: false });
+  assert.equal(room.status, 'drafting');
+  assert.equal(applyBlacktopReady(room, 'stranger').status, 403);
+  assert.deepEqual(applyBlacktopReady(room, 'guest-1'), {});
   assert.equal(room.status, 'simulating');
+  assert.equal(room.blacktopReady, null);
   assert.equal(room.teamARoster.length, 5);
   assert.equal(room.teamBRoster.length, 5);
   assert.equal(room.teamALineup.starters.length, 5);

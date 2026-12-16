@@ -4,6 +4,7 @@ import {
   applyFinish,
   applyHalftime,
   applyBlacktop,
+  applyBlacktopReady,
   applyJoin,
   applyDarkroomAction,
   applyLineup,
@@ -125,6 +126,7 @@ export function createPartyService(storage: RoomStorage) {
       mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),
     blacktop: (code: string, token: string, action: unknown, expectedIndex: number, expectedBids: number) =>
       mutate(code, (room) => applyBlacktop(room, token, action, expectedIndex, expectedBids)),
+    blacktopReady: (code: string, token: string) => mutate(code, (room) => applyBlacktopReady(room, token)),
     halftime: (code: string, token: string, plan: unknown, expectedGame: number, force = false) =>
       mutate(code, (room) => applyHalftime(room, token, plan, expectedGame, force)),
     simControl: (code: string, token: string, payload: Parameters<typeof applySimControl>[2]) =>

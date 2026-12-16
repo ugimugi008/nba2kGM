@@ -36262,6 +36262,7 @@ function startBlacktopGame(room) {
   room.simSeed = Math.floor(Math.random() * 9e8) + 1e5;
   room.simStartedAt = Date.now();
   room.halftime = null;
+  room.blacktopReady = null;
   resetPlayback(room);
 }
 function cleanBlacktopAction(raw) {
@@ -36292,7 +36293,22 @@ function applyBlacktop(room, token, rawAction, expectedIndex, expectedBids) {
   room.blacktop = result.deal;
   room.teamARoster = [...result.deal.rosters.A];
   room.teamBRoster = [...result.deal.rosters.B];
-  if (result.deal.mode === "done") startBlacktopGame(room);
+  if (result.deal.mode === "done") room.blacktopReady = { A: false, B: false };
+  return {};
+}
+function applyBlacktopReady(room, token) {
+  if (!isMember(room, token)) {
+    return { error: "You are not part of this party room.", status: 403 };
+  }
+  if (room.status !== "drafting" || room.draftMode !== "blacktop" || room.blacktop?.mode !== "done") {
+    return { changed: false };
+  }
+  const side = token === room.hostUid ? "A" : "B";
+  const ready = { A: false, B: false, ...room.blacktopReady ?? {} };
+  if (ready[side]) return { changed: false };
+  ready[side] = true;
+  room.blacktopReady = ready;
+  if (ready.A && ready.B) startBlacktopGame(room);
   return {};
 }
 function applyDarkroomAction(room, token, step, round, ready = true) {
@@ -36456,6 +36472,7 @@ function applyRematch(room, token, choice, expectedGameNumber) {
     delete room.darkroomView;
     delete room.blacktop;
     delete room.blacktopView;
+    room.blacktopReady = null;
   }
   return {};
 }
@@ -36557,6 +36574,7 @@ function createPartyService(storage) {
     rematch: (code, token, choice, expectedGame) => mutate(code, (room) => applyRematch(room, token, choice, expectedGame)),
     nextSeriesGame: (code, token, expectedGame, winner, ready = true) => mutate(code, (room) => applyNextGame(room, token, expectedGame, winner, ready)),
     blacktop: (code, token, action, expectedIndex, expectedBids) => mutate(code, (room) => applyBlacktop(room, token, action, expectedIndex, expectedBids)),
+    blacktopReady: (code, token) => mutate(code, (room) => applyBlacktopReady(room, token)),
     halftime: (code, token, plan, expectedGame, force = false) => mutate(code, (room) => applyHalftime(room, token, plan, expectedGame, force)),
     simControl: (code, token, payload) => mutate(code, (room) => applySimControl(room, token, payload)),
     finishRoom: (code, token) => mutate(code, (room) => applyFinish(room, token))

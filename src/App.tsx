@@ -542,31 +542,7 @@ export default function App() {
   useEffect(() => {
     if (!practiceRoom || practiceRoom.status !== 'drafting' || practiceRoom.draftMode !== 'blacktop' || !practiceRoom.blacktop) return;
     const deal = practiceRoom.blacktop;
-    if (deal.mode === 'done') {
-      // Teams are set: a moment to see the last card and the deck reveal, then tip-off.
-      const t = window.setTimeout(() => {
-        setPracticeRoom((prev) => {
-          if (!prev || prev.status !== 'drafting' || !prev.blacktop || prev.blacktop.mode !== 'done') return prev;
-          const { A, B } = prev.blacktop.rosters;
-          return {
-            ...prev,
-            status: 'simulating',
-            teamARoster: A,
-            teamBRoster: B,
-            teamALineup: blacktopLineup(A, playersMap),
-            teamBLineup: blacktopLineup(B, playersMap),
-            simSeed: Math.floor(Math.random() * 900_000_000) + 100_000,
-            simStartedAt: Date.now(),
-            simSpeed: 1,
-            simPaused: false,
-            simJumpFinal: false,
-            halftime: null,
-          };
-        });
-        setActiveView('simcast');
-      }, 2600);
-      return () => window.clearTimeout(t);
-    }
+    if (deal.mode === 'done') return; // Teams are set: you press "Go to the blacktop".
     if (blacktopActor(deal) !== 'B') return;
     const t = window.setTimeout(() => {
       const action = cpuBlacktopAction(blacktopView(deal), 'B', cardById, Math.random, practiceRoom.blacktopCpuStyle ?? 'balanced');
@@ -574,7 +550,8 @@ export default function App() {
       const res = applyBlacktopAction(deal, 'B', action);
       if ('error' in res) return;
       setPracticeRoom((prev) => (prev && prev.blacktop === deal ? { ...prev, blacktop: res.deal } : prev));
-    }, 950);
+      // A fresh card waits for the SOLD animation of the last one to finish.
+    }, deal.bids.length <= 1 && deal.history.length > 0 ? 2300 : deal.history.length === 0 && deal.bids.length <= 1 ? 1400 : 1000);
     return () => window.clearTimeout(t);
   }, [practiceRoom, cardById, playersMap]);
 
@@ -982,6 +959,35 @@ export default function App() {
       { action, expectedIndex: partyRoom.blacktopView.index, expectedBids: partyRoom.blacktopView.bids.length },
       'Unable to send your move.'
     );
+  };
+
+  // Blacktop: teams are set; tip off (solo) or say you're ready (party: both).
+  const handleBlacktopStart = async () => {
+    if (!activeSession || activeSession.draftMode !== 'blacktop' || activeSession.status !== 'drafting') return;
+    if (isPracticeMode) {
+      setPracticeRoom((prev) => {
+        if (!prev || prev.status !== 'drafting' || !prev.blacktop || prev.blacktop.mode !== 'done') return prev;
+        const { A, B } = prev.blacktop.rosters;
+        return {
+          ...prev,
+          status: 'simulating',
+          teamARoster: A,
+          teamBRoster: B,
+          teamALineup: blacktopLineup(A, playersMap),
+          teamBLineup: blacktopLineup(B, playersMap),
+          simSeed: Math.floor(Math.random() * 900_000_000) + 100_000,
+          simStartedAt: Date.now(),
+          simSpeed: 1,
+          simPaused: false,
+          simJumpFinal: false,
+          halftime: null,
+        };
+      });
+      setActiveView('simcast');
+      return;
+    }
+    if (!partyRoom) return;
+    await sendPartyAction(partyRoom.id, 'blacktop-ready', {}, 'Unable to tip off.');
   };
 
   const handleDarkroomPick = async (letter: string) => {
@@ -1709,6 +1715,15 @@ export default function App() {
           myName={isPracticeMode ? 'You' : (mySide === 'A' ? activeSession.hostName : activeSession.guestName) || 'You'}
           opponentName={isPracticeMode ? 'CPU GM' : (mySide === 'A' ? activeSession.guestName : activeSession.hostName) || 'Opponent'}
           onAction={(a) => void handleBlacktopAction(a)}
+          onStart={() => void handleBlacktopStart()}
+          ready={
+            isPracticeMode
+              ? null
+              : {
+                  me: Boolean(activeSession.blacktopReady?.[mySide]),
+                  opponent: Boolean(activeSession.blacktopReady?.[mySide === 'A' ? 'B' : 'A']),
+                }
+          }
           onInspectPlayer={setInspectedPlayer}
         />
       )}
