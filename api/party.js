@@ -33140,12 +33140,17 @@ var BLACKTOP_BUDGET = 20;
 var BLACKTOP_TEAM_SIZE = 5;
 var BLACKTOP_DECK_SIZE = BLACKTOP_TEAM_SIZE * 2;
 var otherSide = (s) => s === "A" ? "B" : "A";
+function isFaceDown(d) {
+  return d.mode === "reveal" || d.mode === "decide" && !d.revealed;
+}
 function blacktopView(deal) {
   const { deck, poolType, seed: _seed, ...rest } = deal;
+  const faceDown = isFaceDown(deal);
   return {
     ...rest,
     total: deck.length,
-    currentCardId: deal.mode === "done" ? null : deck[deal.index] ?? null,
+    currentCardId: deal.mode === "done" || faceDown ? null : deck[deal.index] ?? null,
+    faceDown,
     poolType: deal.mode === "done" ? poolType : null
   };
 }
@@ -33251,21 +33256,22 @@ function openerOf(deal, index) {
   return index % 2 === 0 ? deal.firstOpener : otherSide(deal.firstOpener);
 }
 function openLot(deal) {
-  let d = { ...deal, bids: [], highBid: 0, highBidder: null, toAct: null, decider: null };
-  for (; ; ) {
+  const d = {
+    ...deal,
+    bids: [],
+    highBid: 0,
+    highBidder: null,
+    toAct: null,
+    decider: null,
+    revealed: false,
+    receiver: null
+  };
+  {
     const fullA = d.rosters.A.length >= BLACKTOP_TEAM_SIZE;
     const fullB = d.rosters.B.length >= BLACKTOP_TEAM_SIZE;
     if (fullA && fullB || d.index >= d.deck.length) return { ...d, mode: "done" };
     if (fullA || fullB) {
-      const winner = fullA ? "B" : "A";
-      const cardId = d.deck[d.index];
-      d = {
-        ...d,
-        rosters: { ...d.rosters, [winner]: [...d.rosters[winner], cardId] },
-        history: [...d.history, { cardId, winner, price: 0, how: "auto" }],
-        index: d.index + 1
-      };
-      continue;
+      return { ...d, mode: "reveal", receiver: fullA ? "B" : "A" };
     }
     const opener = openerOf(d, d.index);
     const canA = d.money.A >= 1;
@@ -33300,7 +33306,9 @@ function dealBlacktop(seed, cards, forcedType) {
     toAct: null,
     decider: null,
     bids: [],
-    history: []
+    history: [],
+    revealed: false,
+    receiver: null
   });
 }
 function award(deal, winner, price, how) {
@@ -33332,7 +33340,17 @@ function applyBlacktopAction(deal, side, action) {
     if (deal.money[otherSide(side)] <= amount) return { deal: award(next, side, amount, "bid") };
     return { deal: next };
   }
+  if (action.kind === "flip") {
+    if (deal.mode === "reveal") {
+      if (deal.receiver !== side) return { error: "The other GM flips these." };
+      return { deal: award(deal, side, 0, "auto") };
+    }
+    if (deal.mode !== "decide" || deal.revealed) return { error: "Nothing to flip." };
+    if (side === deal.decider) return { error: "The other GM flips this card." };
+    return { deal: { ...deal, revealed: true } };
+  }
   if (deal.mode !== "decide") return { error: "This card is up for bids." };
+  if (!deal.revealed) return { error: "Flip the card first." };
   if (deal.decider !== side) return { error: "The other GM decides this one." };
   return { deal: award(deal, action.choice === "keep" ? side : otherSide(side), 0, action.choice === "keep" ? "kept" : "given") };
 }
@@ -36345,6 +36363,7 @@ function cleanBlacktopAction(raw) {
   if (!raw || typeof raw !== "object") return null;
   const a = raw;
   if (a.kind === "pass") return { kind: "pass" };
+  if (a.kind === "flip") return { kind: "flip" };
   if (a.kind === "bid") {
     const amount = Number(a.amount);
     return Number.isInteger(amount) && amount > 0 && amount <= 100 ? { kind: "bid", amount } : null;

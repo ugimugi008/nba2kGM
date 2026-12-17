@@ -553,8 +553,9 @@ test('blacktop party: the deck stays hidden, moves are checked, the game starts 
   let guard = 0;
   while (room.blacktop?.mode !== 'done' && guard++ < 50) {
     const d: NonNullable<RoomState['blacktop']> = room.blacktop!;
-    const who: 'A' | 'B' = d.mode === 'bidding' ? d.toAct! : d.decider!;
-    const action: Record<string, string> = d.mode === 'bidding' ? { kind: 'pass' } : { kind: 'decide', choice: 'keep' };
+    const who: 'A' | 'B' = d.mode === 'bidding' ? d.toAct! : d.mode === 'reveal' ? d.receiver! : d.revealed ? d.decider! : d.decider === 'A' ? 'B' : 'A';
+    const action: Record<string, string> =
+      d.mode === 'bidding' ? { kind: 'pass' } : d.mode === 'reveal' || !d.revealed ? { kind: 'flip' } : { kind: 'decide', choice: 'keep' };
     assert.deepEqual(applyBlacktop(room, tokenOf(who), action, d.index, d.bids.length), {});
   }
   // Teams are set: nobody is rushed into the game; both press Ready.

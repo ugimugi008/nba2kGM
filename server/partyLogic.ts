@@ -483,6 +483,7 @@ function cleanBlacktopAction(raw: unknown): BlacktopAction | null {
   if (!raw || typeof raw !== 'object') return null;
   const a = raw as { kind?: unknown; amount?: unknown; choice?: unknown };
   if (a.kind === 'pass') return { kind: 'pass' };
+  if (a.kind === 'flip') return { kind: 'flip' };
   if (a.kind === 'bid') {
     const amount = Number(a.amount);
     return Number.isInteger(amount) && amount > 0 && amount <= 100 ? { kind: 'bid', amount } : null;

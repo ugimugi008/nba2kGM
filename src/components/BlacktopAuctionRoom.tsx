@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Gavel, Hand, Keyboard, Play, UserCheck, UserMinus } from 'lucide-react';
+import { Check, Gavel, Hand, Keyboard, Play, RotateCcw, UserCheck, UserMinus } from 'lucide-react';
 import type { PlayerCard } from '../types/game';
 import {
   BLACKTOP_TEAM_SIZE,
@@ -155,6 +155,13 @@ export function BlacktopAuctionRoom({
         return;
       }
       if (!myMove) return;
+      if (view.faceDown) {
+        if (k === 'f' || k === ' ' || k === 'enter') {
+          e.preventDefault();
+          onAction({ kind: 'flip' });
+        }
+        return;
+      }
       if (view.mode === 'bidding') {
         if ((k === ' ' || k === 'enter' || k === 'b') && canRaise) {
           e.preventDefault();
@@ -176,7 +183,7 @@ export function BlacktopAuctionRoom({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view.mode, myMove, canRaise, minBid, quickBids, onAction, onStart, sold, ready]);
+  }, [view.mode, view.faceDown, myMove, canRaise, minBid, quickBids, onAction, onStart, sold, ready]);
 
   const lotNumber = Math.min(view.index + 1, view.total);
   const opener = view.mode === 'done' ? null : openerOf(view, view.index);
@@ -294,11 +301,10 @@ export function BlacktopAuctionRoom({
   const renderSold = () => {
     if (!sold) return null;
     const last = sold.lots[sold.lots.length - 1];
-    const auto = sold.lots.filter((l) => l.how === 'auto');
     const main = sold.lots.find((l) => l.how !== 'auto') ?? last;
     const c = playersMap[main.cardId];
     const toMe = main.winner === mySide;
-    const word = main.how === 'bid' ? 'SOLD' : main.how === 'kept' ? 'KEPT' : main.how === 'given' ? 'GIVEN' : 'LEFTOVER';
+    const word = main.how === 'bid' ? 'SOLD' : main.how === 'kept' ? 'KEPT' : main.how === 'given' ? 'GIVEN' : toMe ? 'YOURS' : 'THEIRS';
     return (
       <motion.div
         key={sold.key}
@@ -334,11 +340,6 @@ export function BlacktopAuctionRoom({
           >
             {word}
           </motion.div>
-          {auto.length > 0 && (
-            <div className="text-xs text-slate-300">
-              {auto.length === 1 ? 'The last card goes' : `The last ${auto.length} cards go`} to {nameOf(auto[0].winner)} (their team wasn&apos;t full).
-            </div>
-          )}
         </motion.div>
       </motion.div>
     );
@@ -346,6 +347,26 @@ export function BlacktopAuctionRoom({
 
   // ---------------------------------------------------------------------------------------------
   const renderActions = () => {
+    if (view.faceDown && actor === mySide) {
+      return (
+        <div data-testid="blacktop-actions">
+          <motion.button
+            type="button"
+            data-testid="blacktop-flip"
+            disabled={!myMove}
+            whileTap={{ scale: 0.96 }}
+            animate={myMove ? { boxShadow: ['0 0 0px rgba(245,158,11,0.0)', '0 0 28px rgba(245,158,11,0.45)', '0 0 0px rgba(245,158,11,0.0)'] } : {}}
+            transition={{ repeat: Infinity, duration: 1.6 }}
+            onClick={() => onAction({ kind: 'flip' })}
+            className="w-full min-h-[56px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0B0F17] font-bold flex items-center justify-center gap-2 disabled:opacity-40"
+          >
+            <RotateCcw className="w-5 h-5" />
+            <span className="text-lg">Flip the card</span>
+            <Kbd>F</Kbd>
+          </motion.button>
+        </div>
+      );
+    }
     if (view.mode === 'bidding' && actor === mySide) {
       return (
         <div data-testid="blacktop-actions" className="space-y-2.5">
@@ -438,7 +459,7 @@ export function BlacktopAuctionRoom({
             />
           ))}
         </span>
-        {actor ? `${nameOf(actor)} is ${view.mode === 'decide' ? 'deciding' : 'thinking'}…` : ''}
+        {actor ? `${nameOf(actor)} is ${view.faceDown ? 'flipping the card' : view.mode === 'decide' ? 'deciding' : 'thinking'}…` : ''}
       </div>
     );
   };
@@ -448,10 +469,24 @@ export function BlacktopAuctionRoom({
       if (actor === mySide) return `Your move: top $${view.highBid} or pass.`;
       return view.highBidder === mySide ? `You lead at $${view.highBid}.` : `${nameOf(view.highBidder!)} leads at $${view.highBid}.`;
     }
+    if (view.mode === 'reveal') {
+      const full = view.receiver === mySide ? opponentName : myName;
+      return view.receiver === mySide
+        ? `${full}'s team is full: every card left is yours. Flip to see who you get.`
+        : `Your team is full: every card left goes to ${opponentName}.`;
+    }
     if (view.mode === 'decide') {
       const broke = view.money.A < 1 && view.money.B < 1;
-      const why = broke ? 'You\u2019re both out of money: whoever opens this card decides.' : `${nameOf(view.decider === 'A' ? 'B' : 'A')} is out of money.`;
-      return actor === mySide ? `${why} Keep him or give him away (free).` : `${why} ${nameOf(view.decider!)} decides.`;
+      const decider = view.decider!;
+      const why = broke
+        ? 'You\u2019re both out of money: whoever opens this card decides.'
+        : `${decider === mySide ? opponentName + ' is' : 'You are'} out of money.`;
+      if (!view.revealed) {
+        return actor === mySide
+          ? `${why} Flip the card: ${decider === mySide ? 'you' : nameOf(decider)} then ${decider === mySide ? 'keep' : 'keeps'} him or ${decider === mySide ? 'give' : 'gives'} him ${decider === mySide ? 'away' : 'to you'}.`
+          : `${why} ${nameOf(actor!)} flips the card, then you keep him or give him away.`;
+      }
+      return actor === mySide ? `${why} Keep him or give him away (free).` : `${why} ${nameOf(decider)} decides.`;
     }
     return '';
   })();
@@ -612,6 +647,38 @@ export function BlacktopAuctionRoom({
         <div className="lg:col-span-6 order-1 lg:order-2 space-y-4">
           <div className="relative" style={{ perspective: 1200 }}>
             <AnimatePresence mode="wait">
+              {view.faceDown && view.mode !== 'done' && (
+                <motion.div
+                  key={`back-${view.index}`}
+                  data-testid="blacktop-facedown"
+                  initial={{ rotateY: 90, opacity: 0, y: -16 }}
+                  animate={{ rotateY: 0, opacity: 1, y: 0 }}
+                  exit={{ rotateY: -90, opacity: 0, transition: { duration: 0.22 } }}
+                  transition={{ type: 'spring', stiffness: 170, damping: 20 }}
+                  className={`rounded-2xl border p-5 space-y-4 bg-gradient-to-br from-[#2A1F0B] via-[#131A26] to-[#0B0F17] ${
+                    actor === mySide && !sold ? 'border-amber-400/70 shadow-[0_0_36px_rgba(251,191,36,0.18)]' : 'border-amber-500/30'
+                  }`}
+                >
+                  <div className="h-[168px] rounded-xl border border-amber-500/30 flex flex-col items-center justify-center gap-2 bg-[repeating-linear-gradient(45deg,rgba(245,158,11,0.06)_0,rgba(245,158,11,0.06)_10px,transparent_10px,transparent_20px)]">
+                    <motion.span
+                      animate={{ scale: [1, 1.08, 1] }}
+                      transition={{ repeat: Infinity, duration: 1.8 }}
+                      className="font-display text-6xl font-black text-amber-400/80"
+                    >
+                      ?
+                    </motion.span>
+                    <span className="text-xs text-slate-400">
+                      Player {lotNumber} of {view.total} is face down
+                    </span>
+                  </div>
+                  <div className="bg-[#0B0F17] border border-white/10 rounded-xl p-4 space-y-3">
+                    <p data-testid="blacktop-status" className="text-xs text-slate-300">
+                      {statusLine}
+                    </p>
+                    {renderActions()}
+                  </div>
+                </motion.div>
+              )}
               {card && (
                 <motion.div
                   key={card.id}
@@ -668,7 +735,7 @@ export function BlacktopAuctionRoom({
                     <div className="flex items-end justify-between gap-3">
                       <div>
                         <div className="text-[11px] uppercase tracking-wide text-slate-500">
-                          {view.mode === 'bidding' ? 'High bid' : 'Out of money: keep or give'}
+                          {view.mode === 'bidding' ? 'High bid' : view.mode === 'reveal' ? 'Leftovers' : 'Out of money: keep or give'}
                         </div>
                         {view.mode === 'bidding' && (
                           <div className="flex items-baseline gap-2">
