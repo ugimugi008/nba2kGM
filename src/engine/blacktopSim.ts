@@ -226,7 +226,11 @@ export function simulateBlacktop(
       make =
         0.56 + (sa.finishing - 80) * 0.0045 + (sa.vertical - 75) * 0.001 + (H(shooter) - H(defender)) * 0.005 - (rimProt - 75) * 0.003 + f.rimDelta + (isPutback ? 0.05 : 0);
     }
-    make += f.shotQualityDelta + chemDelta[off] + heat[shooter.id] * 0.02 + (passer ? 0.03 + (A(passer).passAccuracy - 75) * 0.0006 : -0.01);
+    make += f.shotQualityDelta + chemDelta[off] + heat[shooter.id] * 0.012 + (passer ? 0.03 + (A(passer).passAccuracy - 75) * 0.0006 : -0.01);
+    // Streetball pride: the team that's down plays harder, the team that's up gets loose.
+    const deficit = (off === 'A' ? scoreB - scoreA : scoreA - scoreB);
+    if (deficit > 2) make += Math.min(0.08, (deficit - 2) * 0.012);
+    else if (deficit < -4) make -= Math.min(0.04, (-deficit - 4) * 0.005);
     make -= tired(shooter) - tired(defender) * 0.6;
     make = Math.max(0.12, Math.min(0.85, make));
 

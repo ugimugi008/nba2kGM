@@ -33090,11 +33090,12 @@ var BLACKTOP_BUDGET = 20;
 var BLACKTOP_TEAM_SIZE = 5;
 var BLACKTOP_DECK_SIZE = BLACKTOP_TEAM_SIZE * 2;
 var otherSide = (s) => s === "A" ? "B" : "A";
-var ROLE = [72, 80];
-var STAR = [86, 99];
-var SUPER = [91, 99];
-var FLAT = [77, 82];
-var ANY = [70, 99];
+var BLACKTOP_MIN_OVR = 79;
+var ROLE = [79, 83];
+var STAR = [87, 99];
+var SUPER = [92, 99];
+var FLAT = [79, 82];
+var ANY = [79, 99];
 var POOL_WEIGHTS = [
   ["unicorn", 3],
   ["stars", 2],
@@ -33169,7 +33170,8 @@ function buildBlacktopDeck(seed, cards, forcedType) {
   };
   for (let i = 0; i < BLACKTOP_DECK_SIZE; i++) {
     const [lo, hi] = bands[i];
-    const inBand = (c, widen) => c.ovr >= lo - widen && c.ovr <= hi + widen;
+    const floor = (v) => Math.max(BLACKTOP_MIN_OVR, v);
+    const inBand = (c, widen) => c.ovr >= floor(lo - widen) && c.ovr <= hi + widen;
     let target = [lo, hi];
     if (poolType === "chaos") {
       const r = lo + Math.floor(rng() * (hi - lo + 1));
@@ -33177,9 +33179,9 @@ function buildBlacktopDeck(seed, cards, forcedType) {
     }
     let card = null;
     for (let widen = 0; widen <= 12 && !card; widen += 3) {
-      card = pickFrom(cards.filter((c) => c.pos === positions[i] && c.ovr >= target[0] - widen && c.ovr <= target[1] + widen)) ?? pickFrom(cards.filter((c) => inBand(c, widen)));
+      card = pickFrom(cards.filter((c) => c.pos === positions[i] && c.ovr >= floor(target[0] - widen) && c.ovr <= target[1] + widen)) ?? pickFrom(cards.filter((c) => inBand(c, widen)));
     }
-    if (!card) card = pickFrom(cards);
+    if (!card) card = pickFrom(cards.filter((c) => c.ovr >= BLACKTOP_MIN_OVR));
     if (!card) break;
     usedNames.add(card.name.toLowerCase());
     deck.push(card.id);

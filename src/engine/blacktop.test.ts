@@ -35,10 +35,11 @@ test('decks: 10 different players, and each pool type keeps its promise', () => 
       assert.equal(deck.length, 10);
       assert.equal(new Set(deck.map((id) => card(id).name)).size, 10, 'no player twice');
       const ovrs = deck.map((id) => card(id).ovr);
+      assert.ok(Math.min(...ovrs) >= 79, `nobody under 79: ${ovrs}`);
       if (t === 'unicorn') {
         assert.equal(ovrs.filter((o) => o >= 90).length, 1, `one star: ${ovrs}`);
       }
-      if (t === 'flat') assert.ok(ovrs.every((o) => o >= 74 && o <= 85), `around 80: ${ovrs}`);
+      if (t === 'flat') assert.ok(ovrs.every((o) => o >= 79 && o <= 85), `around 80: ${ovrs}`);
       if (t === 'stars') assert.ok(ovrs.every((o) => o >= 83), `stars: ${ovrs}`);
       if (t === 'frontLoaded') assert.ok(Math.min(...ovrs.slice(0, 5)) > Math.max(...ovrs.slice(5)), `front: ${ovrs}`);
       if (t === 'backLoaded') assert.ok(Math.min(...ovrs.slice(5)) > Math.max(...ovrs.slice(0, 5)), `back: ${ovrs}`);

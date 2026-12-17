@@ -36,13 +36,13 @@ export const otherSide = (s: Side): Side => (s === 'A' ? 'B' : 'A');
 export type BlacktopPoolType = 'unicorn' | 'stars' | 'split' | 'frontLoaded' | 'backLoaded' | 'flat' | 'chaos';
 
 export const POOL_TYPE_TEXT: Record<BlacktopPoolType, { name: string; detail: string }> = {
-  unicorn: { name: 'One Unicorn', detail: 'Nine role players and one superstar.' },
+  unicorn: { name: 'One Unicorn', detail: 'Nine solid players (around 80) and one superstar.' },
   stars: { name: 'All-Star Run', detail: 'Every card was a star.' },
-  split: { name: 'Half and Half', detail: 'Five stars and five role players, shuffled.' },
-  frontLoaded: { name: 'Front-Loaded', detail: 'The stars came first; the back half was role players.' },
-  backLoaded: { name: 'Saved the Best for Last', detail: 'Role players first; the stars came at the end.' },
+  split: { name: 'Half and Half', detail: 'Five stars and five around-80 players, shuffled.' },
+  frontLoaded: { name: 'Front-Loaded', detail: 'The stars came first; the back half was around 80.' },
+  backLoaded: { name: 'Saved the Best for Last', detail: 'Around-80 players first; the stars came at the end.' },
   flat: { name: 'Everybody Is 80', detail: 'No stars at all: every card was around 80.' },
-  chaos: { name: 'Chaos', detail: 'Anything goes: ratings all over the place.' },
+  chaos: { name: 'Chaos', detail: 'Anything from 79 to 99.' },
 };
 
 export type LotHow = 'bid' | 'kept' | 'given' | 'auto';
@@ -104,12 +104,15 @@ export function blacktopView(deal: BlacktopDeal): BlacktopView {
 // Building the deck
 // ---------------------------------------------------------------------------------------------
 
+/** Nobody in a Blacktop deck is under this. */
+export const BLACKTOP_MIN_OVR = 79;
+
 type Band = [number, number];
-const ROLE: Band = [72, 80];
-const STAR: Band = [86, 99];
-const SUPER: Band = [91, 99];
-const FLAT: Band = [77, 82];
-const ANY: Band = [70, 99];
+const ROLE: Band = [79, 83];
+const STAR: Band = [87, 99];
+const SUPER: Band = [92, 99];
+const FLAT: Band = [79, 82];
+const ANY: Band = [79, 99];
 
 const POOL_WEIGHTS: [BlacktopPoolType, number][] = [
   ['unicorn', 3],
@@ -190,7 +193,8 @@ export function buildBlacktopDeck(seed: number, cards: PlayerCard[], forcedType?
   };
   for (let i = 0; i < BLACKTOP_DECK_SIZE; i++) {
     const [lo, hi] = bands[i];
-    const inBand = (c: PlayerCard, widen: number) => c.ovr >= lo - widen && c.ovr <= hi + widen;
+    const floor = (v: number) => Math.max(BLACKTOP_MIN_OVR, v);
+    const inBand = (c: PlayerCard, widen: number) => c.ovr >= floor(lo - widen) && c.ovr <= hi + widen;
     // Chaos: pick a rating first so 70s and 90s are equally likely, not weighted by how many cards exist.
     let target: Band = [lo, hi];
     if (poolType === 'chaos') {
@@ -200,10 +204,10 @@ export function buildBlacktopDeck(seed: number, cards: PlayerCard[], forcedType?
     let card: PlayerCard | null = null;
     for (let widen = 0; widen <= 12 && !card; widen += 3) {
       card =
-        pickFrom(cards.filter((c) => c.pos === positions[i] && c.ovr >= target[0] - widen && c.ovr <= target[1] + widen)) ??
+        pickFrom(cards.filter((c) => c.pos === positions[i] && c.ovr >= floor(target[0] - widen) && c.ovr <= target[1] + widen)) ??
         pickFrom(cards.filter((c) => inBand(c, widen)));
     }
-    if (!card) card = pickFrom(cards);
+    if (!card) card = pickFrom(cards.filter((c) => c.ovr >= BLACKTOP_MIN_OVR));
     if (!card) break;
     usedNames.add(card.name.toLowerCase());
     deck.push(card.id);
