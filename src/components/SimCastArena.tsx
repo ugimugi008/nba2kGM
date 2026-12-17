@@ -209,9 +209,9 @@ export function SimCastArena({
       {/* Broadcast Scoreboard Header */}
       <section className="relative rounded-xl overflow-hidden border border-white/10 bg-[#131A26]">
         <img
-          src="/src/assets/images/arena_hardwood_court_1795580442635.jpg"
-          alt="SimCast Live Arena"
-          className="absolute inset-0 w-full h-full object-cover opacity-20"
+          src={isBlacktop ? '/streetball-court.jpg' : '/src/assets/images/arena_hardwood_court_1795580442635.jpg'}
+          alt={isBlacktop ? 'Outdoor streetball court at night' : 'SimCast Live Arena'}
+          className={`absolute inset-0 w-full h-full object-cover ${isBlacktop ? 'opacity-30' : 'opacity-20'}`}
         />
         <div className="relative p-5 md:p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
@@ -220,7 +220,7 @@ export function SimCastArena({
               <span aria-hidden="true">·</span>
               <span>
                 {isBlacktop
-                  ? 'Blacktop · first to 50 · 1s and 2s · win by 2'
+                  ? 'Streetball · first to 50 · 1s and 2s · win by 2'
                   : seriesMode === 'bo7'
                     ? `Game ${gameNumber} (Best of 7 · ${projectedWinsA}–${projectedWinsB})`
                     : 'Single Matchup · Neutral Court'}

@@ -248,7 +248,7 @@ export function ArenaLobby({
                 >
                   {activeRoom.guestUid
                     ? draftMode === 'blacktop'
-                      ? 'Start the Blacktop Auction'
+                      ? 'Start the Auction'
                       : draftMode === 'briefcase'
                         ? 'Start Briefcase'
                       : 'Start 13-Man Draft'
@@ -362,7 +362,7 @@ export function ArenaLobby({
                 }`}
               >
                 <Gavel className="w-3.5 h-3.5" />
-                <span>Blacktop</span>
+                <span>Auction</span>
               </button>
               <button
                 type="button"
@@ -552,7 +552,7 @@ export function ArenaLobby({
               times: pick another case, read its hint, keep yours or switch. The case you give up opens. After the third
               call your case opens: that player is yours. Rounds alternate, five players each.
             </div>
-            <div>Then streetball, Blacktop rules: first to 50 by 1s and 2s, win by 2. Single game.</div>
+            <div>Then streetball rules: first to 50 by 1s and 2s, win by 2. Single game.</div>
           </div>
         )}
 
@@ -561,7 +561,7 @@ export function ArenaLobby({
             data-testid="blacktop-rules"
             className="bg-[#0B0F17] border border-amber-500/40 rounded-lg px-4 py-3 text-xs text-slate-300 space-y-1"
           >
-            <div className="font-semibold text-amber-300">Blacktop ($20 auction, 5 on 5 to 50)</div>
+            <div className="font-semibold text-amber-300">Auction ($20 blind bidding, 5 on 5 to 50)</div>
             <div>
               Ten players come up one at a time from a hidden deck. You never know what&apos;s next: maybe one superstar
               among role players, maybe all stars, maybe everybody is 80. You each have $20. Whoever&apos;s turn it is opens

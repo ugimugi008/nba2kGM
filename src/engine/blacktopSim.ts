@@ -146,7 +146,7 @@ export function simulateBlacktop(
     });
   };
 
-  emit('NEUTRAL', 'quarter', 'Blacktop: first to 50', `1s and 2s, win by 2, loser's ball. Chemistry ${chemistryA.chemistryScore} vs ${chemistryB.chemistryScore}.`);
+  emit('NEUTRAL', 'quarter', 'Streetball: first to 50', `1s and 2s, win by 2, loser's ball. Chemistry ${chemistryA.chemistryScore} vs ${chemistryB.chemistryScore}.`);
 
   // Check for the ball: a coin flip.
   let ball: Side = rng() < 0.5 ? 'A' : 'B';

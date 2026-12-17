@@ -617,7 +617,7 @@ export function BlacktopAuctionRoom({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-amber-300 text-xs font-semibold uppercase tracking-wide">
-            <Gavel className="w-4 h-4" /> Blacktop auction
+            <Gavel className="w-4 h-4" /> Auction
           </div>
           <div className="flex items-center gap-4">
             <h1 className="font-display text-2xl font-bold text-white tabular-nums">
