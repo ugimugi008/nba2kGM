@@ -21,6 +21,16 @@ import {
 } from './engine/blacktop';
 import { blacktopLineup, simulateBlacktop } from './engine/blacktopSim';
 import { BlacktopAuctionRoom } from './components/BlacktopAuctionRoom';
+import { BriefcaseRoom } from './components/BriefcaseRoom';
+import {
+  applyBriefcaseAction,
+  briefcaseActor,
+  briefcaseView,
+  cpuBriefcaseAction,
+  dealBriefcase,
+  type BriefcaseAction,
+} from './engine/briefcase';
+import { loadBriefcaseData } from './engine/briefcaseData';
 import type { HalftimeConfig } from './components/HalftimePanel';
 import {
   getMaxOvrCap,
@@ -439,6 +449,7 @@ export default function App() {
   useEffect(() => {
     if ((wantedBlindMode === 'darkroom' || wantedBlindMode === 'sniper') && !seasonStatsMod) void loadSeasonStats();
     if (wantedBlindMode === 'rookie' && !rookieStatsMod) void loadRookieStats();
+    if (wantedBlindMode === 'briefcase') void loadBriefcaseData().catch(() => undefined);
   }, [wantedBlindMode, seasonStatsMod, rookieStatsMod, loadSeasonStats, loadRookieStats]);
   const isPracticeMode = Boolean(practiceRoom && !partyRoom);
   const mySide: 'A' | 'B' =
@@ -477,10 +488,19 @@ export default function App() {
     clearParty();
     setRoomError(null);
     const isDarkroom = isDarkroomMode(draftMode);
-    const isBlacktop = draftMode === 'blacktop';
+    const isBriefcase = draftMode === 'briefcase';
+    const isBlacktop = draftMode === 'blacktop' || isBriefcase;
     const poolIds = draftMode === 'open' ? buildDraftPoolIds() : [];
     const order = isDarkroom ? darkroomDraftOrder() : isBlacktop ? [] : generateAlternatingDraftOrder('A', 26);
     const blacktopSeed = Math.floor(Math.random() * 4_000_000_000) + 1;
+    if (isBriefcase) {
+      try {
+        await loadBriefcaseData();
+      } catch {
+        setRoomError('Could not load Briefcase. Check your connection and try again.');
+        return;
+      }
+    }
     let darkroom: RoomState['darkroom'];
     if (isDarkroom) {
       const seed = Math.floor(Math.random() * 4_000_000_000) + 1;
@@ -512,7 +532,8 @@ export default function App() {
       poolIds,
       draftOrder: order,
       darkroom,
-      ...(isBlacktop ? { blacktop: dealBlacktop(blacktopSeed, BASE_PLAYERS), blacktopCpuStyle: cpuStyleOf(blacktopSeed) } : {}),
+      ...(isBlacktop && !isBriefcase ? { blacktop: dealBlacktop(blacktopSeed, BASE_PLAYERS), blacktopCpuStyle: cpuStyleOf(blacktopSeed) } : {}),
+      ...(isBriefcase ? { briefcase: dealBriefcase(blacktopSeed, BASE_PLAYERS) } : {}),
       pickIndex: 0,
       spinState: { ...INITIAL_SPIN_STATE },
       teamARoster: [],
@@ -537,6 +558,25 @@ export default function App() {
       void handleStartPracticeDraft();
     }
   }, [urlParams, practiceRoom, partyRoom, handleStartPracticeDraft]);
+
+  // Solo Briefcase: the computer GM picks cases and keeps or switches in its rounds.
+  useEffect(() => {
+    if (!practiceRoom || practiceRoom.status !== 'drafting' || practiceRoom.draftMode !== 'briefcase' || !practiceRoom.briefcase) return;
+    const deal = practiceRoom.briefcase;
+    if (briefcaseActor(deal) !== 'B') return;
+    const t = window.setTimeout(
+      () => {
+        const action = cpuBriefcaseAction(deal, 'B', Math.random);
+        if (!action) return;
+        const res = applyBriefcaseAction(deal, 'B', action, BASE_PLAYERS, cardById);
+        if ('error' in res) return;
+        setPracticeRoom((prev) => (prev && prev.briefcase === deal ? { ...prev, briefcase: res.deal } : prev));
+      },
+      // Wait out the "case opens" moment after a keep/switch; think a little before deciding.
+      deal.phase === 'challenge' && deal.duels > 0 ? 2600 : deal.phase === 'decide' ? 1800 : 1200
+    );
+    return () => window.clearTimeout(t);
+  }, [practiceRoom, cardById]);
 
   // Solo Blacktop: the computer GM bids (or keeps / gives) when it's its move.
   useEffect(() => {
@@ -961,13 +1001,37 @@ export default function App() {
     );
   };
 
-  // Blacktop: teams are set; tip off (solo) or say you're ready (party: both).
-  const handleBlacktopStart = async () => {
-    if (!activeSession || activeSession.draftMode !== 'blacktop' || activeSession.status !== 'drafting') return;
+  // Briefcase: pick a case / keep / switch / next round.
+  const handleBriefcaseAction = async (action: BriefcaseAction) => {
+    if (!activeSession || activeSession.status !== 'drafting' || activeSession.draftMode !== 'briefcase') return;
     if (isPracticeMode) {
       setPracticeRoom((prev) => {
-        if (!prev || prev.status !== 'drafting' || !prev.blacktop || prev.blacktop.mode !== 'done') return prev;
-        const { A, B } = prev.blacktop.rosters;
+        if (!prev?.briefcase) return prev;
+        const res = applyBriefcaseAction(prev.briefcase, 'A', action, BASE_PLAYERS, cardById);
+        if ('error' in res) return prev;
+        return { ...prev, briefcase: res.deal };
+      });
+      return;
+    }
+    if (!partyRoom?.briefcaseView) return;
+    await sendPartyAction(
+      partyRoom.id,
+      'briefcase',
+      { action, expectedStep: partyRoom.briefcaseView.step },
+      'Unable to send your move.'
+    );
+  };
+
+  // Blacktop / Briefcase: teams are set; tip off (solo) or say you're ready (party: both).
+  const handleBlacktopStart = async () => {
+    if (!activeSession || (activeSession.draftMode !== 'blacktop' && activeSession.draftMode !== 'briefcase') || activeSession.status !== 'drafting') return;
+    if (isPracticeMode) {
+      setPracticeRoom((prev) => {
+        if (!prev || prev.status !== 'drafting') return prev;
+        const rosters =
+          prev.blacktop?.mode === 'done' ? prev.blacktop.rosters : prev.briefcase?.phase === 'done' ? prev.briefcase.rosters : null;
+        if (!rosters) return prev;
+        const { A, B } = rosters;
         return {
           ...prev,
           status: 'simulating',
@@ -1245,7 +1309,7 @@ export default function App() {
     if (!activeSession || activeSession.status !== 'simulating' || !activeSession.simSeed) {
       return null;
     }
-    if (activeSession.draftMode === 'blacktop') {
+    if (activeSession.draftMode === 'blacktop' || activeSession.draftMode === 'briefcase') {
       return simulateBlacktop(activeSession.teamARoster, activeSession.teamBRoster, playersMap, activeSession.simSeed);
     }
     return simulateMatchup(
@@ -1283,7 +1347,7 @@ export default function App() {
   // Halftime adjustments: the game pauses after the 2nd quarter; the second half is re-simulated
   // with the new plans (the first half is identical, it uses the same seed and the same plans).
   const halftimeConfig = useMemo<HalftimeConfig | null>(() => {
-    if (!activeSession || activeSession.status !== 'simulating' || activeSession.draftMode === 'blacktop') return null;
+    if (!activeSession || activeSession.status !== 'simulating' || activeSession.draftMode === 'blacktop' || activeSession.draftMode === 'briefcase') return null;
     const myLineup = mySide === 'A' ? activeSession.teamALineup : activeSession.teamBLineup;
     const theirLineup = mySide === 'A' ? activeSession.teamBLineup : activeSession.teamALineup;
     if (myLineup.starters.length !== 5 || theirLineup.starters.length !== 5) return null;
@@ -1354,7 +1418,7 @@ export default function App() {
 
   // Solo: play again with the same two teams.
   const handleRunItBackSolo = () => {
-    if (practiceRoom?.draftMode === 'blacktop') {
+    if (practiceRoom?.draftMode === 'blacktop' || practiceRoom?.draftMode === 'briefcase') {
       // Same two teams, a new game to 50 (no lineup step on the blacktop).
       setPracticeRoom((prev) =>
         prev
@@ -1703,6 +1767,27 @@ export default function App() {
           onRevealRemaining={() => handleDarkroomStep('reveal')}
           onNextRound={() => handleDarkroomStep('next')}
           onAutoDraftRemaining={isPracticeMode ? handleAutoDraftRemaining : undefined}
+          onInspectPlayer={setInspectedPlayer}
+        />
+      )}
+
+      {activeView === 'draft' && activeSession && activeSession.draftMode === 'briefcase' && (activeSession.briefcaseView || activeSession.briefcase) && (
+        <BriefcaseRoom
+          view={activeSession.briefcaseView ?? briefcaseView(activeSession.briefcase!)}
+          playersMap={playersMap}
+          mySide={mySide}
+          myName={isPracticeMode ? 'You' : (mySide === 'A' ? activeSession.hostName : activeSession.guestName) || 'You'}
+          opponentName={isPracticeMode ? 'CPU GM' : (mySide === 'A' ? activeSession.guestName : activeSession.hostName) || 'Opponent'}
+          onAction={(a) => void handleBriefcaseAction(a)}
+          onStart={() => void handleBlacktopStart()}
+          ready={
+            isPracticeMode
+              ? null
+              : {
+                  me: Boolean(activeSession.blacktopReady?.[mySide]),
+                  opponent: Boolean(activeSession.blacktopReady?.[mySide === 'A' ? 'B' : 'A']),
+                }
+          }
           onInspectPlayer={setInspectedPlayer}
         />
       )}

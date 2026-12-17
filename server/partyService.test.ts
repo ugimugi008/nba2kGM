@@ -583,3 +583,38 @@ test('blacktop party: the deck stays hidden, moves are checked, the game starts 
   assert.notEqual(room.simSeed, seed);
   assert.equal(room.teamARoster.length, 5);
 });
+
+test('briefcase party: case contents stay on the server, moves are checked, both ready to tip off', async () => {
+  const { applyStart, applyJoin, applyBriefcase, applyBlacktopReady, buildNewRoom, roomForClient } = await import('./partyLogic.js');
+  const { briefcaseActor, cpuBriefcaseAction } = await import('../src/engine/briefcase.js');
+  const room = buildNewRoom('BRFCSE', { hostToken: 'host-1', hostName: 'Host' }) as RoomState;
+  applyJoin(room, 'guest-1', 'Guest');
+  assert.deepEqual(applyStart(room, 'host-1', { draftMode: 'briefcase' } as never), {});
+  assert.equal(room.seriesMode, 'single');
+  assert.ok(room.briefcase && room.briefcase.cases.length === 12);
+  const client = roomForClient(room);
+  assert.equal(client.briefcase, undefined, 'the cases never leave the server');
+  assert.ok(client.briefcaseView!.cases.every((c) => c.cardId === null && c.hint === null));
+  const tokenOf = (s: 'A' | 'B') => (s === 'A' ? 'host-1' : 'guest-1');
+  const owner = briefcaseActor(room.briefcase!)!;
+  const other = owner === 'A' ? 'B' : 'A';
+  assert.equal(applyBriefcase(room, tokenOf(other), { kind: 'pick', index: 0 }, 0).status, 400, 'not your round');
+  assert.deepEqual(applyBriefcase(room, tokenOf(owner), { kind: 'pick', index: 0 }, 5), { changed: false }, 'stale step');
+  assert.equal(applyBriefcase(room, 'stranger', { kind: 'pick', index: 0 }, 0).status, 403);
+  assert.equal(applyBriefcase(room, tokenOf(owner), { kind: 'pick', index: 99 }, 0).status, 400);
+  let guard = 0;
+  while (room.briefcase!.phase !== 'done' && guard++ < 400) {
+    const d: NonNullable<RoomState['briefcase']> = room.briefcase!;
+    const who: 'A' | 'B' = d.phase === 'won' ? 'A' : briefcaseActor(d)!;
+    const action: unknown = d.phase === 'won' ? { kind: 'next' } : cpuBriefcaseAction(d, who, Math.random)!;
+    assert.deepEqual(applyBriefcase(room, tokenOf(who), action, d.step), {});
+  }
+  assert.equal(room.briefcase!.phase, 'done');
+  assert.equal(room.teamARoster.length, 5);
+  assert.equal(room.teamBRoster.length, 5);
+  assert.equal(room.status, 'drafting');
+  assert.deepEqual(applyBlacktopReady(room, 'host-1'), {});
+  assert.deepEqual(applyBlacktopReady(room, 'guest-1'), {});
+  assert.equal(room.status, 'simulating');
+  assert.equal(room.teamALineup.starters.length, 5);
+});

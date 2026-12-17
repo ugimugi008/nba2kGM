@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AVAILABLE_2K_YEARS } from '../data/players';
 import { DraftMode, RoomState, SeriesMode } from '../types/game';
-import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff, Crosshair, Gavel } from 'lucide-react';
+import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff, Crosshair, Gavel, Briefcase } from 'lucide-react';
 
 interface ArenaLobbyProps {
   playerToken: string;
@@ -249,6 +249,8 @@ export function ArenaLobby({
                   {activeRoom.guestUid
                     ? draftMode === 'blacktop'
                       ? 'Start the Blacktop Auction'
+                      : draftMode === 'briefcase'
+                        ? 'Start Briefcase'
                       : 'Start 13-Man Draft'
                     : 'Waiting for Friend to Join Party Code...'}
                 </button>
@@ -362,9 +364,22 @@ export function ArenaLobby({
                 <Gavel className="w-3.5 h-3.5" />
                 <span>Blacktop</span>
               </button>
+              <button
+                type="button"
+                onClick={() => onChangeDraftMode('briefcase')}
+                data-testid="mode-briefcase"
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+                  draftMode === 'briefcase'
+                    ? 'bg-yellow-400 text-[#10306f]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                <span>Briefcase</span>
+              </button>
             </div>
 
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && (
+            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
             <>
             {/* Spiral Mode ON / OFF */}
             <button
@@ -414,7 +429,7 @@ export function ArenaLobby({
             )}
 
             {/* Historic Toggle ON / OFF (Darkroom always uses every card) */}
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && (
+            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
             <button
               type="button"
               role="switch"
@@ -450,7 +465,7 @@ export function ArenaLobby({
             )}
 
             {/* Series Format (Blacktop is always one game to 50) */}
-            <div className={`flex items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg ${draftMode === 'blacktop' ? 'hidden' : ''}`}>
+            <div className={`flex items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg ${draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
               <button
                 type="button"
                 onClick={() => onChangeSeriesMode('single')}
@@ -525,6 +540,22 @@ export function ArenaLobby({
           </div>
         )}
 
+        {draftMode === 'briefcase' && (
+          <div
+            data-testid="briefcase-rules"
+            className="bg-[#0B0F17] border border-yellow-400/40 rounded-lg px-4 py-3 text-xs text-slate-300 space-y-1"
+          >
+            <div className="font-semibold text-yellow-300">Briefcase (12 cases, 5 on 5 to 50)</div>
+            <div>
+              Each round, twelve cases each hide one player: superstars, role players and busts. Pick your case and see its
+              hint (&quot;Drafted ahead of James Harden&quot;, &quot;Olympic gold medalist&quot;, &quot;First name starts with S&quot;…). Then three
+              times: pick another case, read its hint, keep yours or switch. The case you give up opens. After the third
+              call your case opens: that player is yours. Rounds alternate, five players each.
+            </div>
+            <div>Then streetball, Blacktop rules: first to 50 by 1s and 2s, win by 2. Single game.</div>
+          </div>
+        )}
+
         {draftMode === 'blacktop' && (
           <div
             data-testid="blacktop-rules"
@@ -577,7 +608,7 @@ export function ArenaLobby({
         )}
 
         {/* 2K9, 2K12 - 2K27 Year Chips */}
-        <div className={`space-y-2.5 ${draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' || draftMode === 'blacktop' ? 'hidden' : ''}`}>
+        <div className={`space-y-2.5 ${draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' || draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
               Active 2K Editions ({selectedYears.length} of {AVAILABLE_2K_YEARS.length} selected)

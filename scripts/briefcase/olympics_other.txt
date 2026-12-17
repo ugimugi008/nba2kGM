@@ -1,0 +1,5 @@
+# Non-US Olympic gold medalists among our players (US golds come from Team USA jerseys on B-Ref)
+1988|sabonar01|Soviet Union
+1988|marcisa01|Soviet Union
+2004|ginobma01|Argentina
+2004|scolalu01|Argentina

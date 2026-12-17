@@ -27,6 +27,8 @@ import {
   type DarkroomDeal,
 } from '../src/engine/darkroom.js';
 import { applyBlacktopAction, blacktopLineup, blacktopView, dealBlacktop, type BlacktopAction } from '../src/engine/blacktop.js';
+import { applyBriefcaseAction, briefcaseView, dealBriefcase, type BriefcaseAction } from '../src/engine/briefcase.js';
+import '../src/engine/briefcaseDataStatic.js';
 import { getSeasonStats } from '../src/data/seasonStats.js';
 import { getRookieLine, rookiePoolSource } from '../src/data/rookieStats.js';
 
@@ -94,7 +96,9 @@ function parseDraftMode(raw: unknown): DraftMode {
           ? 'sniper'
           : raw === 'blacktop'
             ? 'blacktop'
-            : 'spin';
+            : raw === 'briefcase'
+              ? 'briefcase'
+              : 'spin';
 }
 
 function randomSeed(): number {
@@ -121,6 +125,11 @@ export function roomForClient(room: RoomState): RoomState {
     // Blacktop: the cards still to come stay on the server.
     const { blacktop, ...rest } = out;
     out = { ...rest, blacktopView: blacktopView(blacktop) };
+  }
+  if (out.briefcase) {
+    // Briefcase: what's in the closed cases stays on the server.
+    const { briefcase, ...rest } = out;
+    out = { ...rest, briefcaseView: briefcaseView(briefcase) };
   }
   return out;
 }
@@ -291,7 +300,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   const draftOrder = Array.isArray(payload.draftOrder)
     ? payload.draftOrder.filter((s) => s === 'A' || s === 'B').slice(0, MAX_ROSTER * 2)
     : [];
-  if (draftOrder.length === 0 && payload.draftMode !== 'blacktop') {
+  if (draftOrder.length === 0 && payload.draftMode !== 'blacktop' && payload.draftMode !== 'briefcase') {
     return { error: 'Draft order is missing.', status: 400 };
   }
 
@@ -311,6 +320,19 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   delete room.darkroomView;
   delete room.blacktop;
   delete room.blacktopView;
+  delete room.briefcase;
+  delete room.briefcaseView;
+  room.blacktopReady = null;
+  if (room.draftMode === 'briefcase') {
+    // Briefcase: 10 rounds of 12 cases, then one game to 50. No series, Spiral or Ceiling.
+    room.spiralMode = false;
+    room.ceiling80Mode = false;
+    room.ceiling85Mode = false;
+    room.seriesMode = 'single';
+    room.poolIds = [];
+    room.draftOrder = [];
+    room.briefcase = dealBriefcase(randomSeed(), BASE_PLAYERS);
+  }
   if (room.draftMode === 'blacktop') {
     // Blacktop: a $20 auction for 5-man teams, then one game to 50. No series, Spiral or Ceiling.
     room.spiralMode = false;
@@ -464,12 +486,12 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
 
 /** Puts a finished Blacktop auction on the court: rosters set, straight to the game (no lineup step). */
 function startBlacktopGame(room: RoomState) {
-  const deal = room.blacktop!;
+  const rosters = (room.draftMode === 'briefcase' ? room.briefcase?.rosters : room.blacktop?.rosters) ?? { A: room.teamARoster, B: room.teamBRoster };
   const card = (id: string) => CARD_BY_ID.get(id);
-  room.teamARoster = [...deal.rosters.A];
-  room.teamBRoster = [...deal.rosters.B];
-  room.teamALineup = blacktopLineup(deal.rosters.A, card);
-  room.teamBLineup = blacktopLineup(deal.rosters.B, card);
+  room.teamARoster = [...rosters.A];
+  room.teamBRoster = [...rosters.B];
+  room.teamALineup = blacktopLineup(rosters.A, card);
+  room.teamBLineup = blacktopLineup(rosters.B, card);
   room.status = 'simulating';
   room.gameNumber = 1;
   room.simSeed = Math.floor(Math.random() * 900_000_000) + 100_000;
@@ -518,12 +540,45 @@ export function applyBlacktop(room: RoomState, token: string, rawAction: unknown
   return {};
 }
 
+function cleanBriefcaseAction(raw: unknown): BriefcaseAction | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const a = raw as { kind?: unknown; index?: unknown };
+  if (a.kind === 'keep' || a.kind === 'switch' || a.kind === 'next') return { kind: a.kind };
+  if (a.kind === 'pick') {
+    const index = Number(a.index);
+    return Number.isInteger(index) && index >= 0 && index < 12 ? { kind: 'pick', index } : null;
+  }
+  return null;
+}
+
+/** Briefcase move: pick a case, keep, switch, or start the next round. `expectedStep` guards against stale taps. */
+export function applyBriefcase(room: RoomState, token: string, rawAction: unknown, expectedStep: number): ActionResult {
+  if (!isMember(room, token)) {
+    return { error: 'You are not part of this party room.', status: 403 };
+  }
+  if (room.status !== 'drafting' || room.draftMode !== 'briefcase' || !room.briefcase) return { changed: false };
+  const deal = room.briefcase;
+  if (deal.step !== expectedStep) return { changed: false };
+  const action = cleanBriefcaseAction(rawAction);
+  if (!action) return { error: 'Unknown move.', status: 400 };
+  const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
+  const result = applyBriefcaseAction(deal, side, action, BASE_PLAYERS, (id) => CARD_BY_ID.get(id));
+  if ('error' in result) return { error: result.error, status: 400 };
+  room.briefcase = result.deal;
+  room.teamARoster = [...result.deal.rosters.A];
+  room.teamBRoster = [...result.deal.rosters.B];
+  if (result.deal.phase === 'done') room.blacktopReady = { A: false, B: false };
+  return {};
+}
+
 /** Blacktop: "Ready" after the auction; the game starts when both are ready. */
 export function applyBlacktopReady(room: RoomState, token: string): ActionResult {
   if (!isMember(room, token)) {
     return { error: 'You are not part of this party room.', status: 403 };
   }
-  if (room.status !== 'drafting' || room.draftMode !== 'blacktop' || room.blacktop?.mode !== 'done') {
+  const finished =
+    (room.draftMode === 'blacktop' && room.blacktop?.mode === 'done') || (room.draftMode === 'briefcase' && room.briefcase?.phase === 'done');
+  if (room.status !== 'drafting' || !finished) {
     return { changed: false };
   }
   const side: 'A' | 'B' = token === room.hostUid ? 'A' : 'B';
@@ -729,7 +784,7 @@ export function applyRematch(
   room.gameNumber = 1;
   room.simSeed = 0;
   resetPlayback(room);
-  if (agreed === 'same' && room.draftMode === 'blacktop' && room.blacktop) {
+  if (agreed === 'same' && ((room.draftMode === 'blacktop' && room.blacktop) || (room.draftMode === 'briefcase' && room.briefcase))) {
     // Same two teams, a new game to 50 (no lineup step on the blacktop).
     startBlacktopGame(room);
   } else if (agreed === 'same') {
@@ -751,6 +806,8 @@ export function applyRematch(
     delete room.darkroomView;
     delete room.blacktop;
     delete room.blacktopView;
+    delete room.briefcase;
+    delete room.briefcaseView;
     room.blacktopReady = null;
   }
   return {};

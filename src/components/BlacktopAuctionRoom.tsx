@@ -85,7 +85,7 @@ function Kbd({ children }: { children: string }) {
   );
 }
 
-function fitNotes(cards: PlayerCard[]): { label: string; good: boolean }[] {
+export function fitNotes(cards: PlayerCard[]): { label: string; good: boolean }[] {
   if (cards.length === 0) return [];
   const fit = computeUnitFit(cards.map((card) => ({ card, a: attributesOf(card).values })));
   return [

@@ -1,5 +1,6 @@
 import type { DarkroomDeal, DarkroomView } from '../engine/darkroom';
 import type { BlacktopDeal, BlacktopView } from '../engine/blacktop';
+import type { BriefcaseDeal, BriefcaseView } from '../engine/briefcase';
 
 export type Position = 'PG' | 'SG' | 'SF' | 'PF' | 'C';
 
@@ -191,7 +192,7 @@ export const MAX_OPEN_POOL_SIZE = 2500;
 /** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
 /** 'sniper' = Season Sniper: the Darkroom flow, but cards show name + season only (no rating, no stats). */
 /** 'blacktop' = Blacktop: a blind $20 auction for 5-man teams, then streetball to 50. */
-export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie' | 'sniper' | 'blacktop';
+export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie' | 'sniper' | 'blacktop' | 'briefcase';
 export type SimSpeed = 1 | 4 | 16;
 export type RematchChoice = 'same' | 'redraft';
 
@@ -276,6 +277,10 @@ export interface RoomState {
   blacktopView?: BlacktopView;
   /** Blacktop: after the auction, who has pressed "Ready" to tip off. */
   blacktopReady?: { A: boolean; B: boolean } | null;
+  /** Briefcase: the full deal (case contents included). Kept on the server (party) or locally (solo). */
+  briefcase?: BriefcaseDeal;
+  /** Briefcase as a client may see it (closed cases carry no player). Sent by the server. */
+  briefcaseView?: BriefcaseView;
   /** Solo Blacktop: how the computer bids. */
   blacktopCpuStyle?: 'aggressive' | 'balanced' | 'saver';
 }
