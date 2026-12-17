@@ -4,7 +4,19 @@ import { PlayerCard, Position } from '../types/game';
 import { canPlayPosition, formatPlayerPositions } from '../data/positions';
 import { getPlayerFtPct } from '../data/freeThrows';
 import { normalizePlayerName } from '../engine/spinDraft';
-import { canDraftInSpiral, getSpiralTierProgress } from '../engine/spiralDraft';
+import { canDraftInSpiral, getSpiralTierProgress, type SpiralTierBucket } from '../engine/spiralDraft';
+
+const HIDE_BLOCKED_KEY = '2kcourt.hideSpiralFull';
+
+/** The rating band each Spiral tier chip stands for. */
+const TIER_BANDS: Record<SpiralTierBucket['id'], [number, number]> = {
+  t95: [95, 99],
+  t94: [90, 94],
+  t89: [86, 89],
+  t85: [80, 85],
+  t79: [0, 79],
+};
+const inTierBand = (ovr: number, id: SpiralTierBucket['id']) => ovr >= TIER_BANDS[id][0] && ovr <= TIER_BANDS[id][1];
 import { PlayerAvatar } from './PlayerAvatar';
 import { HeightTag } from './HeightTag';
 import { Search, Sparkles, Zap, Info } from 'lucide-react';
@@ -57,7 +69,26 @@ export function DraftRoom({
   const [activeTabMobile, setActiveTabMobile] = useState<'POOL' | 'ROSTERS'>('POOL');
   // The full pool can hold 1,600+ cards; render the best ones first and page in more on request.
   const [visibleCount, setVisibleCount] = useState(POOL_PAGE_SIZE);
-  useEffect(() => setVisibleCount(POOL_PAGE_SIZE), [posFilter, eraFilter, searchQuery, sortBy]);
+  // Spiral: hide players whose tier is already full for you (on by default, remembered).
+  const [hideBlocked, setHideBlocked] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(HIDE_BLOCKED_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const toggleHideBlocked = () =>
+    setHideBlocked((v) => {
+      try {
+        window.localStorage.setItem(HIDE_BLOCKED_KEY, v ? '0' : '1');
+      } catch {
+        /* storage unavailable */
+      }
+      return !v;
+    });
+  // Spiral: show only one rating band (click a tier chip).
+  const [tierFilter, setTierFilter] = useState<SpiralTierBucket['id'] | null>(null);
+  useEffect(() => setVisibleCount(POOL_PAGE_SIZE), [posFilter, eraFilter, searchQuery, sortBy, hideBlocked, tierFilter]);
 
   const currentTurn = draftOrder[pickIndex] ?? null;
   const isMyTurn = currentTurn === mySide;
@@ -85,7 +116,7 @@ export function DraftRoom({
     [myRosterOvrs]
   );
 
-  const availablePlayers = useMemo(() => {
+  const filteredPlayers = useMemo(() => {
     return poolPlayers
       .filter((p) => !pickedSet.has(p.id))
       .filter((p) => !allDraftedPlayerNames.has(normalizePlayerName(p.name)))
@@ -105,8 +136,15 @@ export function DraftRoom({
           p.teamAbbr.toLowerCase().includes(q)
         );
       })
+      .filter((p) => (spiralMode && tierFilter ? inTierBand(p.ovr, tierFilter) : true))
       .sort((a, b) => b[sortBy] - a[sortBy] || b.ovr - a.ovr);
-  }, [poolPlayers, pickedSet, allDraftedPlayerNames, maxOvrCap, posFilter, eraFilter, searchQuery, sortBy]);
+  }, [poolPlayers, pickedSet, allDraftedPlayerNames, maxOvrCap, posFilter, eraFilter, searchQuery, sortBy, spiralMode, tierFilter]);
+
+  const availablePlayers = useMemo(
+    () => (spiralMode && hideBlocked ? filteredPlayers.filter((p) => canDraftInSpiral(myRosterOvrs, p.ovr)) : filteredPlayers),
+    [filteredPlayers, spiralMode, hideBlocked, myRosterOvrs]
+  );
+  const hiddenCount = filteredPlayers.length - availablePlayers.length;
 
   const roundNum = Math.floor(pickIndex / 2) + 1;
 
@@ -168,24 +206,49 @@ export function DraftRoom({
         >
           <span className="text-xs font-semibold text-emerald-300">
             Your Spiral Slots Remaining:
+            <span className="block text-[10px] font-normal text-slate-500">Click a tier to show only that rating range</span>
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {spiralProgress.map((tier) => {
               const full = tier.used >= tier.capacity;
+              const active = tierFilter === tier.id;
               return (
-                <div
+                <button
                   key={tier.id}
-                  className={`px-2.5 py-1 rounded-md border font-mono text-xs tabular-nums ${
-                    full
-                      ? 'bg-[#0B0F17] border-white/10 text-slate-500'
-                      : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                  type="button"
+                  data-testid={`spiral-tier-${tier.id}`}
+                  aria-pressed={active}
+                  onClick={() => setTierFilter(active ? null : tier.id)}
+                  title={`Show only ${TIER_BANDS[tier.id][0] === 0 ? '79 and under' : `${TIER_BANDS[tier.id][0]}–${TIER_BANDS[tier.id][1]}`}`}
+                  className={`px-2.5 py-1 rounded-md border font-mono text-xs tabular-nums transition-colors ${
+                    active
+                      ? 'bg-emerald-600 border-emerald-400 text-white'
+                      : full
+                        ? 'bg-[#0B0F17] border-white/10 text-slate-500 hover:border-white/25'
+                        : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200 hover:bg-emerald-900/50'
                   }`}
                 >
                   {tier.label}: {tier.used}/{tier.capacity}
-                </div>
+                  {full && ' full'}
+                </button>
               );
             })}
           </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hideBlocked}
+            data-testid="spiral-hide-toggle"
+            onClick={toggleHideBlocked}
+            className="flex items-center gap-2 min-h-[40px] px-3 rounded-lg border border-white/10 bg-[#0B0F17] hover:border-white/25 text-xs font-semibold text-white"
+          >
+            <span className={`relative inline-block w-9 h-5 rounded-full transition-colors ${hideBlocked ? 'bg-emerald-500' : 'bg-white/20'}`}>
+              <span
+                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${hideBlocked ? 'left-[18px]' : 'left-0.5'}`}
+              />
+            </span>
+            Hide players in full tiers
+          </button>
         </section>
       )}
 
@@ -312,6 +375,27 @@ export function DraftRoom({
               )}
             </div>
           </div>
+
+          {spiralMode && (hiddenCount > 0 || tierFilter) && (
+            <div data-testid="spiral-hidden-note" className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 px-1">
+              <span>
+                {hiddenCount > 0 && `${hiddenCount} player${hiddenCount === 1 ? '' : 's'} hidden: their Spiral tier is full for you.`}
+                {tierFilter && ` Showing only ${TIER_BANDS[tierFilter][0] === 0 ? '79 and under' : `${TIER_BANDS[tierFilter][0]}–${TIER_BANDS[tierFilter][1]}`}.`}
+              </span>
+              <span className="flex gap-3">
+                {tierFilter && (
+                  <button type="button" onClick={() => setTierFilter(null)} className="text-emerald-300 hover:underline">
+                    All tiers
+                  </button>
+                )}
+                {hiddenCount > 0 && (
+                  <button type="button" onClick={toggleHideBlocked} className="text-emerald-300 hover:underline">
+                    Show them
+                  </button>
+                )}
+              </span>
+            </div>
+          )}
 
           {/* Draft Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[680px] overflow-y-auto pr-1">
