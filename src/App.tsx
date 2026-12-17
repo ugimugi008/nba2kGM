@@ -551,7 +551,7 @@ export default function App() {
       if ('error' in res) return;
       setPracticeRoom((prev) => (prev && prev.blacktop === deal ? { ...prev, blacktop: res.deal } : prev));
       // A fresh card waits for the SOLD animation of the last one to finish.
-    }, deal.revealed ? 1500 : deal.bids.length <= 1 && deal.history.length > 0 ? 2300 : deal.history.length === 0 && deal.bids.length <= 1 ? 1400 : 1000);
+    }, deal.bids.length <= 1 && deal.history.length > 0 ? 2300 : deal.history.length === 0 && deal.bids.length <= 1 ? 1400 : 1000);
     return () => window.clearTimeout(t);
   }, [practiceRoom, cardById, playersMap]);
 

@@ -71,14 +71,14 @@ export interface BlacktopDeal {
   /** Who opened the first card; the opener alternates after that. */
   firstOpener: Side;
   /**
-   * 'bidding': raise or pass. 'decide': someone is out of money; the card comes face down, the
-   * other GM flips it, then the decider keeps or gives it. 'reveal': one team is full; the other
-   * flips each remaining card to see who they get. 'done': teams are set.
+   * 'bidding': raise or pass. 'decide': someone is out of money; the decider keeps or gives the
+   * card (free). 'reveal': one team is full; the other team takes each remaining card, one press
+   * per card. 'done': teams are set. Every card is face up for both GMs.
    */
   mode: 'bidding' | 'decide' | 'reveal' | 'done';
-  /** 'decide': has the face-down card been flipped? */
+  /** Kept for older saved rooms; cards are always face up. */
   revealed: boolean;
-  /** 'reveal': who gets (and flips) the remaining cards. */
+  /** 'reveal': who takes the remaining cards. */
   receiver: Side | null;
   highBid: number;
   highBidder: Side | null;
@@ -94,25 +94,17 @@ export interface BlacktopDeal {
 /** What a client may see: everything but the cards still to come (and the pool type, until the end). */
 export interface BlacktopView extends Omit<BlacktopDeal, 'deck' | 'poolType' | 'seed'> {
   total: number;
-  /** The card on the block; null while it is face down (or when the auction is over). */
+  /** The card on the block (face up for both GMs); null when the auction is over. */
   currentCardId: string | null;
-  /** The card on the block is face down, waiting to be flipped. */
-  faceDown: boolean;
   poolType: BlacktopPoolType | null;
-}
-
-export function isFaceDown(d: Pick<BlacktopDeal, 'mode' | 'revealed'>): boolean {
-  return d.mode === 'reveal' || (d.mode === 'decide' && !d.revealed);
 }
 
 export function blacktopView(deal: BlacktopDeal): BlacktopView {
   const { deck, poolType, seed: _seed, ...rest } = deal;
-  const faceDown = isFaceDown(deal);
   return {
     ...rest,
     total: deck.length,
-    currentCardId: deal.mode === 'done' || faceDown ? null : deck[deal.index] ?? null,
-    faceDown,
+    currentCardId: deal.mode === 'done' ? null : deck[deal.index] ?? null,
     poolType: deal.mode === 'done' ? poolType : null,
   };
 }
@@ -257,7 +249,7 @@ function openLot(deal: BlacktopDeal): BlacktopDeal {
     const fullB = d.rosters.B.length >= BLACKTOP_TEAM_SIZE;
     if ((fullA && fullB) || d.index >= d.deck.length) return { ...d, mode: 'done' };
     if (fullA || fullB) {
-      // One team is full: every card left goes to the other team, which flips them one by one.
+      // One team is full: every card left goes to the other team, which takes them one by one.
       return { ...d, mode: 'reveal', receiver: fullA ? 'B' : 'A' };
     }
     const opener = openerOf(d, d.index);
@@ -274,8 +266,7 @@ function openLot(deal: BlacktopDeal): BlacktopDeal {
       };
     }
     // Someone is out of money: the one with money decides; both broke, the opener decides.
-    // The card comes face down: the other GM flips it first.
-    return { ...d, mode: 'decide', decider: canA ? 'A' : canB ? 'B' : opener };
+    return { ...d, mode: 'decide', revealed: true, decider: canA ? 'A' : canB ? 'B' : opener };
   }
 }
 
@@ -316,7 +307,7 @@ function award(deal: BlacktopDeal, winner: Side, price: number, how: LotHow): Bl
 export type BlacktopAction =
   | { kind: 'bid'; amount: number }
   | { kind: 'pass' }
-  | { kind: 'flip' }
+  | { kind: 'take' }
   | { kind: 'decide'; choice: 'keep' | 'give' };
 
 export function applyBlacktopAction(deal: BlacktopDeal, side: Side, action: BlacktopAction): { deal: BlacktopDeal } | { error: string } {
@@ -339,25 +330,20 @@ export function applyBlacktopAction(deal: BlacktopDeal, side: Side, action: Blac
     if (deal.money[otherSide(side)] <= amount) return { deal: award(next, side, amount, 'bid') };
     return { deal: next };
   }
-  if (action.kind === 'flip') {
-    if (deal.mode === 'reveal') {
-      if (deal.receiver !== side) return { error: 'The other GM flips these.' };
-      return { deal: award(deal, side, 0, 'auto') };
-    }
-    if (deal.mode !== 'decide' || deal.revealed) return { error: 'Nothing to flip.' };
-    if (side === deal.decider) return { error: 'The other GM flips this card.' };
-    return { deal: { ...deal, revealed: true } };
+  if (action.kind === 'take') {
+    if (deal.mode !== 'reveal') return { error: 'Nothing to take.' };
+    if (deal.receiver !== side) return { error: 'These go to the other team.' };
+    return { deal: award(deal, side, 0, 'auto') };
   }
   if (deal.mode !== 'decide') return { error: 'This card is up for bids.' };
-  if (!deal.revealed) return { error: 'Flip the card first.' };
   if (deal.decider !== side) return { error: 'The other GM decides this one.' };
   return { deal: award(deal, action.choice === 'keep' ? side : otherSide(side), 0, action.choice === 'keep' ? 'kept' : 'given') };
 }
 
 /** Whose move it is now (for the "waiting for…" line and for the computer). */
-export function blacktopActor(d: Pick<BlacktopDeal, 'mode' | 'toAct' | 'decider' | 'revealed' | 'receiver'>): Side | null {
+export function blacktopActor(d: Pick<BlacktopDeal, 'mode' | 'toAct' | 'decider' | 'receiver'>): Side | null {
   if (d.mode === 'bidding') return d.toAct;
-  if (d.mode === 'decide') return d.revealed ? d.decider : d.decider ? otherSide(d.decider) : null;
+  if (d.mode === 'decide') return d.decider;
   if (d.mode === 'reveal') return d.receiver;
   return null;
 }
@@ -400,7 +386,7 @@ export function cpuBlacktopAction(
   style: CpuStyle
 ): BlacktopAction | null {
   if (blacktopActor(view) !== side) return null;
-  if (view.faceDown) return { kind: 'flip' };
+  if (view.mode === 'reveal') return { kind: 'take' };
   if (!view.currentCardId) return null;
   const card = cardById(view.currentCardId);
   if (!card) return view.mode === 'decide' ? { kind: 'decide', choice: 'keep' } : { kind: 'pass' };

@@ -86,18 +86,13 @@ test('a bid the other side cannot top sells the card at once', () => {
   assert.equal(d.money[second], 0);
   assert.equal(d.rosters[second].length, 1);
   // Now only `first` has money: they decide every card (keep or give, free).
-  // The card comes face down: the GM without money flips it first.
+  // Everyone sees the card.
   assert.equal(d.mode, 'decide');
   assert.equal(d.decider, first);
-  assert.equal(blacktopView(d).currentCardId, null, 'face down');
-  assert.equal(blacktopView(d).faceDown, true);
-  assert.equal(blacktopActor(d), second);
-  assert.ok('error' in applyBlacktopAction(d, first, { kind: 'decide', choice: 'keep' }), 'no deciding before the flip');
-  assert.ok('error' in applyBlacktopAction(d, first, { kind: 'flip' }), 'the decider does not flip');
-  d = act(d, second, { kind: 'flip' });
-  assert.equal(blacktopView(d).currentCardId, d.deck[1]);
+  assert.equal(blacktopView(d).currentCardId, d.deck[1], 'face up for both');
   assert.equal(blacktopActor(d), first);
   assert.ok('error' in applyBlacktopAction(d, second, { kind: 'decide', choice: 'keep' }));
+  assert.ok('error' in applyBlacktopAction(d, second, { kind: 'take' }));
   d = act(d, first, { kind: 'decide', choice: 'give' });
   assert.equal(d.rosters[second].length, 2);
   assert.equal(d.money[first], BLACKTOP_BUDGET, 'keep/give costs nothing');
@@ -112,18 +107,15 @@ test('once a team has 5, every card left goes to the other team; both broke: the
   d = act(d, second, { kind: 'bid', amount: 20 }); // second buys card 0 for $20
   // Card 1: first has $20, second $0 -> first decides; keep it, then spend on nothing...
   assert.equal(d.mode, 'decide');
-  // Fill first's team by keeping: 5 keeps (each card flipped by the other GM first).
-  for (let i = 0; i < 5; i++) {
-    d = act(d, second, { kind: 'flip' });
-    d = act(d, first, { kind: 'decide', choice: 'keep' });
-  }
+  // Fill first's team by keeping: 5 keeps.
+  for (let i = 0; i < 5; i++) d = act(d, first, { kind: 'decide', choice: 'keep' });
   assert.equal(d.rosters[first].length, 5);
-  // The rest go to the other team: face down, they flip each one to see who they get.
+  // The rest go to the other team, face up: they press Take for each one.
   assert.equal(d.mode, 'reveal');
   assert.equal(d.receiver, second);
-  assert.equal(blacktopView(d).currentCardId, null);
-  assert.ok('error' in applyBlacktopAction(d, first, { kind: 'flip' }));
-  for (let i = 0; i < 4; i++) d = act(d, second, { kind: 'flip' });
+  assert.equal(blacktopView(d).currentCardId, d.deck[d.index], 'everyone sees who is next');
+  assert.ok('error' in applyBlacktopAction(d, first, { kind: 'take' }));
+  for (let i = 0; i < 4; i++) d = act(d, second, { kind: 'take' });
   assert.equal(d.mode, 'done');
   assert.equal(d.rosters[second].length, 5);
   assert.ok(d.history.slice(-4).every((l) => l.how === 'auto'));
@@ -133,10 +125,9 @@ test('once a team has 5, every card left goes to the other team; both broke: the
   const o1 = e.firstOpener;
   const o2: Side = o1 === 'A' ? 'B' : 'A';
   e = act(e, o2, { kind: 'bid', amount: 20 }); // o2 broke, owns card 0
-  e = act(e, o2, { kind: 'flip' });
   e = act(e, o1, { kind: 'decide', choice: 'keep' }); // card 1 kept by o1 (o1 still $20)
   e = { ...e, money: { A: 0, B: 0 } };
-  const r = applyBlacktopAction({ ...e, mode: 'decide', revealed: true, decider: openerOf(e, e.index) }, openerOf(e, e.index), { kind: 'decide', choice: 'give' });
+  const r = applyBlacktopAction({ ...e, mode: 'decide', decider: openerOf(e, e.index) }, openerOf(e, e.index), { kind: 'decide', choice: 'give' });
   assert.ok(!('error' in r));
 });
 

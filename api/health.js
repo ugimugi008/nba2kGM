@@ -33222,7 +33222,7 @@ function openLot(deal) {
         bids: [{ side: opener, amount: 1 }]
       };
     }
-    return { ...d, mode: "decide", decider: canA ? "A" : canB ? "B" : opener };
+    return { ...d, mode: "decide", revealed: true, decider: canA ? "A" : canB ? "B" : opener };
   }
 }
 function dealBlacktop(seed, cards, forcedType) {
@@ -33276,17 +33276,12 @@ function applyBlacktopAction(deal, side, action) {
     if (deal.money[otherSide(side)] <= amount) return { deal: award(next, side, amount, "bid") };
     return { deal: next };
   }
-  if (action.kind === "flip") {
-    if (deal.mode === "reveal") {
-      if (deal.receiver !== side) return { error: "The other GM flips these." };
-      return { deal: award(deal, side, 0, "auto") };
-    }
-    if (deal.mode !== "decide" || deal.revealed) return { error: "Nothing to flip." };
-    if (side === deal.decider) return { error: "The other GM flips this card." };
-    return { deal: { ...deal, revealed: true } };
+  if (action.kind === "take") {
+    if (deal.mode !== "reveal") return { error: "Nothing to take." };
+    if (deal.receiver !== side) return { error: "These go to the other team." };
+    return { deal: award(deal, side, 0, "auto") };
   }
   if (deal.mode !== "decide") return { error: "This card is up for bids." };
-  if (!deal.revealed) return { error: "Flip the card first." };
   if (deal.decider !== side) return { error: "The other GM decides this one." };
   return { deal: award(deal, action.choice === "keep" ? side : otherSide(side), 0, action.choice === "keep" ? "kept" : "given") };
 }
@@ -36284,7 +36279,7 @@ function cleanBlacktopAction(raw) {
   if (!raw || typeof raw !== "object") return null;
   const a = raw;
   if (a.kind === "pass") return { kind: "pass" };
-  if (a.kind === "flip") return { kind: "flip" };
+  if (a.kind === "take") return { kind: "take" };
   if (a.kind === "bid") {
     const amount = Number(a.amount);
     return Number.isInteger(amount) && amount > 0 && amount <= 100 ? { kind: "bid", amount } : null;
