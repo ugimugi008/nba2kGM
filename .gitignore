@@ -9,3 +9,4 @@ coverage/
 .vercel
 dump.rdb
 scripts/briefcase/bref.json
+scripts/briefcase/bref_dec21.tsv

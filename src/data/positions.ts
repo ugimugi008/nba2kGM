@@ -480,6 +480,32 @@ export const ELIGIBLE_POSITIONS_BY_NAME: Record<string, Position[]> = {
   'Courtney Alexander': ['SF', 'SG'],
   'Joe Meriweather': ['C', 'PF'],
   'Aaron James': ['SF', 'PF'],
+
+  // Added with the Dec 21, 2026 team-seasons
+  'Anthony Parker': ['SG', 'SF'],
+  'J.J. Hickson': ['PF', 'C'],
+  'B.J. Armstrong': ['PG', 'SG'],
+  'Steve Kerr': ['PG', 'SG'],
+  'Luc Longley': ['C'],
+  'Will Perdue': ['C', 'PF'],
+  'Dorell Wright': ['SF', 'SG', 'PF'],
+  'Andris Biedrins': ['C'],
+  'Reggie Williams': ['SF', 'SG'],
+  'Ekpe Udoh': ['C', 'PF'],
+  'Vladimir Radmanovic': ['PF', 'SF'],
+  'Steve Blake': ['PG', 'SG'],
+  'Earl Clark': ['PF', 'SF'],
+  'Juwan Howard': ['PF', 'C'],
+  'Gordan Giricek': ['SF', 'SG'],
+  'DeShawn Stevenson': ['SG', 'SF'],
+  'Keith Bogans': ['SF', 'SG'],
+  'Rod Strickland': ['PG'],
+  'Terrell Brandon': ['PG'],
+  'Bobby Phills': ['SG', 'SF'],
+  'Chris Mills': ['SF', 'PF'],
+  'Danny Ferry': ['PF', 'SF'],
+  'Michael Cage': ['C', 'PF'],
+  'Bob Sura': ['SG', 'PG'],
 };
 
 const POS_INDEX: Record<Position, number> = {

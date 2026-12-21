@@ -315,6 +315,8 @@ test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are p
 
   // NBA 2K12 (1 team) & NBA 2K17 (1 team)
   assert.equal(byKey.get('CHI_2012')?.playerIds.length, 6);
+  assert.equal(byKey.get('LAL_2012')?.playerIds.length, 8);
+  assert.equal(byKey.get('LAL_2013')?.playerIds.length, 9);
   assert.equal(byKey.get('UTA_2017')?.playerIds.length, 10); // + Ingles, Exum
 
   // NBA 2K9 (3 teams)
@@ -350,13 +352,13 @@ test('NBA 2K9, 2K12, 2K13 options and all 13 newly added screenshot squads are p
   const k12Only = getEligibleSquads(BASE_PLAYERS, false, [2012], new Set(), new Set());
   assert.deepEqual(
     k12Only.map((s) => s.key).sort(),
-    ['CHI_2012']
+    ['CHI_2012', 'LAL_2012']
   );
 
   const k13Only = getEligibleSquads(BASE_PLAYERS, false, [2013], new Set(), new Set());
   assert.deepEqual(
     k13Only.map((s) => s.key).sort(),
-    ['ATL_2013', 'DEN_2013', 'GSW_2013', 'HOU_2013', 'LAC_2013', 'MIN_2013', 'NYK_2013', 'PHX_2013']
+    ['ATL_2013', 'DEN_2013', 'GSW_2013', 'HOU_2013', 'LAC_2013', 'LAL_2013', 'MIN_2013', 'NYK_2013', 'PHX_2013']
   );
 });
 
