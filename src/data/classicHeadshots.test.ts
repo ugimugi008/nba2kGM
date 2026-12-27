@@ -87,18 +87,18 @@ test('classic headshot registry serves Wikimedia portraits when NBA CDN returns 
   }
 });
 
-test('only playing-era photos: post-career NBA headshots are replaced, no-photo players get the badge', () => {
+test('all cards have a portrait and post-career NBA images are excluded', () => {
   const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
-
-  // Silhouette players with no free playing-era photo resolve to null (initials badge),
-  // never to a coaching / broadcasting / present-day picture.
-  for (const [id, name] of [
-    ['scr_drexler_por_1991', 'Clyde Drexler'], // NBA.com and Wikimedia photos are from his coaching years
-  ]) {
-    const card = byId[id];
-    assert.equal(card?.name, name);
-    assert.equal(resolvePlayerHeadshotUrl(card, true), null, `${name} should show the initials badge`);
+  for (const card of BASE_PLAYERS) {
+    assert.ok(resolvePlayerHeadshotUrl(card, true), `Missing headshot for ${card.id} (${card.name})`);
   }
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_drexler_por_1991'], true), '/headshots/clyde-drexler.jpg');
+  assert.equal(resolvePlayerHeadshotUrl({ name: 'Unknown', nbaId: '' }, true), null);
+
+  // Father and son share the same display name.
+  const bucks = BASE_PLAYERS.find((p) => p.nbaId === '76616')!;
+  assert.equal(resolvePlayerHeadshotUrl(bucks, true), '/headshots/mike-dunleavy.jpg');
+  assert.ok(resolvePlayerHeadshotUrl(byId['k15_dunleavy_chi'], true)?.endsWith('/2399.png'));
 
   // Players whose NBA CDN headshot is a coach/staff/recent photo never use the CDN image.
   const nonPlayerCards = BASE_PLAYERS.filter((p) => CDN_NON_PLAYER_NBA_IDS.has(p.nbaId));
@@ -109,9 +109,8 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
   }
   assert.ok(resolvePlayerHeadshotUrl(nonPlayerCards.find((p) => p.name === 'Steve Nash')!, true)?.includes('wikimedia'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_gervin_chi_1986'], true)?.includes('George_Gervin_ABA'));
-  // 1985-86 Bulls role players with no free playing-era photo -> initials badge
-  assert.equal(resolvePlayerHeadshotUrl(byId['scr_sgreen_chi_1986'], true), null);
-  assert.equal(resolvePlayerHeadshotUrl(byId['scr_dailey_chi_1986'], true), null);
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_sgreen_chi_1986'], true), '/headshots/sidney-green.jpg');
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_dailey_chi_1986'], true), '/headshots/quintin-dailey.jpg');
 
   // Corrected NBA IDs (they previously pointed at Chris Webber / Hersey Hawkins / Michael Cooper).
   assert.equal(byId['ksmith_94']?.nbaId, '181');
@@ -134,7 +133,7 @@ test('only playing-era photos: post-career NBA headshots are replaced, no-photo 
 
 test('classic IDs that are blank on cdn.nba.com never use it', () => {
   const byId = Object.fromEntries(BASE_PLAYERS.map((p) => [p.id, p]));
-  assert.equal(resolvePlayerHeadshotUrl(byId['scr_nixon_lal_1980'], true), null, 'Norm Nixon should show the badge');
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_nixon_lal_1980'], true), '/headshots/norm-nixon.jpg');
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_maxwell_bos_1983'], true)?.includes('Cedric_Maxwell_UNCC'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_wedman_bos_1984'], true)?.includes('Scott_Wedman'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_wilkes_lal_1980'], true)?.includes('wikimedia'));
@@ -216,7 +215,7 @@ test('new classic squads: blank NBA.com photos fall back to playing-era Wikimedi
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_beaty_atl_1969'], true)?.includes('Zelmo_Beaty_1966'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_wilkens_stl_1966'], true)?.includes('Lenny_Wilkens_1968'));
   assert.ok(resolvePlayerHeadshotUrl(byId['scr_lue_was_2002'], true)?.includes('cdn.nba.com')); // real Bucks-era photo
-  assert.equal(resolvePlayerHeadshotUrl(byId['scr_kwame_was_2002'], true), null);
+  assert.equal(resolvePlayerHeadshotUrl(byId['scr_kwame_was_2002'], true), '/headshots/kwame-brown.jpg');
 });
 
 test('owner-supplied photos: Nash only on his Dallas card; DJ, Hudson, Hardaway, Sikma on every card', () => {
