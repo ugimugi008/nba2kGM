@@ -1,3 +1,4 @@
+import { simulateMatchup as simulateSimple } from '../src/engine/simpleSim.js';
 import {newRisk,riskMove,type RiskAction} from '../src/engine/risk.js';
 import {cleanRoles} from '../src/engine/roles.js';
 import { normalizePlan } from '../src/engine/gamePlan.js';
@@ -209,6 +210,7 @@ export interface CreateRoomParams extends DraftRuleFlags {
   draftMode?: DraftMode;
   includeHistoric?: boolean;
   selectedYears?: number[];
+  simpleSim?: boolean;
   seriesMode?: SeriesMode;
 }
 
@@ -278,6 +280,7 @@ export interface StartDraftPayload extends DraftRuleFlags {
   draftMode?: DraftMode;
   includeHistoric?: boolean;
   selectedYears?: number[];
+  simpleSim?: boolean;
   seriesMode?: SeriesMode;
   poolIds?: string[];
   draftOrder?: ('A' | 'B')[];
@@ -305,6 +308,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   applyRuleFlags(room, payload);
   room.includeHistoric = Boolean(payload.includeHistoric);
   room.selectedYears = cleanYears(payload.selectedYears);
+  room.simpleSim = payload.simpleSim === true;
   room.seriesMode = payload.seriesMode === 'steal' ? 'steal' : payload.seriesMode === 'bo7' ? 'bo7' : 'single';
   room.poolIds = cleanIdList(payload.poolIds, MAX_OPEN_POOL_SIZE);
   room.draftOrder = draftOrder;
@@ -791,7 +795,7 @@ export function applyNextGame(
     return {};
   }
   if (room.seriesMode === 'steal') {
-    const result = simulateMatchup(room.teamARoster,room.teamALineup,room.teamBRoster,room.teamBLineup,
+    const result = (room.simpleSim ? simulateSimple : simulateMatchup)(room.teamARoster,room.teamALineup,room.teamBRoster,room.teamBLineup,
       Object.fromEntries(CARD_BY_ID),room.simSeed);
     winner = result.winner;
     if ((winner === 'A' ? room.teamAWins : room.teamBWins) >= 3)

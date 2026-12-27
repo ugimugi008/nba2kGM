@@ -21,6 +21,8 @@ interface ArenaLobbyProps {
   selectedYears: number[];
   onToggleYear: (year: number) => void;
   onSelectAllYears: () => void;
+  simpleSim: boolean;
+  setSimpleSim: (simple: boolean) => void;
   seriesMode: SeriesMode;
   onChangeSeriesMode: (mode: SeriesMode) => void;
   randomizePool: boolean;
@@ -53,6 +55,7 @@ export function ArenaLobby({
   onToggleYear,
   onSelectAllYears,
   seriesMode,
+  simpleSim, setSimpleSim,
   onChangeSeriesMode,
   randomizePool,
   onToggleRandomizePool,
@@ -474,6 +477,20 @@ export function ArenaLobby({
                 <Shuffle className="w-3.5 h-3.5" />
                 <span>{randomizePool ? 'Random 44-Player Pool' : 'Full Active Pool'}</span>
               </button>
+            )}
+
+            {draftMode !== 'blacktop' && draftMode !== 'briefcase' && (!activeRoom || isHost) && (
+              <fieldset className="w-full">
+                <legend className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-300">Match simulation</legend>
+                <div className="inline-flex rounded-lg border border-white/10 bg-[#0B0F17] p-1">
+                  {['Simple', 'Advanced'].map(label => (
+                    <button type="button" key={label} aria-pressed={simpleSim === (label === 'Simple')}
+                      onClick={() => setSimpleSim(label === 'Simple')}
+                      className="rounded-md px-4 py-2 text-sm font-semibold text-slate-400 hover:text-white aria-pressed:bg-sky-500/20 aria-pressed:text-sky-300">{label}</button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-slate-400">{simpleSim ? 'Five ratings and rotation minutes. Games run straight through halftime.' : 'Detailed attributes, player roles, coaching plans and halftime adjustments.'}</p>
+              </fieldset>
             )}
 
             {/* Series Format (Blacktop is always one game to 50) */}

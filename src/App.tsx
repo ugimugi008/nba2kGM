@@ -1,3 +1,4 @@
+import { simulateMatchup as simulateSimple } from './engine/simpleSim';
 import { RiskRoom } from './components/RiskRoom';
 import { newRisk, riskMove, riskCpu, type RiskAction } from './engine/risk';
 import { suggestRoles, optimizeFit } from './engine/roles';
@@ -230,6 +231,7 @@ export default function App() {
   const [ceiling80Mode, setCeiling80Mode] = useState(false);
   const [includeHistoric, setIncludeHistoric] = useState(true);
   const [selectedYears, setSelectedYears] = useState<number[]>([...AVAILABLE_2K_YEARS]);
+  const [simpleSim, setSimpleSim] = useState(false);
   const [seriesMode, setSeriesMode] = useState<SeriesMode>('single');
   const [randomizePool, setRandomizePool] = useState(false);
 
@@ -542,6 +544,7 @@ export default function App() {
       teamBRoster: [],
       teamALineup: EMPTY_LINEUP,
       teamBLineup: EMPTY_LINEUP,
+      simpleSim,
       seriesMode: isBlacktop ? 'single' : seriesMode,
       teamAWins: 0,
       teamBWins: 0,
@@ -553,7 +556,7 @@ export default function App() {
       simJumpFinal: false,
     });
     setActiveView('draft');
-  }, [buildDraftPoolIds, clearParty, draftMode, spiralMode, ceiling85Mode, ceiling80Mode, includeHistoric, partyName, selectedYears, seriesMode, rookieStatsMod, loadRookieStats]);
+  }, [buildDraftPoolIds, clearParty, draftMode, spiralMode, ceiling85Mode, ceiling80Mode, includeHistoric, partyName, selectedYears, simpleSim, seriesMode, rookieStatsMod, loadRookieStats]);
 
   useEffect(() => {
     if (urlParams.get('autostart') === '1' && !practiceRoom && !partyRoom) {
@@ -874,6 +877,7 @@ export default function App() {
           ceiling80Mode,
           includeHistoric,
           selectedYears: selectedYears.length > 0 ? selectedYears : [...AVAILABLE_2K_YEARS],
+          simpleSim,
           seriesMode,
           poolIds,
           draftOrder,
@@ -1370,7 +1374,7 @@ export default function App() {
     if (activeSession.draftMode === 'blacktop' || activeSession.draftMode === 'briefcase') {
       return simulateBlacktop(activeSession.teamARoster, activeSession.teamBRoster, playersMap, activeSession.simSeed);
     }
-    return simulateMatchup(
+    return (activeSession.simpleSim ? simulateSimple : simulateMatchup)(
       activeSession.teamARoster,
       activeSession.teamALineup,
       activeSession.teamBRoster,
@@ -1405,7 +1409,7 @@ export default function App() {
   // Halftime adjustments: the game pauses after the 2nd quarter; the second half is re-simulated
   // with the new plans (the first half is identical, it uses the same seed and the same plans).
   const halftimeConfig = useMemo<HalftimeConfig | null>(() => {
-    if (!activeSession || activeSession.status !== 'simulating' || activeSession.draftMode === 'blacktop' || activeSession.draftMode === 'briefcase') return null;
+    if (!activeSession || activeSession.simpleSim || activeSession.status !== 'simulating' || activeSession.draftMode === 'blacktop' || activeSession.draftMode === 'briefcase') return null;
     const myLineup = mySide === 'A' ? activeSession.teamALineup : activeSession.teamBLineup;
     const theirLineup = mySide === 'A' ? activeSession.teamBLineup : activeSession.teamALineup;
     if (myLineup.starters.length !== 5 || theirLineup.starters.length !== 5) return null;
@@ -1749,6 +1753,8 @@ export default function App() {
 
       {activeView === 'arena' && (
         <ArenaLobby
+          simpleSim={simpleSim}
+          setSimpleSim={setSimpleSim}
           playerToken={playerToken}
           partyName={partyName}
           onChangePartyName={setPartyName}
@@ -1939,6 +1945,7 @@ export default function App() {
       )}
       {activeView === 'lineup' && activeSession && !activeSession.exchange && localLineupDraft && (
         <LineupLab
+          simpleSim={activeSession.simpleSim}
           mySide={mySide}
           myTeamName={mySide === 'A' ? activeSession.hostName : activeSession.guestName}
           opponentTeamName={mySide === 'A' ? activeSession.guestName : activeSession.hostName}

@@ -247,6 +247,7 @@ export interface RoomState {
   teamAWins: number;
   teamBWins: number;
   gameNumber: number;
+  simpleSim?: boolean;
   simSeed: number;
   simStartedAt: number;
   simSpeed: SimSpeed;
