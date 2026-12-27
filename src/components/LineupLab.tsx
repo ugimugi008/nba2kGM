@@ -1,3 +1,5 @@
+import { RotationRoles } from './RotationRoles';
+import {cleanRoles} from '../engine/roles';
 import { ReadyChips } from './ReadyChips';
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
@@ -164,7 +166,7 @@ export function LineupLab({
       [...lineup.starters, ...lineup.bench]
     );
     const { halftimePlan: _ignored, ...rest } = lineup;
-    onLockLineup({ ...rest, plan: normalizePlan(lineup.plan), minutes: normalized, locked: true });
+    onLockLineup({ ...rest, roles:cleanRoles({...rest,minutes:normalized},rest.roles), plan: normalizePlan(lineup.plan), minutes: normalized, locked: true });
   };
 
   return (
@@ -264,6 +266,7 @@ export function LineupLab({
         </div>
       )}
 
+      <RotationRoles lineup={lineup} cards={playersMap} change={onUpdateLineup}/>
       {theirTraits && (
         <GamePlanPanel
           plan={normalizePlan(lineup.plan ?? BALANCED_PLAN)}

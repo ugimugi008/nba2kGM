@@ -79,7 +79,7 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
           hostToken: str(body.hostToken),
           hostName: str(body.hostName),
           draftMode:
-            body.draftMode === 'auction' || body.draftMode === 'salary' || body.draftMode === 'open' ||
+            body.draftMode === 'risk' || body.draftMode === 'auction' || body.draftMode === 'salary' || body.draftMode === 'open' ||
             body.draftMode === 'darkroom' ||
             body.draftMode === 'rookie' ||
             body.draftMode === 'sniper'
@@ -145,6 +145,8 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
         );
       case 'tipoff':
         return out(await svc.tipoff(code, token));
+      case 'risk':
+        return out(await svc.risk(code,token,Number(body.step),body.action as Parameters<typeof svc.risk>[3]));
       case 'auction':
         return out(await svc.auction(code,token,Number(body.step),body.action as Parameters<typeof svc.auction>[3]));
       case 'exchange':

@@ -1,3 +1,6 @@
+import { RiskRoom } from './components/RiskRoom';
+import { newRisk, riskMove, riskCpu, type RiskAction } from './engine/risk';
+import { suggestRoles, optimizeFit } from './engine/roles';
 import { getSeasonStats } from './data/seasonStats';
 import { AuctionRoom } from './components/AuctionRoom';
 import { newAuction, auctionMove, auctionCpu, type AuctionAction } from './engine/auction';
@@ -528,6 +531,7 @@ export default function App() {
       selectedYears,
       poolIds,
       draftOrder: order,
+      risk: draftMode === 'risk' ? newRisk() : undefined,
       auction: draftMode === 'auction' ? newAuction() : undefined,
       darkroom,
       ...(isBlacktop && !isBriefcase ? { blacktop: dealBlacktop(blacktopSeed, BASE_PLAYERS), blacktopCpuStyle: cpuStyleOf(blacktopSeed) } : {}),
@@ -593,6 +597,20 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [practiceRoom, cardById, playersMap]);
 
+  const handleRisk = (action:RiskAction) => {
+    if (!activeSession?.risk) return;
+    const step=activeSession.risk.step;
+    if (partyRoom) {
+      void sendPartyAction(partyRoom.id,'risk',{step,action},'Could not update draft.');
+      return;
+    }
+    const next=structuredClone(activeSession);
+    const error=riskMove(next,playersMap,'A',step,action);
+    if(error) return setRoomError(error);
+    setPracticeRoom(next);
+    if(next.status==='lineup') setActiveView('lineup');
+  };
+
   const handleAuction = (action:AuctionAction) => {
     if (!activeSession?.auction) return;
     const step = activeSession.auction.step;
@@ -610,6 +628,17 @@ export default function App() {
   // CPU GM auto-spin & auto-pick in Practice Mode
   useEffect(() => {
     if (!practiceRoom || practiceRoom.status !== 'drafting') return;
+    if (practiceRoom.risk) {
+      if (practiceRoom.draftOrder[practiceRoom.pickIndex]!=='B') return;
+      const timer=window.setTimeout(()=>{
+        const next=structuredClone(practiceRoom);
+        const error=riskMove(next,playersMap,'B',next.risk!.step,riskCpu(next,playersMap));
+        if(error) return setRoomError(error);
+        setPracticeRoom(next);
+        if(next.status==='lineup') setActiveView('lineup');
+      },850);
+      return ()=>window.clearTimeout(timer);
+    }
     if (practiceRoom.auction) {
       if (practiceRoom.auction.turn !== 'B') return;
       const timer = window.setTimeout(() => {
@@ -1258,9 +1287,9 @@ export default function App() {
               teamBLineup: (() => {
                 const base =
                   prev.teamBLineup.starters.length === 5 ? prev.teamBLineup : buildDefaultLineup(prev.teamBRoster, playersMap);
-                const { halftimePlan: _h, ...rest } = base;
+                const { halftimePlan: _h, ...rest } = optimizeFit(base,playersMap);
                 // The computer coach reads your lineup and picks its own plan (with a little variety).
-                return { ...rest, plan: cpuGamePlan(rest, finalLineup, playersMap, Math.random), locked: true };
+                return { ...rest, roles:suggestRoles(rest,playersMap), plan: cpuGamePlan(rest, finalLineup, playersMap, Math.random), locked: true };
               })(),
               status: 'simulating',
               simSeed: seed,
@@ -1727,7 +1756,7 @@ export default function App() {
           draftMode={draftMode}
           onChangeDraftMode={(mode) => {
             setDraftMode(mode);
-            if (mode === 'auction' || mode === 'salary' || isDarkroomMode(mode)) {
+            if (mode === 'risk' || mode === 'auction' || mode === 'salary' || isDarkroomMode(mode)) {
               setSpiralMode(false);
               setCeiling85Mode(false);
               setCeiling80Mode(false);
@@ -1776,6 +1805,9 @@ export default function App() {
         />
       )}
 
+      {activeView === 'draft' && activeSession?.risk && activeSession.draftMode==='risk' && (
+        <RiskRoom key={activeSession.pickIndex} room={activeSession} side={mySide} cards={playersMap} act={handleRisk} inspect={setInspectedPlayer}/>
+      )}
       {activeView === 'draft' && activeSession?.auction && activeSession.draftMode === 'auction' && (
         <AuctionRoom room={activeSession} side={mySide} cards={playersMap} act={handleAuction} inspect={setInspectedPlayer}/>
       )}

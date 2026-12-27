@@ -1,3 +1,4 @@
+import { fitReport, cleanRoles } from './roles';
 import { tendencies } from './tendencies';
 import { OFFENSE_TEXT, DEFENSE_TEXT } from './gamePlan';
 import {
@@ -223,15 +224,19 @@ export function computeUnitFit(players: { card: PlayerCard; a: Record<AttributeK
   const bestHandler = Math.max(...players.map((p) => (p.a.ballHandle + p.a.vision) / 2));
   const rimProtection = Math.max(...players.map((p) => (p.a.interiorD + p.a.block) / 2));
   const bestPerimeterD = Math.max(...players.map((p) => p.a.perimeterD));
+  const {creators,metrics} = fitReport(players.map(p=>p.card));
+  const overlap = Math.max(0,creators-2);
+  const support = Math.max(-0.025,Math.min(0.016,(metrics['Ball movement']-73)*0.001));
+  const spacing = Math.max(-0.088, Math.min(0.048, (shooters-2)*0.035));
   return {
     shooters,
     bestHandler,
     rimProtection,
     bestPerimeterD,
-    spacingDelta: Math.max(-0.065, Math.min(0.04, (shooters - 2) * 0.026)),
-    turnoverDelta: bestHandler >= 85 ? -0.012 : bestHandler < 68 ? 0.045 : bestHandler < 74 ? 0.025 : 0,
-    rimDelta: rimProtection >= 88 ? 0.03 : rimProtection < 60 ? -0.04 : 0,
-    shotQualityDelta: bestHandler >= 85 ? 0.01 : bestHandler < 68 ? -0.045 : bestHandler < 74 ? -0.025 : 0,
+    spacingDelta: spacing,
+    turnoverDelta: overlap*0.009 + (bestHandler >= 85 ? -0.012 : bestHandler < 68 ? 0.055 : bestHandler < 74 ? 0.03 : 0),
+    rimDelta: rimProtection >= 88 ? 0.04 : rimProtection < 72 ? -0.045 : 0,
+    shotQualityDelta: support + spacing*0.22 - overlap*0.01 + (bestHandler >= 85 ? 0.01 : bestHandler < 68 ? -0.045 : bestHandler < 74 ? -0.025 : 0),
   };
 }
 
@@ -539,6 +544,8 @@ function selectActiveFive(
     const minutesRemainingRatio = targetMin > 0 ? (targetMin - playedMin) / Math.max(1, targetMin) : -0.5;
     let priority = minutesRemainingRatio * 55 + (stamina - 50) * 0.55;
     if (isStarter) priority += isCrunch ? 45 : 10;
+    if (!isCrunch && !isStarter && lineup.roles?.sixth===id && playedMin<targetMin) priority+=9;
+    if (isCrunch && lineup.roles?.closer===id && stamina>=38 && !garbageTime) priority+=95;
     if (stamina < 48) priority -= 35;
     // Fouled out players can't return; foul trouble sits a player (not in crunch time).
     const pf = fouls[id] ?? 0;
@@ -675,6 +682,7 @@ export function simulateMatchup(
     (c.pos === 'PF' || c.pos === 'C' || H(c) >= 81) && Math.max(A(c).postControl, A(c).finishing) >= 84;
 
   // ---- On-floor chemistry: whoever is actually out there, bench units included ----
+  const roles = {A:cleanRoles(teamALineup,teamALineup.roles),B:cleanRoles(teamBLineup,teamBLineup.roles)};
   const unitCache = new Map<string, UnitFit>();
   const unitFit = (cards: PlayerCard[]): UnitFit => {
     const key = cards.map((c) => c.id).sort().join('|');
@@ -691,7 +699,7 @@ export function simulateMatchup(
     const base = Math.pow(Math.max(15, r - 22), 1.9);
     // Size matters on the glass: 6'2" ≈ 0.78, 6'8" ≈ 1.05, 7'0" ≈ 1.23.
     const sizeMult = 0.78 + Math.max(0, Math.min(14, H(c) - 74)) * 0.045;
-    return base * sizeMult * tendencies(c).rebound;
+    return base * sizeMult * tendencies(c).rebound * (roles.A.glass===c.id||roles.B.glass===c.id?1.38:1);
   };
 
 
@@ -888,6 +896,7 @@ export function simulateMatchup(
       const defTeam: 'A' | 'B' = offTeam === 'A' ? 'B' : 'A';
       const offPlan = planOf(offTeam, quarter);
       const defPlan = planOf(defTeam, quarter);
+      const duties = roles[offTeam];
       if (offTeam === 'A') possessionsA += 1;
       else possessionsB += 1;
 
@@ -1007,11 +1016,20 @@ export function simulateMatchup(
       const attack = offPlan.offense;
       const coverage = defPlan.defense;
       const bestAt = (score:(c:PlayerCard)=>number) => offCards.reduce((x,y)=>score(x)>=score(y)?x:y);
-      const handler = bestAt(c=>A(c).ballHandle*0.65 + A(c).vision*0.35);
+      const handler = offCards.find(c=>c.id===duties.playmaker) ?? bestAt(c=>A(c).ballHandle*0.65 + A(c).vision*0.35);
       const screener = bestAt(c=>c===handler ? -1 : A(c).strength + A(c).finishing + H(c));
       const hub = bestAt(c=>A(c).vision + A(c).passAccuracy + (c.pos==='C'||c.pos==='PF'?100:0));
-      const creator = bestAt(c=>c.ovr + A(c).ballHandle*0.45 + tendencies(c).scoring*0.45);
-      const target = offCards.find(c=>c.id===stars[offTeam]) ?? creator;
+      const creator = offCards.find(c=>c.id===(quarter===4 && clock<=240 ? duties.closer : duties.first)) ?? bestAt(c=>c.ovr*0.6 + A(c).ballHandle*0.45 + tendencies(c).scoring*0.45);
+      const target = offCards.find(c=>c.id===duties.first) ?? offCards.find(c=>c.id===stars[offTeam]) ?? creator;
+      const stopper = defCards.find(c=>c.id===roles[defTeam].stopper);
+      const switches = assignDefense(offCards,defCards);
+      const assignment = stopper ? new Map(switches) : switches;
+      if (stopper) {
+        const previous = offCards.find(c=>switches.get(c.id)===stopper);
+        const original = switches.get(target.id);
+        if (previous && original) assignment.set(previous.id,original);
+        assignment.set(target.id,stopper);
+      }
       const hubSkill = (A(hub).vision+A(hub).passAccuracy)/2 - (hub.pos==='C'||hub.pos==='PF'?0:18);
       const bound = (v:number,limit=0.04)=>Math.min(limit,Math.max(-limit,v));
       // The defense's best rim protector helps on every drive.
@@ -1139,7 +1157,7 @@ export function simulateMatchup(
           if (thief && rng() < 0.45) {
             shooter = thief;
           } else {
-            const runWeights = offCards.map((c) => Math.pow(Math.max(20, A(c).speed - 40), 2) * (0.6 + A(c).finishing / 200) * tendencies(c).transition);
+            const runWeights = offCards.map((c) => Math.pow(Math.max(20, A(c).speed - 40), 2) * (0.6 + A(c).finishing / 200) * tendencies(c).transition * (duties.glass===c.id?0.65:1));
             shooter = offCards[pickWeightedIndex(runWeights, rng)];
           }
           shooterIdx = Math.max(0, offCards.indexOf(shooter));
@@ -1151,7 +1169,10 @@ export function simulateMatchup(
             const heat = heatMap[c.id] ?? 0;
             const scoringSkill =
               Math.max(c.inside, c.shooting) * 0.55 + ((c.inside + c.shooting) / 2) * 0.45;
-            const usageBase = Math.max(2, (c.ovr - 64) * 0.5 + (scoringSkill - 62) * 0.65);
+            const usageBase = Math.max(2, (c.ovr - 64) * 0.25 + (scoringSkill - 62) * 0.87);
+            const priority = c.id===duties.first ? 1.52 : c.id===duties.second ? (offCards.some(x=>x.id===duties.first)?1.22:1.48) : 1;
+            const roleUsage = priority * (c.id===duties.sixth ? 1.15:1) *
+              (c.id===duties.closer && quarter===4 && clock<=240 ? 1.75:1);
             const ca = A(c);
             const profile = tendencies(c);
             const systemWeight =
@@ -1160,8 +1181,8 @@ export function simulateMatchup(
               attack==='motion' ? (1+profile.assisted*1.9+profile.gravity*0.25) :
               attack==='fiveOut' ? (c.threePtTendency>=30?1.2:0.76) :
               attack==='hub' ? (c===hub?0.68:1+profile.assisted) : 1;
-            const planUsage = profile.usage * systemWeight * (coverage==='box' && c===target ? 0.53:1) *
-            (offPlan.offense === 'post' && isInsideThreat(c) ? 1.4 : 1) *
+            const planUsage = roleUsage * profile.usage * systemWeight * (coverage==='box' && c===target ? 0.53:1) *
+            (offPlan.offense === 'post' && isInsideThreat(c) ? (ca.postControl>=90 ? 1.95 : 1.35) : 1) *
             (offPlan.offense === 'threes' && ca.threePoint >= 78 && c.threePtTendency >= 30 ? 1.15 : 1) *
             (defPlan.doubleStar && c.id === stars[offTeam] ? 0.88 : 1);
           return Math.pow(usageBase, 1.78) * (1 + heat * 0.14) * (stam < 50 ? 0.8 : 1.0) * planUsage;
@@ -1171,7 +1192,7 @@ export function simulateMatchup(
         }
         let sa = A(shooter);
         // Matchup: the man assigned to him (best defenders on the biggest threats).
-        const assignment = assignDefense(offCards, defCards);
+
         const findDefender = (c: PlayerCard) =>
           assignment.get(c.id) ??
           defCards.find((d) => d.pos === c.pos) ??
@@ -1197,7 +1218,7 @@ export function simulateMatchup(
         const clashFriction = isHeavyClash ? 0.04 + Math.max(0, avgDefDefense - 86) * 0.0035 : 0;
 
         // ---- What kind of shot: three, post-up, drive to the rim, or mid-range ----
-        const threeMult = tendencies(shooter).three *
+        const threeMult = tendencies(shooter).three * (duties.spot===shooter.id?1.48:1) *
           (coverage==='zone'?1.27:coverage==='drop' && shooter===handler?1.4:1) *
           (attack==='fiveOut'?1.32:attack==='iso'?0.88:1) *
           (offPlan.offense === 'threes'
@@ -1234,7 +1255,7 @@ export function simulateMatchup(
         const pickPasser = (c: PlayerCard): PlayerCard | null => {
           const mates = teammatesOf(c);
           if (mates.length === 0) return null;
-          const w = mates.map((t) => tendencies(t).pass * Math.pow(Math.max(20, passSkill(t) - 30), 2.5) * (t.pos === 'PG' ? 1.45 : passSkill(t) >= 86 ? 1.25 : 1));
+          const w = mates.map((t) => (t.id===duties.playmaker?2.2:1) * tendencies(t).pass * Math.pow(Math.max(20, passSkill(t) - 30), 2.5) * (t.pos === 'PG' ? 1.45 : passSkill(t) >= 86 ? 1.25 : 1));
           return mates[pickWeightedIndex(w, rng)];
         };
         let passer: PlayerCard | null = null;
@@ -1244,7 +1265,7 @@ export function simulateMatchup(
           const baseAssisted = isBreak ? 0.6 : shotType === 'three' ? 0.8 : shotType === 'rim' ? 0.56 : shotType === 'mid' ? 0.46 : 0.16;
           const assistedProb = Math.max(
             0.05,
-            Math.min(0.96, baseAssisted + tendencies(shooter).assisted +
+            Math.min(0.96, baseAssisted + tendencies(shooter).assisted + (duties.spot===shooter.id?0.23:0) +
               (setPlay ? attack==='iso' ? -0.35 : attack==='motion'||attack==='hub'?0.22:attack==='pnr' && shooter!==handler?0.2:0 : 0) + (avgOffVision - 70) * 0.004 + (offChem - 72) * 0.002 - Math.max(0, sa.ballHandle - 80) * 0.006)
           );
           if (rng() < assistedProb) {
@@ -1523,7 +1544,8 @@ export function simulateMatchup(
         const openDelta = openLook ? (defPlan.doubleStar ? 0.08 : 0.06) : 0;
         if (openLook) defenseDelta *= defPlan.doubleStar ? 0.4 : 0.5;
         const forcedDelta = forcedIntoDouble ? (defPlan.doubleStar ? -0.12 : -0.08) : 0;
-        const chemDelta = (offChem - defChem) * 0.0012 + offFit.shotQualityDelta;
+        const chemDelta = (offChem - defChem) * 0.00155 + offFit.shotQualityDelta +
+          (shotType==='three' && defFit.bestPerimeterD<75 ? 0.024:0);
         const heatDelta = shooterHeat * 0.022;
         // Score effects: a big lead breeds a little complacency, a big deficit some urgency.
         const lead = (offTeam === 'A' ? scoreA - scoreB : scoreB - scoreA);

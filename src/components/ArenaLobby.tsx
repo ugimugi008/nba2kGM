@@ -320,6 +320,10 @@ export function ArenaLobby({
                 className="px-3 py-1.5 text-xs font-semibold rounded-md text-orange-300 hover:bg-orange-900 aria-pressed:bg-orange-600 aria-pressed:text-white">
                 Full Roster Auction
               </button>
+              <button type="button" onClick={()=>onChangeDraftMode('risk')} aria-pressed={draftMode==='risk'}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md text-violet-300 hover:bg-violet-900 aria-pressed:bg-violet-600 aria-pressed:text-white">
+                Risk It All
+              </button>
               <button
                 type="button"
                 onClick={() => onChangeDraftMode('darkroom')}
@@ -387,7 +391,7 @@ export function ArenaLobby({
               </button>
             </div>
 
-            {draftMode !== 'auction' && draftMode !== 'salary' && draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
+            {draftMode !== 'risk' && draftMode !== 'auction' && draftMode !== 'salary' && draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
             <>
             {/* Spiral Mode ON / OFF */}
             <button
@@ -437,7 +441,7 @@ export function ArenaLobby({
             )}
 
             {/* Historic Toggle ON / OFF (Darkroom always uses every card) */}
-            {draftMode !== 'auction' && draftMode !== 'salary' && draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
+            {draftMode !== 'risk' && draftMode !== 'auction' && draftMode !== 'salary' && draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
             <button
               type="button"
               role="switch"
@@ -504,6 +508,9 @@ export function ArenaLobby({
           </div>
         </div>
 
+        {draftMode === 'risk' && <p className="rounded-lg border border-violet-500/40 bg-violet-950/30 px-4 py-3 text-sm text-violet-200">
+          <strong>Risk It All</strong> — Build a 13-player roster from all eras. Take a guaranteed 80–85, risk 72–92 or chase a 99 with Jackpot. Each GM gets four one-use perks.
+        </p>}
         {draftMode === 'auction' && <p className="rounded-lg border border-orange-500/40 bg-orange-950/30 px-4 py-3 text-sm text-orange-200">
           <strong>Full Roster Auction · $200 per GM</strong> — Take turns opening bids at $1. Raise or pass until both teams have 13 players. All eras are available.
         </p>}
@@ -630,7 +637,7 @@ export function ArenaLobby({
         )}
 
         {/* 2K9, 2K12 - 2K27 Year Chips */}
-        <div className={`space-y-2.5 ${draftMode === 'auction' || draftMode === 'salary' || draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' || draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
+        <div className={`space-y-2.5 ${draftMode === 'risk' || draftMode === 'auction' || draftMode === 'salary' || draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' || draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
               Active 2K Editions ({selectedYears.length} of {AVAILABLE_2K_YEARS.length} selected)

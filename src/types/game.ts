@@ -39,6 +39,7 @@ export interface GamePlan {
 }
 
 export interface TeamLineup {
+  roles?: import('../engine/roles').Roles;
   starters: string[]; // 5 player IDs (PG, SG, SF, PF, C order)
   bench: string[]; // 8 player IDs
   minutes: Record<string, number>; // target minutes per player (sum = 240)
@@ -192,7 +193,7 @@ export const MAX_OPEN_POOL_SIZE = 2500;
 /** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
 /** 'sniper' = Season Sniper: the Darkroom flow, but cards show name + season only (no rating, no stats). */
 /** 'blacktop' = Blacktop: a blind $20 auction for 5-man teams, then streetball to 50. */
-export type DraftMode = 'spin' | 'auction' | 'salary' | 'open' | 'darkroom' | 'rookie' | 'sniper' | 'blacktop' | 'briefcase';
+export type DraftMode = 'risk' | 'spin' | 'auction' | 'salary' | 'open' | 'darkroom' | 'rookie' | 'sniper' | 'blacktop' | 'briefcase';
 export type SimSpeed = 1 | 4 | 16;
 export type RematchChoice = 'same' | 'redraft';
 
@@ -216,6 +217,7 @@ export interface SpinSquad {
 }
 
 export interface RoomState {
+  risk?: import('../engine/risk').RiskState;
   auction?: import('../engine/auction').Auction;
   exchange?: { winner: 'A' | 'B'; protectedIds?: string[] };
   lastTrade?: { take: string; give: string; game: number };

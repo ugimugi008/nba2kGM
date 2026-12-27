@@ -53,3 +53,15 @@ Choose an offense and coverage in Lineup Lab or at halftime. Pick & roll pairs t
 Keep package.json, vercel.json, api/, server/, scripts/, src/ and public/ at the repository root. The Vercel build runs npm run build, which regenerates the two API files and builds dist/. Keep the server functions alongside the frontend. Party Codes require a shared Redis connection using the variables listed above. Never put those credentials in a VITE_ variable.
 
 Run node scripts/check-vercel.mjs after the build for an offline smoke test of the bundled functions. It uses an isolated in-memory store and checks the missing-storage response. After deploying, check /api/health for ok=true with redis or upstash, then join from two devices and verify both see the same auction and balance.
+
+## Risk It All
+
+Select Risk It All for a 13-player alternating draft in practice or a party. Safe always draws 80–85. Risky draws 72–79 (35%), 80–85 (40%) or 86–92 (25%). Jackpot draws 69–76 (50%), 77–85 (25%), 86–92 (15%) or 93–99 (10%). A band is chosen first, then a random available card in it. Empty bands are excluded and the remaining probabilities are scaled proportionally. Signing one edition removes every version of that player from both teams.
+
+Use each perk once. Scout restricts the initial draw to a position. Double Down offers two different players. Insurance discards the offer for a fresh draw from the same lane without a position restriction. Last Chance rerolls your final offer in Jackpot. Inspect a card before signing. Party rolls are resolved on the server.
+
+## Roles and rotation fit
+
+In Lineup Lab, select individual duties or use Suggest roles. Auto leaves the normal decisions to the simulation. A player can have several roles except first and second option together. Sixth man must be a reserve. Only active players can hold roles. Fatigue and foul-outs still matter.
+
+Optimize fit tries lineup changes using complementary skills, positional fit and overall talent. It keeps the minutes of each rotation slot, so review assignments after swapping. The bench comparison uses the five reserves with the most minutes. During play the simulator evaluates the five actually on court, including floor spacing, passing, creator overlap, ball handling, and rim and perimeter defense.

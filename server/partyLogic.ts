@@ -1,3 +1,5 @@
+import {newRisk,riskMove,type RiskAction} from '../src/engine/risk.js';
+import {cleanRoles} from '../src/engine/roles.js';
 import { normalizePlan } from '../src/engine/gamePlan.js';
 import { newAuction, auctionMove, type AuctionAction } from '../src/engine/auction.js';
 import { budget, price, exchange, type Move } from '../src/engine/gmModes.js';
@@ -90,6 +92,7 @@ function emptyLineup(): TeamLineup {
 }
 
 function parseDraftMode(raw: unknown): DraftMode {
+  if (raw === 'risk') return 'risk';
   if (raw === 'auction') return 'auction';
   if (raw === 'salary') return 'salary';
   return raw === 'open'
@@ -293,7 +296,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   const draftOrder = Array.isArray(payload.draftOrder)
     ? payload.draftOrder.filter((s) => s === 'A' || s === 'B').slice(0, MAX_ROSTER * 2)
     : [];
-  if (draftOrder.length === 0 && payload.draftMode !== 'auction' && payload.draftMode !== 'blacktop' && payload.draftMode !== 'briefcase') {
+  if (draftOrder.length === 0 && payload.draftMode !== 'risk' && payload.draftMode !== 'auction' && payload.draftMode !== 'blacktop' && payload.draftMode !== 'briefcase') {
     return { error: 'Draft order is missing.', status: 400 };
   }
 
@@ -305,6 +308,14 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   room.seriesMode = payload.seriesMode === 'steal' ? 'steal' : payload.seriesMode === 'bo7' ? 'bo7' : 'single';
   room.poolIds = cleanIdList(payload.poolIds, MAX_OPEN_POOL_SIZE);
   room.draftOrder = draftOrder;
+  delete room.risk;
+  if (room.draftMode==='risk') {
+    room.risk=newRisk();
+    room.draftOrder=Array.from({length:26},(_,i)=>i%2?'B':'A');
+    room.poolIds=[];
+    room.includeHistoric=true;
+    room.spiralMode=room.ceiling80Mode=room.ceiling85Mode=false;
+  }
   delete room.auction;
   if (room.draftMode === 'auction') {
     room.auction = newAuction();
@@ -415,6 +426,12 @@ export function applySpin(room: RoomState, token: string, next: Partial<SpinStat
 }
 
 const auctionCards = Object.fromEntries(CARD_BY_ID);
+export function applyRisk(room:RoomState,token:string,step:number,action:RiskAction):ActionResult {
+  if (!isMember(room,token)) return {error:'Not a participant.',status:403};
+  const error=riskMove(room,auctionCards,token===room.hostUid?'A':'B',step,action);
+  return error?{error,status:409}:{};
+}
+
 export function applyAuction(room:RoomState,token:string,step:number,action:AuctionAction):ActionResult {
   if (!isMember(room,token)) return {error:'Not a participant.',status:403};
   const error = auctionMove(room,auctionCards,token===room.hostUid?'A':'B',step,action);
@@ -422,7 +439,7 @@ export function applyAuction(room:RoomState,token:string,step:number,action:Auct
 }
 
 export function applyPick(room: RoomState, token: string, playerId: string): ActionResult {
-  if (room.status !== 'drafting' || room.draftMode === 'auction') {
+  if (room.status !== 'drafting' || room.draftMode === 'risk' || room.draftMode === 'auction') {
     return { error: 'Draft is not active.', status: 400 };
   }
   if (!token || token !== currentTurnToken(room)) {
@@ -652,6 +669,14 @@ export function applyLineup(room: RoomState, token: string, rawLineup: unknown):
   const lineup = cleanLineup(rawLineup);
   if (!lineup) return { error: 'Invalid lineup.', status: 400 };
 
+  if(room.draftMode==='risk'){
+    const roster=token===room.hostUid?room.teamARoster:room.teamBRoster;
+    const ids=[...lineup.starters,...lineup.bench];
+    if(ids.length!==13 || new Set(ids).size!==13 || ids.some(id=>!roster.includes(id)))
+      return {error:'Use the 13 players on your roster.',status:400};
+  }
+  const roles=cleanRoles(lineup,(rawLineup as TeamLineup).roles, token===room.hostUid?room.teamARoster:room.teamBRoster);
+  if (Object.keys(roles).length) lineup.roles=roles;
   if (token === room.hostUid) {
     room.teamALineup = lineup;
   } else if (token === room.guestUid && token) {
@@ -832,6 +857,7 @@ export function applyRematch(
     room.teamBLineup = { ...room.teamBLineup, locked: false };
   } else {
     room.status = 'lobby';
+    delete room.risk;
     delete room.auction;
     room.teamARoster = [];
     room.teamBRoster = [];
