@@ -27,8 +27,8 @@ export interface PlayerCard {
 }
 
 export type PacePlan = 'grind' | 'balanced' | 'run';
-export type OffensePlan = 'post' | 'balanced' | 'threes';
-export type DefensePlan = 'paint' | 'balanced' | 'pressure';
+export type OffensePlan = 'post' | 'balanced' | 'threes' | 'pnr' | 'motion' | 'iso' | 'fiveOut' | 'hub';
+export type DefensePlan = 'paint' | 'balanced' | 'pressure' | 'switch' | 'drop' | 'blitz' | 'zone' | 'box';
 
 /** The coach's game plan: three choices (Balanced = no change) and whether to double their star. */
 export interface GamePlan {
@@ -183,7 +183,7 @@ export interface SimGameResult {
 }
 
 export type RoomStatus = 'lobby' | 'drafting' | 'lineup' | 'simulating' | 'finished';
-export type SeriesMode = 'single' | 'bo7';
+export type SeriesMode = 'single' | 'bo7' | 'steal';
 /** Party ready check: seconds of countdown between both players ticking Ready and tip-off. */
 export const PARTY_TIPOFF_COUNTDOWN_MS = 3000;
 /** Largest Open Pool a party room accepts (the whole card database fits). */
@@ -192,7 +192,7 @@ export const MAX_OPEN_POOL_SIZE = 2500;
 /** 'rookie' = Rookie Mayhem: the Darkroom flow, but cards show rookie seasons and you draft primes. */
 /** 'sniper' = Season Sniper: the Darkroom flow, but cards show name + season only (no rating, no stats). */
 /** 'blacktop' = Blacktop: a blind $20 auction for 5-man teams, then streetball to 50. */
-export type DraftMode = 'spin' | 'open' | 'darkroom' | 'rookie' | 'sniper' | 'blacktop' | 'briefcase';
+export type DraftMode = 'spin' | 'auction' | 'salary' | 'open' | 'darkroom' | 'rookie' | 'sniper' | 'blacktop' | 'briefcase';
 export type SimSpeed = 1 | 4 | 16;
 export type RematchChoice = 'same' | 'redraft';
 
@@ -216,6 +216,9 @@ export interface SpinSquad {
 }
 
 export interface RoomState {
+  auction?: import('../engine/auction').Auction;
+  exchange?: { winner: 'A' | 'B'; protectedIds?: string[] };
+  lastTrade?: { take: string; give: string; game: number };
   id: string;
   /** Server revision, bumped on every change. Used to ignore stale updates. */
   rev?: number;

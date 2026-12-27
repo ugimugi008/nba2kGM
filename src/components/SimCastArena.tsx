@@ -221,8 +221,8 @@ export function SimCastArena({
               <span>
                 {isBlacktop
                   ? 'Streetball · first to 50 · 1s and 2s · win by 2'
-                  : seriesMode === 'bo7'
-                    ? `Game ${gameNumber} (Best of 7 · ${projectedWinsA}–${projectedWinsB})`
+                  : seriesMode !== 'single'
+                    ? `Game ${gameNumber} (${seriesMode === 'steal' ? 'Steal or Protect' : 'Best of 7'} · ${projectedWinsA}–${projectedWinsB})`
                     : 'Single Matchup · Neutral Court'}
               </span>
             </div>
@@ -487,7 +487,7 @@ export function SimCastArena({
                 onClick={() => onNextSeriesGame()}
                 className="min-h-[44px] px-5 py-2.5 bg-orange-600 hover:bg-orange-500 text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap"
               >
-                Adjust Lineup for Game {gameNumber + 1}
+                {seriesMode === 'steal' ? 'Steal or Protect' : 'Adjust Lineup'} for Game {gameNumber + 1}
               </button>
             )}
             {seriesOver && rematch && onRematchVote && (

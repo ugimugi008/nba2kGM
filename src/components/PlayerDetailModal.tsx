@@ -1,3 +1,4 @@
+import { tendencies } from '../engine/tendencies';
 import { useState, type ReactNode } from 'react';
 import { PlayerCard } from '../types/game';
 import { formatPlayerPositions } from '../data/positions';
@@ -54,6 +55,7 @@ export function PlayerDetailModal({ player, onClose }: PlayerDetailModalProps) {
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   if (!player) return null;
+  const profile = tendencies(player);
 
   const attrs = attributesFor(player.id);
   const ftPct = getPlayerFtPct(player);
@@ -153,6 +155,21 @@ export function PlayerDetailModal({ player, onClose }: PlayerDetailModalProps) {
           <span className="font-mono text-3xl font-bold text-orange-400 tabular-nums leading-none">{player.ovr}</span>
         </div>
 
+        <section className="rounded-lg border border-emerald-400/20 bg-emerald-950/20 p-3 space-y-2">
+          <p className="text-emerald-300 text-sm font-semibold">{profile.role}</p>
+          <p className="text-slate-300 text-xs leading-relaxed">
+            {profile.gravity>0.55 && 'Draws defenders beyond the arc, opening driving lanes. '}
+            {profile.assisted>0.09 && 'Looks for catch-and-shoot opportunities. '}
+            {profile.pass>1.28 && 'Frequently sets up teammates. '}
+            {profile.drive>0.09 && 'Attacks the rim and draws contact. '}
+            {profile.rebound>1.15 && 'Competes for a larger share of rebounds. '}
+          </p>
+          <p className="text-slate-400 text-xs">Estimated tendencies · relative to a neutral player</p>
+          <div className="grid grid-cols-2 gap-2 text-xs text-slate-200">
+            {Object.entries({'Shot volume':profile.usage,'Playmaking':profile.pass,'Glass':profile.rebound,'Transition':profile.transition}).map(([key,value])=>
+              <div key={key}>{key} <strong className="text-emerald-300">{value.toFixed(2)}×</strong></div>)}
+          </div>
+        </section>
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ratings · tap to see the details</span>

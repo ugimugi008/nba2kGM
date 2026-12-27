@@ -247,7 +247,7 @@ export function ArenaLobby({
                   className="w-full min-h-[48px] px-5 py-3 bg-orange-600 hover:bg-orange-500 disabled:opacity-45 text-white font-semibold text-sm rounded-lg transition-colors whitespace-nowrap"
                 >
                   {activeRoom.guestUid
-                    ? draftMode === 'blacktop'
+                    ? draftMode === 'blacktop' || draftMode === 'auction'
                       ? 'Start the Auction'
                       : draftMode === 'briefcase'
                         ? 'Start Briefcase'
@@ -312,6 +312,14 @@ export function ArenaLobby({
               >
                 Open Pool
               </button>
+              <button type="button" onClick={() => onChangeDraftMode('salary')} aria-pressed={draftMode === 'salary'}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md text-emerald-300 hover:bg-emerald-900 aria-pressed:bg-emerald-600 aria-pressed:text-white">
+                Salary Cap
+              </button>
+              <button type="button" onClick={() => onChangeDraftMode('auction')} aria-pressed={draftMode === 'auction'}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md text-orange-300 hover:bg-orange-900 aria-pressed:bg-orange-600 aria-pressed:text-white">
+                Full Roster Auction
+              </button>
               <button
                 type="button"
                 onClick={() => onChangeDraftMode('darkroom')}
@@ -362,7 +370,7 @@ export function ArenaLobby({
                 }`}
               >
                 <Gavel className="w-3.5 h-3.5" />
-                <span>Auction</span>
+                <span>Blacktop Auction</span>
               </button>
               <button
                 type="button"
@@ -379,7 +387,7 @@ export function ArenaLobby({
               </button>
             </div>
 
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
+            {draftMode !== 'auction' && draftMode !== 'salary' && draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
             <>
             {/* Spiral Mode ON / OFF */}
             <button
@@ -429,7 +437,7 @@ export function ArenaLobby({
             )}
 
             {/* Historic Toggle ON / OFF (Darkroom always uses every card) */}
-            {draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
+            {draftMode !== 'auction' && draftMode !== 'salary' && draftMode !== 'darkroom' && draftMode !== 'rookie' && draftMode !== 'sniper' && draftMode !== 'blacktop' && draftMode !== 'briefcase' && (
             <button
               type="button"
               role="switch"
@@ -465,7 +473,7 @@ export function ArenaLobby({
             )}
 
             {/* Series Format (Blacktop is always one game to 50) */}
-            <div className={`flex items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg ${draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
+            <div className={`flex flex-wrap items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg ${draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
               <button
                 type="button"
                 onClick={() => onChangeSeriesMode('single')}
@@ -488,10 +496,24 @@ export function ArenaLobby({
               >
                 Best of 7
               </button>
+              <button type="button" onClick={() => onChangeSeriesMode('steal')} aria-pressed={seriesMode === 'steal'}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md text-orange-300 hover:bg-orange-900 aria-pressed:bg-orange-600 aria-pressed:text-white">
+                Steal or Protect
+              </button>
             </div>
           </div>
         </div>
 
+        {draftMode === 'auction' && <p className="rounded-lg border border-orange-500/40 bg-orange-950/30 px-4 py-3 text-sm text-orange-200">
+          <strong>Full Roster Auction · $200 per GM</strong> — Take turns opening bids at $1. Raise or pass until both teams have 13 players. All eras are available.
+        </p>}
+        {draftMode === 'salary' && <p className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-4 py-3 text-sm text-emerald-200">
+          <strong>Salary Cap · $150M</strong> — Draft 13 players from every era. Prices rise with OVR. Keep $3M per empty spot. The cap applies only during the draft.
+        </p>}
+        {seriesMode === 'steal' && draftMode !== 'blacktop' && draftMode !== 'briefcase' &&
+          <p className="rounded-lg border border-orange-500/40 bg-orange-950/30 px-4 py-3 text-sm text-orange-200">
+            <strong>Steal or Protect · Best of 7</strong> — After each win, protect three players. The loser can swap one of theirs for any unprotected player. First to four wins takes the series.
+          </p>}
         {draftMode === 'darkroom' && (
           <div
             data-testid="darkroom-rules"
@@ -608,7 +630,7 @@ export function ArenaLobby({
         )}
 
         {/* 2K9, 2K12 - 2K27 Year Chips */}
-        <div className={`space-y-2.5 ${draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' || draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
+        <div className={`space-y-2.5 ${draftMode === 'auction' || draftMode === 'salary' || draftMode === 'darkroom' || draftMode === 'rookie' || draftMode === 'sniper' || draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-300">
               Active 2K Editions ({selectedYears.length} of {AVAILABLE_2K_YEARS.length} selected)

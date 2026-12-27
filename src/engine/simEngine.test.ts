@@ -328,7 +328,8 @@ test('realistic NBA stats: PF/C starters grab strong rebounds and high-scoring s
   let jokicReb = 0;
   let duncanReb = 0;
   let maxScorerSum = 0;
-  const games = 6;
+  // Average over a larger set of seeds to reduce short-run rebounding variance.
+  const games = 120;
 
   for (let i = 1; i <= games; i++) {
     const res = simulateMatchup(teamA, lineupA, teamB, lineupB, playersMap, 5000 + i * 77);

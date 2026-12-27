@@ -1,3 +1,7 @@
+import { normalizePlan } from '../src/engine/gamePlan.js';
+import { newAuction, auctionMove, type AuctionAction } from '../src/engine/auction.js';
+import { budget, price, exchange, type Move } from '../src/engine/gmModes.js';
+import { simulateMatchup } from '../src/engine/simEngine.js';
 /**
  * Pure party-room rules. Every function receives a mutable copy of the room
  * and either mutates it (success) or returns an error. Storage and transport
@@ -86,6 +90,8 @@ function emptyLineup(): TeamLineup {
 }
 
 function parseDraftMode(raw: unknown): DraftMode {
+  if (raw === 'auction') return 'auction';
+  if (raw === 'salary') return 'salary';
   return raw === 'open'
     ? 'open'
     : raw === 'darkroom'
@@ -155,20 +161,7 @@ function cleanIdList(raw: unknown, max: number): string[] {
     .slice(0, max) as string[];
 }
 
-const PLAN_PACES = ['grind', 'balanced', 'run'];
-const PLAN_OFFENSES = ['post', 'balanced', 'threes'];
-const PLAN_DEFENSES = ['paint', 'balanced', 'pressure'];
-
-/** A game plan from the client (unknown values become Balanced). */
-export function cleanPlan(raw: unknown): GamePlan {
-  const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<GamePlan>;
-  return {
-    pace: (PLAN_PACES.includes(p.pace as string) ? p.pace : 'balanced') as GamePlan['pace'],
-    offense: (PLAN_OFFENSES.includes(p.offense as string) ? p.offense : 'balanced') as GamePlan['offense'],
-    defense: (PLAN_DEFENSES.includes(p.defense as string) ? p.defense : 'balanced') as GamePlan['defense'],
-    doubleStar: Boolean(p.doubleStar),
-  };
-}
+export const cleanPlan = normalizePlan;
 
 function cleanLineup(raw: unknown): TeamLineup | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -240,7 +233,7 @@ export function buildNewRoom(code: string, params: CreateRoomParams): RoomState 
     teamBRoster: [],
     teamALineup: emptyLineup(),
     teamBLineup: emptyLineup(),
-    seriesMode: params.seriesMode === 'bo7' ? 'bo7' : 'single',
+    seriesMode: params.seriesMode === 'steal' ? 'steal' : params.seriesMode === 'bo7' ? 'bo7' : 'single',
     teamAWins: 0,
     teamBWins: 0,
     gameNumber: 1,
@@ -300,7 +293,7 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   const draftOrder = Array.isArray(payload.draftOrder)
     ? payload.draftOrder.filter((s) => s === 'A' || s === 'B').slice(0, MAX_ROSTER * 2)
     : [];
-  if (draftOrder.length === 0 && payload.draftMode !== 'blacktop' && payload.draftMode !== 'briefcase') {
+  if (draftOrder.length === 0 && payload.draftMode !== 'auction' && payload.draftMode !== 'blacktop' && payload.draftMode !== 'briefcase') {
     return { error: 'Draft order is missing.', status: 400 };
   }
 
@@ -309,9 +302,23 @@ export function applyStart(room: RoomState, token: string, payload: StartDraftPa
   applyRuleFlags(room, payload);
   room.includeHistoric = Boolean(payload.includeHistoric);
   room.selectedYears = cleanYears(payload.selectedYears);
-  room.seriesMode = payload.seriesMode === 'bo7' ? 'bo7' : 'single';
+  room.seriesMode = payload.seriesMode === 'steal' ? 'steal' : payload.seriesMode === 'bo7' ? 'bo7' : 'single';
   room.poolIds = cleanIdList(payload.poolIds, MAX_OPEN_POOL_SIZE);
   room.draftOrder = draftOrder;
+  delete room.auction;
+  if (room.draftMode === 'auction') {
+    room.auction = newAuction();
+    room.draftOrder = [];
+    room.poolIds = [];
+    room.includeHistoric = true;
+    room.spiralMode = room.ceiling80Mode = room.ceiling85Mode = false;
+  }
+  if (room.draftMode === 'salary') {
+    room.draftOrder = Array.from({length:26}, (_,i) => i % 2 ? 'B' : 'A');
+    room.poolIds = []; // Full vault, resolved locally by both clients.
+    room.includeHistoric = true;
+    room.spiralMode = room.ceiling80Mode = room.ceiling85Mode = false;
+  }
   room.pickIndex = 0;
   room.spinState = makeInitialSpinState();
   room.teamARoster = [];
@@ -407,8 +414,15 @@ export function applySpin(room: RoomState, token: string, next: Partial<SpinStat
   return {};
 }
 
+const auctionCards = Object.fromEntries(CARD_BY_ID);
+export function applyAuction(room:RoomState,token:string,step:number,action:AuctionAction):ActionResult {
+  if (!isMember(room,token)) return {error:'Not a participant.',status:403};
+  const error = auctionMove(room,auctionCards,token===room.hostUid?'A':'B',step,action);
+  return error ? {error,status:409} : {};
+}
+
 export function applyPick(room: RoomState, token: string, playerId: string): ActionResult {
-  if (room.status !== 'drafting') {
+  if (room.status !== 'drafting' || room.draftMode === 'auction') {
     return { error: 'Draft is not active.', status: 400 };
   }
   if (!token || token !== currentTurnToken(room)) {
@@ -450,6 +464,12 @@ export function applyPick(room: RoomState, token: string, playerId: string): Act
     }
   }
   const candidateOvr = PLAYER_OVR_BY_ID.get(playerId);
+  if (room.draftMode === 'salary') {
+    const roster = turn === 'A' ? room.teamARoster : room.teamBRoster;
+    const limit = budget(roster, id => PLAYER_OVR_BY_ID.get(id)!).max;
+    if (candidateOvr === undefined || price(candidateOvr) > limit)
+      return {error: 'Choose a valid card within your remaining budget.', status: 400};
+  }
   const maxOvrCap = getMaxOvrCap(room);
   if (typeof maxOvrCap === 'number' && typeof candidateOvr === 'number' && candidateOvr > maxOvrCap) {
     return {
@@ -628,6 +648,7 @@ export function applyLineup(room: RoomState, token: string, rawLineup: unknown):
   if (room.status !== 'lineup') {
     return { error: 'Lineup phase is not active.', status: 400 };
   }
+  if (room.exchange) return {error:'Complete Steal or Protect first.',status:409};
   const lineup = cleanLineup(rawLineup);
   if (!lineup) return { error: 'Invalid lineup.', status: 400 };
 
@@ -714,6 +735,13 @@ export function applyHalftime(
   return {};
 }
 
+export function applyExchange(room:RoomState, token:string, game:number, move:Move): ActionResult {
+  if (!isMember(room,token)) return {error:'Not a participant.',status:403};
+  if (room.gameNumber !== game) return {error:'Game has changed.',status:409};
+  const error = exchange(room,token === room.hostUid ? 'A' : 'B',move);
+  return error ? {error,status:409} : {};
+}
+
 export function applyNextGame(
   room: RoomState,
   token: string,
@@ -736,6 +764,15 @@ export function applyNextGame(
   if (!(marks.A && marks.B)) {
     room.nextReady = marks;
     return {};
+  }
+  if (room.seriesMode === 'steal') {
+    const result = simulateMatchup(room.teamARoster,room.teamALineup,room.teamBRoster,room.teamBLineup,
+      Object.fromEntries(CARD_BY_ID),room.simSeed);
+    winner = result.winner;
+    if ((winner === 'A' ? room.teamAWins : room.teamBWins) >= 3)
+      return {error:'The series is over.',status:409};
+    room.exchange = {winner};
+    delete room.lastTrade;
   }
   room.nextReady = null;
   if (winner === 'A') room.teamAWins += 1;
@@ -776,6 +813,8 @@ export function applyRematch(
     return {};
   }
   const agreed = votes.A;
+  delete room.exchange;
+  delete room.lastTrade;
   room.rematchVote = null;
   room.nextReady = null;
   room.tipoffAt = null;
@@ -793,6 +832,7 @@ export function applyRematch(
     room.teamBLineup = { ...room.teamBLineup, locked: false };
   } else {
     room.status = 'lobby';
+    delete room.auction;
     room.teamARoster = [];
     room.teamBRoster = [];
     room.teamALineup = emptyLineup();

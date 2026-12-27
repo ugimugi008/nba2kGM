@@ -1,3 +1,4 @@
+import { budget, price } from '../engine/gmModes';
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PlayerCard, Position } from '../types/game';
@@ -22,6 +23,7 @@ import { HeightTag } from './HeightTag';
 import { Search, Sparkles, Zap, Info } from 'lucide-react';
 
 interface DraftRoomProps {
+  salary?: boolean;
   poolPlayers: PlayerCard[];
   playersMap: Record<string, PlayerCard>;
   draftOrder: ('A' | 'B')[];
@@ -45,6 +47,7 @@ type SortKey = 'ovr' | 'inside' | 'shooting' | 'playmaking' | 'defense' | 'rebou
 const POOL_PAGE_SIZE = 60;
 
 export function DraftRoom({
+  salary = false,
   poolPlayers,
   playersMap,
   draftOrder,
@@ -116,9 +119,13 @@ export function DraftRoom({
     [myRosterOvrs]
   );
 
+  const [affordableOnly,setAffordableOnly] = useState(true);
+  const funds = budget(myRosterIds,id => playersMap[id]?.ovr ?? 0);
+  const rival = budget(mySide === 'A' ? teamBRoster : teamARoster,id => playersMap[id]?.ovr ?? 0);
   const filteredPlayers = useMemo(() => {
     return poolPlayers
       .filter((p) => !pickedSet.has(p.id))
+      .filter(p => !salary || !affordableOnly || price(p.ovr) <= funds.max)
       .filter((p) => !allDraftedPlayerNames.has(normalizePlayerName(p.name)))
       .filter((p) => (typeof maxOvrCap !== 'number' ? true : p.ovr <= maxOvrCap))
       .filter((p) => (posFilter === 'ALL' ? true : canPlayPosition(p, posFilter)))
@@ -138,7 +145,7 @@ export function DraftRoom({
       })
       .filter((p) => (spiralMode && tierFilter ? inTierBand(p.ovr, tierFilter) : true))
       .sort((a, b) => b[sortBy] - a[sortBy] || b.ovr - a.ovr);
-  }, [poolPlayers, pickedSet, allDraftedPlayerNames, maxOvrCap, posFilter, eraFilter, searchQuery, sortBy, spiralMode, tierFilter]);
+  }, [salary, affordableOnly, funds.max, poolPlayers, pickedSet, allDraftedPlayerNames, maxOvrCap, posFilter, eraFilter, searchQuery, sortBy, spiralMode, tierFilter]);
 
   const availablePlayers = useMemo(
     () => (spiralMode && hideBlocked ? filteredPlayers.filter((p) => canDraftInSpiral(myRosterOvrs, p.ovr)) : filteredPlayers),
@@ -150,6 +157,16 @@ export function DraftRoom({
 
   return (
     <main className="max-w-7xl mx-auto px-4 md:px-6 pt-5 pb-24 md:pb-12 space-y-5">
+      {salary && <section className="rounded-xl border border-emerald-500/40 bg-emerald-950/30 p-4 flex flex-wrap gap-4 items-center justify-between">
+        <div aria-live="polite">
+          <div className="uppercase tracking-widest text-xs font-semibold text-emerald-300">Salary cap · $150M</div>
+          <div className="text-white text-xl font-bold tabular-nums">&#36;{funds.left}M left · &#36;{funds.max}M max pick</div>
+          <div className="text-xs text-slate-300">{funds.spots} open spots · $3M minimum per player · Opponent has &#36;{rival.left}M left</div>
+        </div>
+        <label className="flex items-center gap-2 text-sm text-emerald-200 cursor-pointer">
+          <input type="checkbox" checked={affordableOnly} onChange={e=>setAffordableOnly(e.target.checked)}/> Affordable only
+        </label>
+      </section>}
       {/* Draft Status Banner */}
       <section className="bg-[#131A26] border border-white/10 rounded-xl p-4 md:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -403,7 +420,8 @@ export function DraftRoom({
               {availablePlayers.slice(0, visibleCount).map((player) => {
                 const ceilingBlocked = typeof maxOvrCap === 'number' && player.ovr > maxOvrCap;
                 const spiralBlocked = spiralMode && !canDraftInSpiral(myRosterOvrs, player.ovr);
-                const isBlocked = ceilingBlocked || spiralBlocked;
+                const tooExpensive = salary && price(player.ovr) > funds.max;
+                const isBlocked = tooExpensive || ceilingBlocked || spiralBlocked;
                 return (
                 <motion.div
                   key={player.id}
@@ -436,7 +454,8 @@ export function DraftRoom({
                           <span aria-hidden="true">·</span>
                           <span>{getPlayerFtPct(player)}% FT</span>
                         </div>
-                        <HeightTag cardId={player.id} className="block text-[11px] text-slate-500 mt-0.5" />
+                        {salary && <span className="font-bold text-emerald-300 text-sm"> &#36;{price(player.ovr)}M</span>}
+                      <HeightTag cardId={player.id} className="block text-[11px] text-slate-500 mt-0.5" />
                       </div>
                     </div>
 
@@ -473,7 +492,7 @@ export function DraftRoom({
                       onClick={() => onPickPlayer(player.id)}
                       className="flex-1 min-h-[40px] py-2 px-3 bg-orange-600 hover:bg-orange-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold rounded-lg transition-colors"
                     >
-                      {ceilingBlocked
+                      {tooExpensive ? 'Over budget' : ceilingBlocked
                         ? `Over ${maxOvrCap} OVR Cap`
                         : spiralBlocked
                           ? 'Spiral Tier Full'

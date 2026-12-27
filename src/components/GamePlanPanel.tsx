@@ -167,7 +167,7 @@ export function GamePlanPanel({ plan, onChange, locked, me, them, opponentName, 
         <Choice<OffensePlan>
           name="Offense"
           testId="offense"
-          options={['post', 'balanced', 'threes']}
+          options={['post', 'balanced', 'threes', 'pnr', 'motion', 'iso', 'fiveOut', 'hub']}
           texts={OFFENSE_TEXT}
           value={plan.offense}
           suggested={suggestion.plan.offense}
@@ -178,7 +178,7 @@ export function GamePlanPanel({ plan, onChange, locked, me, them, opponentName, 
         <Choice<DefensePlan>
           name="Defense"
           testId="defense"
-          options={['paint', 'balanced', 'pressure']}
+          options={['paint', 'balanced', 'pressure', 'switch', 'drop', 'blitz', 'zone', 'box']}
           texts={DEFENSE_TEXT}
           value={plan.defense}
           suggested={suggestion.plan.defense}

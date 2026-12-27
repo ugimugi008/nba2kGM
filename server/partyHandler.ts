@@ -79,7 +79,7 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
           hostToken: str(body.hostToken),
           hostName: str(body.hostName),
           draftMode:
-            body.draftMode === 'open' ||
+            body.draftMode === 'auction' || body.draftMode === 'salary' || body.draftMode === 'open' ||
             body.draftMode === 'darkroom' ||
             body.draftMode === 'rookie' ||
             body.draftMode === 'sniper'
@@ -90,7 +90,7 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
           ceiling80Mode: Boolean(body.ceiling80Mode),
           includeHistoric: Boolean(body.includeHistoric),
           selectedYears: Array.isArray(body.selectedYears) ? (body.selectedYears as number[]) : undefined,
-          seriesMode: body.seriesMode === 'bo7' ? 'bo7' : 'single',
+          seriesMode: body.seriesMode === 'steal' ? 'steal' : body.seriesMode === 'bo7' ? 'bo7' : 'single',
         }),
         201
       );
@@ -145,6 +145,10 @@ export async function handlePartyRequest(req: PartyRequest, service?: PartyServi
         );
       case 'tipoff':
         return out(await svc.tipoff(code, token));
+      case 'auction':
+        return out(await svc.auction(code,token,Number(body.step),body.action as Parameters<typeof svc.auction>[3]));
+      case 'exchange':
+        return out(await svc.exchange(code,token,Number(body.game),body.move as Parameters<typeof svc.exchange>[3]));
       case 'next-game':
         return out(
           await svc.nextSeriesGame(

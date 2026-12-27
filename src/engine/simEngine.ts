@@ -1,3 +1,5 @@
+import { tendencies } from './tendencies';
+import { OFFENSE_TEXT, DEFENSE_TEXT } from './gamePlan';
 import {
   ChemistryReport,
   GamePlan,
@@ -689,7 +691,7 @@ export function simulateMatchup(
     const base = Math.pow(Math.max(15, r - 22), 1.9);
     // Size matters on the glass: 6'2" ≈ 0.78, 6'8" ≈ 1.05, 7'0" ≈ 1.23.
     const sizeMult = 0.78 + Math.max(0, Math.min(14, H(c) - 74)) * 0.045;
-    return base * sizeMult;
+    return base * sizeMult * tendencies(c).rebound;
   };
 
 
@@ -943,7 +945,7 @@ export function simulateMatchup(
         const base = transition.kind === 'steal' ? 0.52 : transition.long ? 0.22 : 0.17;
         const speedEdge = offSpeedAvg - defSpeedAvg;
         const planMult =
-          (offPlan.pace === 'run' ? 1.25 + Math.max(-0.2, Math.min(0.45, speedEdge * 0.06)) : offPlan.pace === 'grind' ? 0.6 : 1) *
+          (offPlan.pace === 'run' ? 1.48 + Math.max(-0.2, Math.min(0.45, speedEdge * 0.06)) : offPlan.pace === 'grind' ? 0.6 : 1) *
           (defPlan.pace === 'grind' ? 0.72 : defPlan.pace === 'run' ? 1.12 : 1);
         const chance = Math.max(0.03, Math.min(0.8, base * planMult * (1 + (offSpeedAvg - defSpeedAvg) * 0.03 + (offSpeedAvg - 72) * 0.012)));
         fastBreak = rng() < chance;
@@ -1002,6 +1004,16 @@ export function simulateMatchup(
       const avgDefSteal = avg(defCards, (c) => A(c).steal * tired(c));
       const avgOffPassing = avg(offCards, (c) => A(c).passAccuracy);
       const avgOffVision = avg(offCards, (c) => A(c).vision);
+      const attack = offPlan.offense;
+      const coverage = defPlan.defense;
+      const bestAt = (score:(c:PlayerCard)=>number) => offCards.reduce((x,y)=>score(x)>=score(y)?x:y);
+      const handler = bestAt(c=>A(c).ballHandle*0.65 + A(c).vision*0.35);
+      const screener = bestAt(c=>c===handler ? -1 : A(c).strength + A(c).finishing + H(c));
+      const hub = bestAt(c=>A(c).vision + A(c).passAccuracy + (c.pos==='C'||c.pos==='PF'?100:0));
+      const creator = bestAt(c=>c.ovr + A(c).ballHandle*0.45 + tendencies(c).scoring*0.45);
+      const target = offCards.find(c=>c.id===stars[offTeam]) ?? creator;
+      const hubSkill = (A(hub).vision+A(hub).passAccuracy)/2 - (hub.pos==='C'||hub.pos==='PF'?0:18);
+      const bound = (v:number,limit=0.04)=>Math.min(limit,Math.max(-limit,v));
       // The defense's best rim protector helps on every drive.
       const rimProtector = defCards.reduce((best, c) => {
         const v = (A(c).interiorD + A(c).block) / 2;
@@ -1015,7 +1027,7 @@ export function simulateMatchup(
         0.12,
         Math.min(
           0.4,
-          0.245 +
+          0.245 + (attack==='fiveOut' ? -0.042 : 0) + (coverage==='zone'?0.025:0) +
             (avgOffReb - avgDefReb + 10) * 0.0045 +
             (offPlan.pace === 'run' ? -0.025 : 0) +
             (defPlan.defense === 'paint' ? -0.015 : 0)
@@ -1127,7 +1139,7 @@ export function simulateMatchup(
           if (thief && rng() < 0.45) {
             shooter = thief;
           } else {
-            const runWeights = offCards.map((c) => Math.pow(Math.max(20, A(c).speed - 40), 2) * (0.6 + A(c).finishing / 200));
+            const runWeights = offCards.map((c) => Math.pow(Math.max(20, A(c).speed - 40), 2) * (0.6 + A(c).finishing / 200) * tendencies(c).transition);
             shooter = offCards[pickWeightedIndex(runWeights, rng)];
           }
           shooterIdx = Math.max(0, offCards.indexOf(shooter));
@@ -1141,7 +1153,14 @@ export function simulateMatchup(
               Math.max(c.inside, c.shooting) * 0.55 + ((c.inside + c.shooting) / 2) * 0.45;
             const usageBase = Math.max(2, (c.ovr - 64) * 0.5 + (scoringSkill - 62) * 0.65);
             const ca = A(c);
-          const planUsage =
+            const profile = tendencies(c);
+            const systemWeight =
+              attack==='pnr' ? (c===handler ? (coverage==='blitz'?0.65:1.85) : c===screener ? (coverage==='drop'?0.8:1.85) : 0.8) :
+              attack==='iso' ? (c===creator ? 2.65 : 0.77) :
+              attack==='motion' ? (1+profile.assisted*1.9+profile.gravity*0.25) :
+              attack==='fiveOut' ? (c.threePtTendency>=30?1.2:0.76) :
+              attack==='hub' ? (c===hub?0.68:1+profile.assisted) : 1;
+            const planUsage = profile.usage * systemWeight * (coverage==='box' && c===target ? 0.53:1) *
             (offPlan.offense === 'post' && isInsideThreat(c) ? 1.4 : 1) *
             (offPlan.offense === 'threes' && ca.threePoint >= 78 && c.threePtTendency >= 30 ? 1.15 : 1) *
             (defPlan.doubleStar && c.id === stars[offTeam] ? 0.88 : 1);
@@ -1159,6 +1178,11 @@ export function simulateMatchup(
           defCards.find((d) => canPlayPosition(d, c.pos)) ??
           defCards[Math.min(Math.max(0, offCards.indexOf(c)), defCards.length - 1)];
         let primaryDefender = findDefender(shooter);
+        const setPlay = !isBreak && !isPutback && !secondChance;
+        const screen = setPlay && (attack==='pnr' || (attack==='motion' && rng()<0.45));
+        if (screen && coverage==='switch' && (shooter===handler || shooter===screener)) {
+          primaryDefender = findDefender(shooter===handler ? screener : handler);
+        }
         let da = A(primaryDefender);
 
         const shooterStam = staminaMap[shooter.id] ?? 100;
@@ -1173,7 +1197,9 @@ export function simulateMatchup(
         const clashFriction = isHeavyClash ? 0.04 + Math.max(0, avgDefDefense - 86) * 0.0035 : 0;
 
         // ---- What kind of shot: three, post-up, drive to the rim, or mid-range ----
-        const threeMult =
+        const threeMult = tendencies(shooter).three *
+          (coverage==='zone'?1.27:coverage==='drop' && shooter===handler?1.4:1) *
+          (attack==='fiveOut'?1.32:attack==='iso'?0.88:1) *
           (offPlan.offense === 'threes'
             ? sa.threePoint >= 80 ? 1.5 : sa.threePoint >= 75 ? 1.35 : 1.3
             : offPlan.offense === 'post' ? (isInsideThreat(shooter) ? 0.5 : 0.85) : 1) *
@@ -1190,14 +1216,15 @@ export function simulateMatchup(
         else if (offPlan.offense === 'threes') postShare *= 0.8;
         const rimShare = Math.max(
           0.28,
-          Math.min(0.92, 0.52 + (sa.finishing - sa.midRange) * 0.011 + (H(shooter) - 78) * 0.012 + (fedInside ? 0.2 : 0))
+          Math.min(0.92, 0.52 - (coverage==='paint'?0.10:0) + tendencies(shooter).drive + (sa.finishing - sa.midRange) * 0.011 + (H(shooter) - 78) * 0.012 + (fedInside ? 0.2 : 0))
         );
         let shotType: 'three' | 'mid' | 'rim' | 'post';
         if (isPutback) shotType = 'rim';
         else if (isBreak) {
           const trailer: boolean = sa.threePoint >= 78 && shooter.threePtTendency >= 30;
           shotType = trailer && rng() < 0.2 ? 'three' : 'rim';
-        } else if (rng() < threeShare) shotType = 'three';
+        } else if (screen && shooter===screener && attack==='pnr' && rng()<0.78) shotType='rim';
+        else if (rng() < threeShare) shotType = 'three';
         else if (rng() < postShare) shotType = 'post';
         else shotType = rng() < rimShare ? 'rim' : 'mid';
 
@@ -1207,7 +1234,7 @@ export function simulateMatchup(
         const pickPasser = (c: PlayerCard): PlayerCard | null => {
           const mates = teammatesOf(c);
           if (mates.length === 0) return null;
-          const w = mates.map((t) => Math.pow(Math.max(20, passSkill(t) - 30), 2.5) * (t.pos === 'PG' ? 1.45 : passSkill(t) >= 86 ? 1.25 : 1));
+          const w = mates.map((t) => tendencies(t).pass * Math.pow(Math.max(20, passSkill(t) - 30), 2.5) * (t.pos === 'PG' ? 1.45 : passSkill(t) >= 86 ? 1.25 : 1));
           return mates[pickWeightedIndex(w, rng)];
         };
         let passer: PlayerCard | null = null;
@@ -1217,9 +1244,14 @@ export function simulateMatchup(
           const baseAssisted = isBreak ? 0.6 : shotType === 'three' ? 0.8 : shotType === 'rim' ? 0.56 : shotType === 'mid' ? 0.46 : 0.16;
           const assistedProb = Math.max(
             0.05,
-            Math.min(0.9, baseAssisted + (avgOffVision - 70) * 0.004 + (offChem - 72) * 0.002 - Math.max(0, sa.ballHandle - 80) * 0.006)
+            Math.min(0.96, baseAssisted + tendencies(shooter).assisted +
+              (setPlay ? attack==='iso' ? -0.35 : attack==='motion'||attack==='hub'?0.22:attack==='pnr' && shooter!==handler?0.2:0 : 0) + (avgOffVision - 70) * 0.004 + (offChem - 72) * 0.002 - Math.max(0, sa.ballHandle - 80) * 0.006)
           );
-          if (rng() < assistedProb) passer = pickPasser(shooter);
+          if (rng() < assistedProb) {
+            if (setPlay && attack==='hub' && shooter!==hub) passer=hub;
+            else if (screen && attack==='pnr' && shooter!==handler) passer=handler;
+            else passer=pickPasser(shooter);
+          }
         }
 
         // ---- Double-team: a dominant post scorer, or a star going one-on-one ----
@@ -1296,6 +1328,10 @@ export function simulateMatchup(
         // Ball pressure hurts shaky handlers most; elite ones barely notice.
         const handleSkill = passer ? A(passer).passAccuracy * 0.5 + sa.ballHandle * 0.5 : sa.ballHandle;
         const planTov =
+          (setPlay && coverage==='blitz' ? 0.022 + bound((77-A(handler).passAccuracy)*0.0015,0.02) : 0) +
+          (setPlay && attack==='motion' ? bound((76-avgOffPassing)*0.002) : 0) +
+          (setPlay && attack==='hub' ? bound((78-hubSkill)*0.002) : 0) +
+          (setPlay && attack==='iso' ? bound((83-sa.ballHandle)*0.001) : 0) +
           (defPlan.defense === 'pressure' ? 0.006 + Math.max(0, 78 - handleSkill) * 0.0028 : 0) +
           (offPlan.pace === 'run' ? 0.006 : offPlan.pace === 'grind' ? -0.008 : 0);
         const tovProb =
@@ -1363,7 +1399,7 @@ export function simulateMatchup(
                       (defPlan.defense === 'pressure' && !isBreak ? 0.012 : 0) +
                       (fedInside && !openLook ? 0.02 : 0)
                   );
-        if (rng() < foulProb) {
+        if (rng() < foulProb + tendencies(shooter).contact * (shotType==='three'?0.4:1)) {
           const fouler = whoFouls(shotType === 'rim' && !isBreak && rng() < 0.3 ? rimProtector.c : primaryDefender, defCards, quarter, clock);
           addFoul(fouler, defTeam, true);
           const numFT = shotType === 'three' ? 3 : 2;
@@ -1442,6 +1478,22 @@ export function simulateMatchup(
         let planDelta = 0;
         if (!isBreak && !isPutback) {
           const speedEdge = offSpeedAvg - defSpeedAvg;
+          const inside = shotType==='rim'||shotType==='post';
+          const gravity = offCards.reduce((v,c)=>v+(c===shooter?0:tendencies(c).gravity),0);
+          if (inside) planDelta += Math.min(0.016,gravity*0.008);
+          if (attack==='motion') planDelta += passer ? bound((avgOffPassing-70)*0.002) : -0.018;
+          if (attack==='hub') planDelta += passer===hub ? bound((hubSkill-75)*0.0025) : -0.01;
+          if (attack==='iso') planDelta += shooter===creator ? bound((sa.ballHandle-da.perimeterD)*0.0016) : -0.016;
+          if (attack==='fiveOut') planDelta += bound((offFit.shooters-3.5)*(inside?0.026:0.012));
+          if (screen && attack==='pnr') planDelta += bound((A(handler).vision+A(screener).finishing-155)*0.001);
+          if (coverage==='switch') {
+            if (screen) planDelta += bound((inside ? H(shooter)-H(primaryDefender) : (sa.speed-da.speed)*0.4)*0.005)-0.023;
+            else planDelta += bound((76-avgDefPerimeter)*0.001,0.018);
+          }
+          if (coverage==='drop') planDelta += inside ? -0.045 : shooter===handler?0.05:0.012;
+          if (coverage==='zone') planDelta += inside ? -0.055 : shotType==='three' && passer?0.036:0.009;
+          if (coverage==='blitz') planDelta += shooter===handler ? -0.055 : passer ? 0.04 : 0.012;
+          if (coverage==='box') planDelta += shooter===target ? -0.045 : 0.023;
           // Early offense: running beats a slower defense down the floor; grinding means late-clock shots,
           // and a grinding defense takes away a faster team's early looks.
           if (offPlan.pace === 'run') planDelta += Math.max(-0.025, Math.min(0.025, speedEdge * 0.003));
@@ -1587,7 +1639,9 @@ export function simulateMatchup(
               offTeam,
               'score',
               `${shooter.name} ${shotWords} (+${pts})${andOneLabel}`,
-              secondChance && offRebounder
+              setPlay && (['pnr','motion','iso','fiveOut','hub'].includes(attack)||['switch','drop','zone','blitz','box'].includes(coverage))
+                ? OFFENSE_TEXT[attack].label+' vs '+DEFENSE_TEXT[coverage].label+(passer?' · Assist by '+passer.name:' · Guarded by '+primaryDefender.name)
+                : secondChance && offRebounder
                 ? `Second chance after ${offRebounder.name}'s offensive rebound${passer ? ` · assisted by ${passer.name}` : ''}`
                 : shotType === 'post'
                   ? `${shooter.editionLabel} (${sa.postControl} POST) works ${primaryDefender.name} down low${passer ? ` · entry from ${passer.name}` : ''}.`

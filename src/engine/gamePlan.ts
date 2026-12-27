@@ -4,8 +4,8 @@ import { attributesOf } from './playerAttributes';
 export const BALANCED_PLAN: GamePlan = { pace: 'balanced', offense: 'balanced', defense: 'balanced', doubleStar: false };
 
 const PACES: PacePlan[] = ['grind', 'balanced', 'run'];
-const OFFENSES: OffensePlan[] = ['post', 'balanced', 'threes'];
-const DEFENSES: DefensePlan[] = ['paint', 'balanced', 'pressure'];
+const OFFENSES: OffensePlan[] = ['post', 'balanced', 'threes', 'pnr', 'motion', 'iso', 'fiveOut', 'hub'];
+const DEFENSES: DefensePlan[] = ['paint', 'balanced', 'pressure', 'switch', 'drop', 'blitz', 'zone', 'box'];
 
 /** Any stored or received plan, cleaned up (unknown values become Balanced). */
 export function normalizePlan(raw: unknown): GamePlan {
@@ -200,11 +200,21 @@ export const PACE_TEXT: Record<PacePlan, PlanOptionText> = {
   run: { label: 'Run and gun', good: 'You are faster and have a real bench.', risky: 'They are faster, or your bench is thin: legs go late.' },
 };
 export const OFFENSE_TEXT: Record<OffensePlan, PlanOptionText> = {
+  pnr: {label:'Pick & roll',good:'A skilled handler can find a strong finisher or pull up against drop.',risky:'Switches and traps disrupt your first option.'},
+  motion: {label:'Motion',good:'Passers find cutters and off-ball shooters.',risky:'Weak passers turn it over under pressure.'},
+  iso: {label:'Isolation',good:'An elite creator can beat a single defender.',risky:'Help defenders crowd the ball and cut off teammates.'},
+  fiveOut: {label:'Five out',good:'Four or five shooters clear driving lanes.',risky:'Non-shooters clog the floor and fewer players crash the glass.'},
+  hub: {label:'Point center',good:'A passing big finds cutters and shooters.',risky:'A big with poor vision stalls the attack.'},
   post: { label: 'Feed the post', good: 'You have an elite inside scorer.', risky: 'No dominant big: the offense stalls.' },
   balanced: { label: 'Balanced', good: 'Always safe: no change.', risky: '' },
   threes: { label: 'Let it fly', good: '4 or more shooters in the lineup.', risky: '2 or fewer shooters: bricks and long rebounds.' },
 };
 export const DEFENSE_TEXT: Record<DefensePlan, PlanOptionText> = {
+  switch: {label:'Switch all',good:'Mobile defenders can trade screen assignments.',risky:'Slow centers and small guards get caught in mismatches.'},
+  drop: {label:'Drop',good:'Keep a big near the rim to contain rolls.',risky:'Guards have room for pull-up jumpers.'},
+  blitz: {label:'Blitz',good:'Trap the handler to force rushed passes.',risky:'A good passer finds the open roller or corner shooter.'},
+  zone: {label:'2–3 zone',good:'Close the paint against driving teams.',risky:'Quick passes create open threes and weak-side rebounds.'},
+  box: {label:'Box & one',good:'Deny the top scorer touches.',risky:'Other scorers get more space.'},
   paint: { label: 'Pack the paint', good: 'They can’t shoot.', risky: 'They have shooters: open threes.' },
   balanced: { label: 'Balanced', good: 'Always safe: no change.', risky: '' },
   pressure: { label: 'Pressure the ball', good: 'Their ball handlers are shaky.', risky: 'Good handlers blow by you, and you foul more.' },
@@ -232,6 +242,10 @@ export function planWarnings(plan: GamePlan, me: TeamTraits, them: TeamTraits): 
   if (plan.pace === 'run' && me.speed - them.speed <= -3) out.push('They’re faster: running plays into their hands.');
   if (plan.pace === 'run' && me.benchQuality < 76) out.push('Thin bench: your starters will tire.');
   if (plan.pace === 'grind' && me.speed - them.speed >= 3) out.push('You’re the faster team: grinding throws that away.');
+  if (plan.offense === 'fiveOut' && me.shooters < 4) out.push('Five out needs at least four credible shooters.');
+  if (plan.offense === 'motion' && me.avgHandle < 70) out.push('Ball pressure can disrupt your motion offense.');
+  if (plan.defense === 'drop' && them.shooters >= 3) out.push('Their shooters can punish drop coverage.');
+  if (plan.defense === 'zone' && them.shooters >= 4) out.push('Their spacing stretches your zone.');
   if (plan.offense === 'threes' && me.shooters <= 2) out.push(`Only ${me.shooters} real shooter${me.shooters === 1 ? '' : 's'}: risky.`);
   if (plan.offense === 'post' && me.bestInside < 90) out.push('No dominant big to feed.');
   if (plan.defense === 'paint' && them.shooters >= 3) out.push(`They have ${them.shooters} shooters: sagging leaves them open.`);
@@ -291,6 +305,7 @@ export function planFeedback(r: SimGameResult, side: 'A' | 'B'): string[] {
   };
   const offenseLine = (v: OffensePlan, range: Range) => {
     const tag = tagOf(range);
+    if (['pnr','motion','iso','fiveOut','hub'].includes(v)) return OFFENSE_TEXT[v].label + tag + ' · ' + team('paintPts',side,range) + ' paint points, ' + box(side,'tpm',range) + ' made threes, ' + box(side,'tov',range) + ' turnovers.';
     if (v === 'threes') {
       const m = box(side, 'tpm', range);
       const a = box(side, 'tpa', range);
@@ -301,6 +316,7 @@ export function planFeedback(r: SimGameResult, side: 'A' | 'B'): string[] {
   };
   const defenseLine = (v: DefensePlan, range: Range) => {
     const tag = tagOf(range);
+    if (['switch','drop','blitz','zone','box'].includes(v)) return DEFENSE_TEXT[v].label + tag + ' · Opponent scored ' + team('paintPts',other,range) + ' inside and made ' + box(other,'tpm',range) + ' of ' + box(other,'tpa',range) + ' threes.';
     if (v === 'pressure') {
       const pf = box(side, 'pf', range);
       const heavy = range === 'game' ? pf >= 23 : pf >= 13;
@@ -361,11 +377,24 @@ export function cpuGamePlan(
   if (plan.offense !== 'balanced' && rnd() < 0.2) plan.offense = 'balanced';
   if (plan.defense !== 'balanced' && rnd() < 0.2) plan.defense = 'balanced';
   if (plan.doubleStar && rnd() < 0.2) plan.doubleStar = false;
+  const starters = cpuLineup.starters.map(id=>playersMap[id]).filter(Boolean);
+  if (rnd()<0.45) {
+    if (starters.some(c=>(c.pos==='C'||c.pos==='PF') && attributesOf(c).values.vision>=85)) plan.offense='hub';
+    else if (me.shooters>=4) plan.offense='fiveOut';
+    else if (me.bestInside>=84 && me.avgHandle>=70) plan.offense='pnr';
+    else if (me.star && me.starPassing<80) plan.offense='iso';
+    else if (me.avgHandle>=75) plan.offense='motion';
+    if (them.shooters<2) plan.defense='zone';
+    else if (them.star && them.starPassing<75) plan.defense='box';
+    else if (me.speed>=them.speed && them.shooters>=3) plan.defense='switch';
+    else if (them.avgHandle<71) plan.defense='blitz';
+    else if (them.shooters<3) plan.defense='drop';
+  }
   if (rnd() < 0.12) {
     const dial = Math.floor(rnd() * 3);
     if (dial === 0) plan.pace = PACES[Math.floor(rnd() * 3)];
-    else if (dial === 1) plan.offense = OFFENSES[Math.floor(rnd() * 3)];
-    else plan.defense = DEFENSES[Math.floor(rnd() * 3)];
+    else if (dial === 1) plan.offense = OFFENSES[Math.floor(rnd() * OFFENSES.length)];
+    else plan.defense = DEFENSES[Math.floor(rnd() * DEFENSES.length)];
   }
   if (!them.star) plan.doubleStar = false;
   return plan;

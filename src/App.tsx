@@ -1,3 +1,8 @@
+import { getSeasonStats } from './data/seasonStats';
+import { AuctionRoom } from './components/AuctionRoom';
+import { newAuction, auctionMove, auctionCpu, type AuctionAction } from './engine/auction';
+import { budget, price, cpuBudget, exchange, cpuExchange, type Move } from './engine/gmModes';
+import { ExchangeRoom } from './components/ExchangeRoom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AVAILABLE_2K_YEARS, BASE_PLAYERS } from './data/players';
 import { buildOpenPoolIds } from './engine/openPool';
@@ -145,7 +150,7 @@ async function postPartyApi<T>(url: string, body: unknown): Promise<T> {
   return data;
 }
 
-type SeasonStatsModule = typeof import('./data/seasonStats');
+
 type RookieStatsModule = typeof import('./data/rookieStats');
 
 const CARD_BY_ID = new Map(BASE_PLAYERS.map((p) => [p.id, p]));
@@ -225,14 +230,6 @@ export default function App() {
   const [seriesMode, setSeriesMode] = useState<SeriesMode>('single');
   const [randomizePool, setRandomizePool] = useState(false);
 
-  // Real season stats are only needed for the Darkroom, so they load on demand.
-  const [seasonStatsMod, setSeasonStatsMod] = useState<SeasonStatsModule | null>(null);
-  const loadSeasonStats = useCallback(async () => {
-    const mod = await import('./data/seasonStats');
-    setSeasonStatsMod(mod);
-    return mod;
-  }, []);
-  // Rookie Mayhem's rookie-season lines, likewise.
   const [rookieStatsMod, setRookieStatsMod] = useState<RookieStatsModule | null>(null);
   const loadRookieStats = useCallback(async () => {
     const mod = await import('./data/rookieStats');
@@ -242,8 +239,8 @@ export default function App() {
   /** The stat lines a face-down deal shows (null until that data has loaded). */
   const statsForDeal = useCallback(
     (deal: DarkroomDeal) =>
-      deal.variant === 'rookie' ? (rookieStatsMod?.getRookieLine ?? null) : (seasonStatsMod?.getSeasonStats ?? null),
-    [rookieStatsMod, seasonStatsMod]
+      deal.variant === 'rookie' ? (rookieStatsMod?.getRookieLine ?? null) : getSeasonStats,
+    [rookieStatsMod]
   );
 
   // Player Vault + Custom Overrides + Session Rivalry Ledger
@@ -447,17 +444,17 @@ export default function App() {
   // Load the stat lines the chosen (or joined) face-down mode needs.
   const wantedBlindMode = isDarkroomMode(activeSession?.draftMode) ? activeSession!.draftMode : draftMode;
   useEffect(() => {
-    if ((wantedBlindMode === 'darkroom' || wantedBlindMode === 'sniper') && !seasonStatsMod) void loadSeasonStats();
+
     if (wantedBlindMode === 'rookie' && !rookieStatsMod) void loadRookieStats();
     if (wantedBlindMode === 'briefcase') void loadBriefcaseData().catch(() => undefined);
-  }, [wantedBlindMode, seasonStatsMod, rookieStatsMod, loadSeasonStats, loadRookieStats]);
+  }, [wantedBlindMode, rookieStatsMod, loadRookieStats]);
   const isPracticeMode = Boolean(practiceRoom && !partyRoom);
   const mySide: 'A' | 'B' =
     partyRoom && partyRoom.guestUid === playerToken ? 'B' : 'A';
 
   // Ensure localLineupDraft initializes whenever entering lineup phase
   useEffect(() => {
-    if (!activeSession || activeSession.status !== 'lineup') {
+    if (!activeSession || activeSession.exchange || activeSession.status !== 'lineup') {
       setLocalLineupDraft(null);
       return;
     }
@@ -469,7 +466,7 @@ export default function App() {
     } else if (myRoster.length >= 5) {
       setLocalLineupDraft(buildDefaultLineup(myRoster, playersMap));
     }
-  }, [activeSession?.status, activeSession?.gameNumber, mySide, playersMap]);
+  }, [activeSession?.status, !!activeSession?.exchange, activeSession?.gameNumber, mySide, playersMap]);
 
   const lobbyMaxOvrCap = getMaxOvrCap({ ceiling80Mode, ceiling85Mode });
 
@@ -490,7 +487,7 @@ export default function App() {
     const isDarkroom = isDarkroomMode(draftMode);
     const isBriefcase = draftMode === 'briefcase';
     const isBlacktop = draftMode === 'blacktop' || isBriefcase;
-    const poolIds = draftMode === 'open' ? buildDraftPoolIds() : [];
+    const poolIds = draftMode === 'salary' ? BASE_PLAYERS.map(c=>c.id) : draftMode === 'open' ? buildDraftPoolIds() : [];
     const order = isDarkroom ? darkroomDraftOrder() : isBlacktop ? [] : generateAlternatingDraftOrder('A', 26);
     const blacktopSeed = Math.floor(Math.random() * 4_000_000_000) + 1;
     if (isBriefcase) {
@@ -508,10 +505,10 @@ export default function App() {
         const rookie = rookieStatsMod ?? (await loadRookieStats());
         darkroom = dealDarkroom(seed, rookie.rookiePoolSource(), 'rookie');
       } else {
-        const stats = seasonStatsMod ?? (await loadSeasonStats());
+        
         darkroom = dealDarkroom(
           seed,
-          { cards: BASE_PLAYERS, statsFor: stats.getSeasonStats },
+          { cards: BASE_PLAYERS, statsFor: getSeasonStats },
           draftMode === 'sniper' ? 'sniper' : 'darkroom'
         );
       }
@@ -527,10 +524,11 @@ export default function App() {
       spiralMode: isDarkroom || isBlacktop ? false : spiralMode,
       ceiling85Mode: isDarkroom || isBlacktop ? false : ceiling85Mode,
       ceiling80Mode: isDarkroom || isBlacktop ? false : ceiling80Mode,
-      includeHistoric,
+      includeHistoric: draftMode === 'salary' || includeHistoric,
       selectedYears,
       poolIds,
       draftOrder: order,
+      auction: draftMode === 'auction' ? newAuction() : undefined,
       darkroom,
       ...(isBlacktop && !isBriefcase ? { blacktop: dealBlacktop(blacktopSeed, BASE_PLAYERS), blacktopCpuStyle: cpuStyleOf(blacktopSeed) } : {}),
       ...(isBriefcase ? { briefcase: dealBriefcase(blacktopSeed, BASE_PLAYERS) } : {}),
@@ -551,7 +549,7 @@ export default function App() {
       simJumpFinal: false,
     });
     setActiveView('draft');
-  }, [buildDraftPoolIds, clearParty, draftMode, spiralMode, ceiling85Mode, ceiling80Mode, includeHistoric, partyName, selectedYears, seriesMode, seasonStatsMod, loadSeasonStats, rookieStatsMod, loadRookieStats]);
+  }, [buildDraftPoolIds, clearParty, draftMode, spiralMode, ceiling85Mode, ceiling80Mode, includeHistoric, partyName, selectedYears, seriesMode, rookieStatsMod, loadRookieStats]);
 
   useEffect(() => {
     if (urlParams.get('autostart') === '1' && !practiceRoom && !partyRoom) {
@@ -595,9 +593,34 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [practiceRoom, cardById, playersMap]);
 
+  const handleAuction = (action:AuctionAction) => {
+    if (!activeSession?.auction) return;
+    const step = activeSession.auction.step;
+    if (partyRoom) {
+      void sendPartyAction(partyRoom.id,'auction',{step,action},'Could not update the auction.');
+      return;
+    }
+    const next = structuredClone(activeSession);
+    const error = auctionMove(next,playersMap,'A',step,action);
+    if (error) return setRoomError(error);
+    setPracticeRoom(next);
+    if (next.status==='lineup') setActiveView('lineup');
+  };
+
   // CPU GM auto-spin & auto-pick in Practice Mode
   useEffect(() => {
     if (!practiceRoom || practiceRoom.status !== 'drafting') return;
+    if (practiceRoom.auction) {
+      if (practiceRoom.auction.turn !== 'B') return;
+      const timer = window.setTimeout(() => {
+        const next = structuredClone(practiceRoom);
+        const error = auctionMove(next,playersMap,'B',next.auction!.step,auctionCpu(next,playersMap));
+        if (error) return setRoomError(error);
+        setPracticeRoom(next);
+        if (next.status==='lineup') setActiveView('lineup');
+      },650);
+      return () => window.clearTimeout(timer);
+    }
     const turn = practiceRoom.draftOrder[practiceRoom.pickIndex];
     if (turn !== 'B') return;
 
@@ -718,11 +741,12 @@ export default function App() {
           .filter((n): n is string => Boolean(n))
           .map(normalizePlayerName)
       );
+      const limit = practiceRoom.draftMode === 'salary' ? cpuBudget(practiceRoom.teamBRoster,playersMap) : Infinity;
       const avail = practiceRoom.poolIds
         .map((id) => playersMap[id])
         .filter(
           (p): p is PlayerCard =>
-            Boolean(p) && !picked.has(p.id) && !draftedNormNames.has(normalizePlayerName(p.name))
+            Boolean(p) && price(p.ovr) <= limit && !picked.has(p.id) && !draftedNormNames.has(normalizePlayerName(p.name))
         );
       if (avail.length === 0) return;
 
@@ -918,6 +942,10 @@ export default function App() {
     if (turn !== mySide) return;
 
     const targetCard = playersMap[playerId];
+    if (activeSession.draftMode === 'salary') {
+      const roster = mySide === 'A' ? activeSession.teamARoster : activeSession.teamBRoster;
+      if (!targetCard || price(targetCard.ovr) > budget(roster,id => playersMap[id].ovr).max) return;
+    }
     if (targetCard) {
       const targetNorm = normalizePlayerName(targetCard.name);
       const alreadyDraftedAnywhere = [...activeSession.teamARoster, ...activeSession.teamBRoster].some(
@@ -1177,9 +1205,10 @@ export default function App() {
         const teamOvrs = teamRoster
           .map((id) => playersMap[id]?.ovr)
           .filter((v): v is number => typeof v === 'number');
+        const maxPrice = practiceRoom.draftMode === 'salary' ? cpuBudget(teamRoster,playersMap) : Infinity;
         const chosenIdx = avail.findIndex(
           (c) =>
-            !picked.has(c.id) &&
+            price(c.ovr) <= maxPrice && !picked.has(c.id) &&
             !allDraftedNames.has(normalizePlayerName(c.name)) &&
             (typeof sessionMaxOvr !== 'number' || c.ovr <= sessionMaxOvr) &&
             (!practiceRoom.spiralMode || canDraftInSpiral(teamOvrs, c.ovr))
@@ -1443,6 +1472,7 @@ export default function App() {
         ? {
             ...prev,
             status: 'lineup',
+            lastTrade: undefined,
             gameNumber: 1,
             teamAWins: 0,
             teamBWins: 0,
@@ -1488,6 +1518,19 @@ export default function App() {
     [activeSession]
   );
 
+  const submitMove = (move: Move) => {
+    if (!activeSession?.exchange) return;
+    if (partyRoom) {
+      void sendPartyAction(partyRoom.id,'exchange',{game:partyRoom.gameNumber,move},'Exchange failed.');
+    } else {
+      const next = structuredClone(activeSession);
+      const error = exchange(next,'A',move);
+      if (error) return setRoomError(error);
+      cpuExchange(next,playersMap);
+      setPracticeRoom(next);
+    }
+  };
+
   const handleNextSeriesGame = async (ready = true) => {
     if (!activeSession || !activeSimResult) return;
     const nextAWins =
@@ -1495,6 +1538,22 @@ export default function App() {
     const nextBWins =
       activeSession.teamBWins + (activeSimResult.winner === 'B' ? 1 : 0);
     const nextGame = activeSession.gameNumber + 1;
+    if (isPracticeMode && activeSession.seriesMode === 'steal') {
+      if (Math.max(nextAWins,nextBWins) >= 4) return;
+      const next = structuredClone(activeSession);
+      next.gameNumber = nextGame;
+      next.teamAWins = nextAWins;
+      next.teamBWins = nextBWins;
+      next.status = 'lineup';
+      next.teamALineup.locked = next.teamBLineup.locked = false;
+      next.simSeed = 0;
+      next.exchange = {winner: activeSimResult.winner};
+      delete next.lastTrade;
+      cpuExchange(next,playersMap);
+      setPracticeRoom(next);
+      setActiveView('lineup');
+      return;
+    }
 
     if (isPracticeMode) {
       setPracticeRoom((prev) =>
@@ -1612,6 +1671,7 @@ export default function App() {
 
   const poolPlayersForDraft = useMemo(() => {
     if (!activeSession) return [];
+    if (activeSession.draftMode === 'salary') return BASE_PLAYERS;
     return activeSession.poolIds
       .map((id) => playersMap[id])
       .filter((p): p is PlayerCard => Boolean(p));
@@ -1667,7 +1727,7 @@ export default function App() {
           draftMode={draftMode}
           onChangeDraftMode={(mode) => {
             setDraftMode(mode);
-            if (isDarkroomMode(mode)) {
+            if (mode === 'auction' || mode === 'salary' || isDarkroomMode(mode)) {
               setSpiralMode(false);
               setCeiling85Mode(false);
               setCeiling80Mode(false);
@@ -1716,6 +1776,9 @@ export default function App() {
         />
       )}
 
+      {activeView === 'draft' && activeSession?.auction && activeSession.draftMode === 'auction' && (
+        <AuctionRoom room={activeSession} side={mySide} cards={playersMap} act={handleAuction} inspect={setInspectedPlayer}/>
+      )}
       {activeView === 'draft' && activeSession && activeSession.draftMode === 'spin' && (
         <SpinDraftRoom
           allPlayers={allPlayers}
@@ -1813,8 +1876,8 @@ export default function App() {
         />
       )}
 
-      {activeView === 'draft' && activeSession && activeSession.draftMode === 'open' && (
-        <DraftRoom
+      {activeView === 'draft' && activeSession && (activeSession.draftMode === 'open' || activeSession.draftMode === 'salary') && (
+        <DraftRoom salary={activeSession.draftMode === 'salary'}
           poolPlayers={poolPlayersForDraft}
           playersMap={playersMap}
           draftOrder={activeSession.draftOrder}
@@ -1834,7 +1897,15 @@ export default function App() {
         />
       )}
 
-      {activeView === 'lineup' && activeSession && localLineupDraft && (
+      {activeView === 'lineup' && activeSession?.exchange && (
+        <ExchangeRoom key={activeSession.gameNumber} room={activeSession} side={mySide} cards={playersMap} submit={submitMove}/>
+      )}
+      {activeView === 'lineup' && activeSession?.lastTrade && activeSession.lastTrade.game === activeSession.gameNumber && (
+        <div className="mx-auto max-w-6xl p-4 text-center text-sm text-emerald-300">
+          Trade complete · {playersMap[activeSession.lastTrade.take].name} for {playersMap[activeSession.lastTrade.give].name}. Review your new rotation.
+        </div>
+      )}
+      {activeView === 'lineup' && activeSession && !activeSession.exchange && localLineupDraft && (
         <LineupLab
           mySide={mySide}
           myTeamName={mySide === 'A' ? activeSession.hostName : activeSession.guestName}

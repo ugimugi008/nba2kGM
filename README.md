@@ -29,3 +29,27 @@ To try the real storage locally, put `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or
 - Rooms are stored in Redis with a revision number. Every write is an atomic compare-and-set, so two players acting at the same moment (for example both locking lineups) can't overwrite each other.
 - Clients poll `GET /api/party/:code?since=<rev>` about once a second. The server answers `204` when nothing has changed, which keeps Redis usage low. Polling slows down when the tab is in the background.
 - Rooms expire 6 hours after the last action. Refreshing the page resumes your match.
+
+## Salary Cap and Steal or Protect
+
+Choose **Salary Cap** in the draft format row for a $150M budget per GM and the full player vault. Each side drafts 13 players. The maximum pick price reserves $3M per future roster spot. Turn off **Affordable only** to see cards outside your budget. Salary is based on the card's OVR and applies at draft time only.
+
+Choose **Steal or Protect** in the series row for a best-of-seven series with any 13-player draft. After each non-clinching game, continue from the results screen. Both GMs must be ready in Party Code games. The winner locks three players, then the loser can take one unprotected player in exchange for one of their own or pass. A swap rebuilds both rotations. Review them in Lineup Lab before the next game. In practice the CPU protects its three highest-rated players and trades only for an upgrade.
+
+## Full Roster Auction
+
+Select Full Roster Auction in the lobby to open the full historical vault. Blacktop Auction remains the separate five-on-five mode. You can play the full auction against a CPU or in a Party Code room, including a Steal or Protect series.
+
+Each GM has $200 for 13 players. Nominate a player for $1, then alternate raises or pass to sell. Use the bid field for any whole-dollar raise. A sale closes automatically when the other side cannot raise. Max bid leaves $1 for each future roster spot. Expand either roster to check sale prices. A player can only be bought once across all editions. Nominations alternate regardless of who wins. A full roster leaves the other team free to finish for $1 per signing.
+
+## Scouting and game plans
+
+Inspect a player to see the season profile. Tendencies are estimated from the supplied season numbers and card skills. They influence possession selection, playmaking, shooting, free throws, rebounding and transition. The multipliers describe relative weights, not guaranteed box scores. The simulation uses the same game seed in both views.
+
+Choose an offense and coverage in Lineup Lab or at halftime. Pick & roll pairs the primary handler with a strong finisher. Motion rewards passing. Isolation gives more attempts to a creator. Five out trades offensive boards for spacing. Point center puts a passing big in charge. Try Drop against rolls, Switch all against screens, Blitz against weak passers, 2–3 zone against drivers, or Box & one against a single scoring threat. Read the matchup notes in SimCast and check the postgame breakdown.
+
+## Vercel checks for this version
+
+Keep package.json, vercel.json, api/, server/, scripts/, src/ and public/ at the repository root. The Vercel build runs npm run build, which regenerates the two API files and builds dist/. Keep the server functions alongside the frontend. Party Codes require a shared Redis connection using the variables listed above. Never put those credentials in a VITE_ variable.
+
+Run node scripts/check-vercel.mjs after the build for an offline smoke test of the bundled functions. It uses an isolated in-memory store and checks the missing-storage response. After deploying, check /api/health for ok=true with redis or upstash, then join from two devices and verify both see the same auction and balance.

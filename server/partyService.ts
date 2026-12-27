@@ -1,6 +1,8 @@
 import type { RoomState } from '../src/types/game.js';
 import {
   type ActionResult,
+  applyAuction,
+  applyExchange,
   applyFinish,
   applyHalftime,
   applyBlacktop,
@@ -134,6 +136,10 @@ export function createPartyService(storage: RoomStorage) {
       mutate(code, (room) => applyHalftime(room, token, plan, expectedGame, force)),
     simControl: (code: string, token: string, payload: Parameters<typeof applySimControl>[2]) =>
       mutate(code, (room) => applySimControl(room, token, payload)),
+    auction: (code:string,token:string,step:number,action:Parameters<typeof applyAuction>[3]) =>
+      mutate(code,room => applyAuction(room,token,step,action)),
+    exchange: (code:string,token:string,game:number,move:Parameters<typeof applyExchange>[3]) =>
+      mutate(code,room => applyExchange(room,token,game,move)),
     finishRoom: (code: string, token: string) =>
       mutate(code, (room) => applyFinish(room, token)),
   };
