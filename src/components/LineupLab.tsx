@@ -1,3 +1,4 @@
+import { computeTeamChemistry as simpleChemistry } from '../engine/simpleSim';
 import { RotationRoles } from './RotationRoles';
 import {cleanRoles} from '../engine/roles';
 import { ReadyChips } from './ReadyChips';
@@ -33,6 +34,7 @@ interface LineupLabProps {
   /** Untick Ready during a party ready check, to keep editing. */
   onUnlockLineup?: () => void;
   /** Seconds left before tip-off once both are ready (party), else null. */
+  simpleSim?: boolean;
   tipoffSeconds?: number | null;
 }
 
@@ -51,13 +53,14 @@ export function LineupLab({
   onLockLineup,
   isParty = false,
   onUnlockLineup,
+  simpleSim = false,
   tipoffSeconds = null,
 }: LineupLabProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const chemistry = useMemo(
-    () => computeTeamChemistry(lineup, playersMap),
-    [lineup, playersMap]
+    () => (simpleSim ? simpleChemistry : computeTeamChemistry)(lineup, playersMap),
+    [simpleSim, lineup, playersMap]
   );
 
   const myTraits = useMemo(() => teamTraits(lineup, playersMap), [lineup, playersMap]);
@@ -266,8 +269,8 @@ export function LineupLab({
         </div>
       )}
 
-      <RotationRoles lineup={lineup} cards={playersMap} change={onUpdateLineup}/>
-      {theirTraits && (
+      {simpleSim ? <p className="text-sm text-sky-300">Simple match · Five ratings and rotation minutes</p> : <RotationRoles lineup={lineup} cards={playersMap} change={onUpdateLineup}/>}
+      {!simpleSim && theirTraits && (
         <GamePlanPanel
           plan={normalizePlan(lineup.plan ?? BALANCED_PLAN)}
           onChange={(plan) => !lineup.locked && onUpdateLineup({ ...lineup, plan })}

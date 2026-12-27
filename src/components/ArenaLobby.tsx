@@ -21,6 +21,8 @@ interface ArenaLobbyProps {
   selectedYears: number[];
   onToggleYear: (year: number) => void;
   onSelectAllYears: () => void;
+  simpleSim: boolean;
+  setSimpleSim: (simple: boolean) => void;
   seriesMode: SeriesMode;
   onChangeSeriesMode: (mode: SeriesMode) => void;
   randomizePool: boolean;
@@ -53,6 +55,7 @@ export function ArenaLobby({
   onToggleYear,
   onSelectAllYears,
   seriesMode,
+  simpleSim, setSimpleSim,
   onChangeSeriesMode,
   randomizePool,
   onToggleRandomizePool,
@@ -476,34 +479,49 @@ export function ArenaLobby({
               </button>
             )}
 
-            {/* Series Format (Blacktop is always one game to 50) */}
-            <div className={`flex flex-wrap items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg ${draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : ''}`}>
-              <button
-                type="button"
-                onClick={() => onChangeSeriesMode('single')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                  seriesMode === 'single'
-                    ? 'bg-orange-600 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Single Game
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeSeriesMode('bo7')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                  seriesMode === 'bo7'
-                    ? 'bg-orange-600 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Best of 7
-              </button>
-              <button type="button" onClick={() => onChangeSeriesMode('steal')} aria-pressed={seriesMode === 'steal'}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md text-orange-300 hover:bg-orange-900 aria-pressed:bg-orange-600 aria-pressed:text-white">
-                Steal or Protect
-              </button>
+            <div className={draftMode === 'blacktop' || draftMode === 'briefcase' ? 'hidden' : 'flex w-full flex-wrap items-center gap-3'}>
+              {/* Series Format (Blacktop is always one game to 50) */}
+              <div className="flex flex-wrap items-center p-1 bg-[#0B0F17] border border-white/10 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => onChangeSeriesMode('single')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                    seriesMode === 'single'
+                      ? 'bg-orange-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Single Game
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeSeriesMode('bo7')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                    seriesMode === 'bo7'
+                      ? 'bg-orange-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Best of 7
+                </button>
+                <button type="button" onClick={() => onChangeSeriesMode('steal')} aria-pressed={seriesMode === 'steal'}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-md text-orange-300 hover:bg-orange-900 aria-pressed:bg-orange-600 aria-pressed:text-white">
+                  Steal or Protect
+                </button>
+              </div>
+              {(!activeRoom || isHost) && (
+                <div role="group" aria-label="Gameplay" className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#0B0F17] p-1">
+                  <span className="px-2 text-xs font-semibold text-slate-300">Gameplay</span>
+                  {['Simple', 'Advanced'].map(label => (
+                    <button key={label} type="button" aria-pressed={simpleSim === (label === 'Simple')}
+                      title={label === 'Simple' ? 'Five ratings and rotation minutes, with no halftime pause' : 'Detailed ratings, roles, coaching and halftime adjustments'}
+                      onClick={() => setSimpleSim(label === 'Simple')}
+                      className="rounded-md px-3 py-1.5 text-xs font-semibold text-slate-400 transition-colors hover:text-white aria-pressed:bg-orange-600 aria-pressed:text-white">
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
