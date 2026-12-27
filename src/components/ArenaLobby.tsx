@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AVAILABLE_2K_YEARS } from '../data/players';
 import { DraftMode, RoomState, SeriesMode } from '../types/game';
-import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff, Crosshair, Gavel, Briefcase } from 'lucide-react';
+import { Copy, Check, Users, Play, Shuffle, Sparkles, Dices, EyeOff, Crosshair, Gavel, Briefcase, Gamepad2 } from 'lucide-react';
 
 interface ArenaLobbyProps {
   playerToken: string;
@@ -511,7 +511,10 @@ export function ArenaLobby({
               </div>
               {(!activeRoom || isHost) && (
                 <div role="group" aria-label="Gameplay" className="flex items-center gap-1 rounded-lg border border-white/10 bg-[#0B0F17] p-1">
-                  <span className="px-2 text-xs font-semibold text-slate-300">Gameplay</span>
+                  <span className="mr-1 inline-flex items-center gap-1.5 self-stretch border-r border-cyan-300/25 bg-cyan-400/10 pl-2 pr-3 rounded-l-md text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                    <Gamepad2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    Gameplay
+                  </span>
                   {['Simple', 'Advanced'].map(label => (
                     <button key={label} type="button" aria-pressed={simpleSim === (label === 'Simple')}
                       title={label === 'Simple' ? 'Five ratings and rotation minutes, with no halftime pause' : 'Detailed ratings, roles, coaching and halftime adjustments'}
